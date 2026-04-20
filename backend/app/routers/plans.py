@@ -1,0 +1,299 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+from typing import List
+
+from app.database import get_db
+from app.schemas.plan import (
+    PlanCreate,
+    PlanUpdate,
+    PlanResponse,
+    PlanObjectiveCreate,
+    PlanObjectiveUpdate,
+    PlanTaskLink,
+    PlanObjectiveResponse,
+    PlanTaskResponse,
+)
+from app.models.user import User
+from app.models.plan import Plan, PlanObjective, PlanTask
+from app.models.task import Task
+from app.services.authorization_service import (
+    get_current_user_dep,
+    require_permission,
+    require_plan_access,
+    require_task_access,
+    resolve_workspace_id,
+)
+
+router = APIRouter(prefix="/plans", tags=["plans"])
+
+
+def calculate_progress(db: Session, plan_id: int) -> tuple[int, int, float]:
+    plan_tasks = db.query(PlanTask).filter(PlanTask.plan_id == plan_id).all()
+    total = len(plan_tasks)
+    done = 0
+    for pt in plan_tasks:
+        task = db.query(Task).filter(Task.id == pt.task_id).first()
+        if task and task.status == "done":
+            done += 1
+    progress = (done / total * 100) if total > 0 else 0
+    return total, done, progress
+
+
+@router.get("", response_model=List[PlanResponse])
+def list_plans(
+    workspace_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "plan", "read")
+    plans = (
+        db.query(Plan)
+        .filter(Plan.workspace_id == resolved_workspace_id)
+        .order_by(Plan.created_at.desc())
+        .all()
+    )
+    result = []
+    for plan in plans:
+        total, done, progress = calculate_progress(db, plan.id)
+        plan_response = PlanResponse(
+            id=plan.id,
+            title=plan.title,
+            description=plan.description,
+            workspace_id=plan.workspace_id,
+            owner_id=plan.owner_id,
+            status=plan.status,
+            start_date=plan.start_date,
+            end_date=plan.end_date,
+            is_default=bool(plan.is_default),
+            progress=progress,
+            total_tasks=total,
+            done_tasks=done,
+            created_at=plan.created_at,
+            objectives=[
+                PlanObjectiveResponse.model_validate(o) for o in plan.objectives
+            ],
+            tasks=[],
+        )
+        result.append(plan_response)
+    return result
+
+
+@router.post("", response_model=PlanResponse)
+def create_plan(
+    plan_data: PlanCreate,
+    workspace_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "plan", "create")
+
+    plan = Plan(
+        title=plan_data.title,
+        description=plan_data.description,
+        workspace_id=resolved_workspace_id,
+        owner_id=current_user.id,
+        start_date=plan_data.start_date,
+        end_date=plan_data.end_date,
+    )
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    return PlanResponse.model_validate(plan)
+
+
+@router.get("/{plan_id}", response_model=PlanResponse)
+def get_plan(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=False)
+
+    total, done, progress = calculate_progress(db, plan_id)
+
+    plan_tasks = db.query(PlanTask).filter(PlanTask.plan_id == plan_id).all()
+    tasks = []
+    for pt in plan_tasks:
+        task = db.query(Task).filter(Task.id == pt.task_id).first()
+        if task:
+            tasks.append(
+                PlanTaskResponse(
+                    id=task.id,
+                    title=task.title,
+                    status=task.status,
+                    priority=task.priority,
+                )
+            )
+
+    return PlanResponse(
+        id=plan.id,
+        title=plan.title,
+        description=plan.description,
+        workspace_id=plan.workspace_id,
+        owner_id=plan.owner_id,
+        status=plan.status,
+        start_date=plan.start_date,
+        end_date=plan.end_date,
+        is_default=bool(plan.is_default),
+        progress=progress,
+        total_tasks=total,
+        done_tasks=done,
+        created_at=plan.created_at,
+        objectives=[PlanObjectiveResponse.model_validate(o) for o in plan.objectives],
+        tasks=tasks,
+    )
+
+
+@router.patch("/{plan_id}", response_model=PlanResponse)
+def update_plan(
+    plan_id: int,
+    plan_data: PlanUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=True)
+    if plan.workspace_id is not None:
+        require_permission(db, current_user, plan.workspace_id, "plan", "write")
+
+    for field, value in plan_data.model_dump(exclude_unset=True).items():
+        setattr(plan, field, value)
+
+    db.commit()
+    db.refresh(plan)
+    return PlanResponse.model_validate(plan)
+
+
+@router.delete("/{plan_id}")
+def delete_plan(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=True)
+    if plan.workspace_id is not None:
+        require_permission(db, current_user, plan.workspace_id, "plan", "delete")
+
+    db.delete(plan)
+    db.commit()
+    return {"message": "Plano excluído"}
+
+
+@router.post("/{plan_id}/objectives", response_model=PlanObjectiveResponse)
+def add_objective(
+    plan_id: int,
+    objective_data: PlanObjectiveCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=True)
+    if plan.workspace_id is not None:
+        require_permission(db, current_user, plan.workspace_id, "plan", "write")
+
+    objective = PlanObjective(
+        plan_id=plan_id,
+        title=objective_data.title,
+        description=objective_data.description,
+        position=objective_data.position,
+    )
+    db.add(objective)
+    db.commit()
+    db.refresh(objective)
+    return PlanObjectiveResponse.model_validate(objective)
+
+
+@router.patch(
+    "/{plan_id}/objectives/{objective_id}", response_model=PlanObjectiveResponse
+)
+def update_objective(
+    plan_id: int,
+    objective_id: int,
+    objective_data: PlanObjectiveUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=True)
+    if plan.workspace_id is not None:
+        require_permission(db, current_user, plan.workspace_id, "plan", "write")
+
+    objective = (
+        db.query(PlanObjective)
+        .filter(PlanObjective.id == objective_id, PlanObjective.plan_id == plan_id)
+        .first()
+    )
+    if not objective:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Objetivo não encontrado"
+        )
+
+    for field, value in objective_data.model_dump(exclude_unset=True).items():
+        setattr(objective, field, value)
+
+    db.commit()
+    db.refresh(objective)
+    return PlanObjectiveResponse.model_validate(objective)
+
+
+@router.post("/{plan_id}/tasks", response_model=dict)
+def link_task(
+    plan_id: int,
+    task_data: PlanTaskLink,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=True)
+    if plan.workspace_id is not None:
+        require_permission(db, current_user, plan.workspace_id, "plan", "write")
+
+    task = require_task_access(db, current_user, task_data.task_id, write=False)
+    if (
+        plan.workspace_id is not None
+        and task.workspace_id is not None
+        and plan.workspace_id != task.workspace_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido vincular tarefa de outro workspace",
+        )
+
+    existing = (
+        db.query(PlanTask)
+        .filter(PlanTask.plan_id == plan_id, PlanTask.task_id == task_data.task_id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Tarefa já vinculada"
+        )
+
+    plan_task = PlanTask(plan_id=plan_id, task_id=task_data.task_id)
+    db.add(plan_task)
+    db.commit()
+    return {"message": "Tarefa vinculada"}
+
+
+@router.delete("/{plan_id}/tasks/{task_id}")
+def unlink_task(
+    plan_id: int,
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    plan = require_plan_access(db, current_user, plan_id, write=True)
+    if plan.workspace_id is not None:
+        require_permission(db, current_user, plan.workspace_id, "plan", "write")
+
+    plan_task = (
+        db.query(PlanTask)
+        .filter(PlanTask.plan_id == plan_id, PlanTask.task_id == task_id)
+        .first()
+    )
+    if not plan_task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Vínculo não encontrado"
+        )
+
+    db.delete(plan_task)
+    db.commit()
+    return {"message": "Tarefa desvinculada"}

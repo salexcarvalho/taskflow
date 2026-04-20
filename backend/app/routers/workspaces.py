@@ -1,0 +1,1097 @@
+from datetime import datetime, timedelta
+import secrets
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.user import User
+from app.models.workspace import (
+    InvitationStatus,
+    MemberRole,
+    MemberStatus,
+    Workspace,
+    WorkspaceInvitation,
+    WorkspaceMember,
+)
+from app.models.favorite import WorkspaceFavorite
+from app.schemas.workspace import (
+    InvitationAcceptRequest,
+    InvitationCreate,
+    InvitationResponse,
+    MemberUpdateRequest,
+    OwnershipTransferRequest,
+    WorkspaceCreate,
+    WorkspaceMemberResponse,
+    WorkspaceResponse,
+    WorkspaceSettingsResponse,
+    WorkspaceSettingsUpdate,
+    WorkspaceUpdate,
+    WorkspaceFavoriteCreate,
+    WorkspaceFavoriteResponse,
+)
+from app.services.audit_service import log_audit_event
+from app.services.authorization_service import (
+    get_current_user_dep,
+    get_workspace_member,
+    is_platform_admin,
+    require_permission,
+)
+
+router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+
+
+def _generate_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _normalize_email(value: str) -> str:
+    return value.strip().lower()
+
+
+def _active_owner_count(db: Session, workspace_id: int) -> int:
+    return (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.role == MemberRole.OWNER.value,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+        )
+        .count()
+    )
+
+
+def _require_workspace_reader(
+    db: Session,
+    workspace_id: int,
+    current_user: User,
+) -> Optional[WorkspaceMember]:
+    return require_permission(db, current_user, workspace_id, "workspace_members", "read")
+
+
+def _require_workspace_inviter(
+    db: Session,
+    workspace_id: int,
+    current_user: User,
+) -> Optional[WorkspaceMember]:
+    return require_permission(db, current_user, workspace_id, "workspace_members", "invite")
+
+
+def _require_workspace_admin(
+    db: Session,
+    workspace_id: int,
+    current_user: User,
+) -> Optional[WorkspaceMember]:
+    return require_permission(db, current_user, workspace_id, "workspace_members", "manage")
+
+
+def _require_workspace_writer(
+    db: Session,
+    workspace_id: int,
+    current_user: User,
+) -> Optional[WorkspaceMember]:
+    return require_permission(db, current_user, workspace_id, "workspace_members", "read")
+
+
+def _allowed_assignable_roles(actor_member: Optional[WorkspaceMember]) -> set[str]:
+    # super_admin de plataforma
+    if actor_member is None:
+        return {
+            MemberRole.ADMIN.value,
+            MemberRole.MANAGER.value,
+            MemberRole.MEMBER.value,
+            MemberRole.GUEST.value,
+        }
+
+    if actor_member.role == MemberRole.OWNER.value:
+        return {
+            MemberRole.ADMIN.value,
+            MemberRole.MANAGER.value,
+            MemberRole.MEMBER.value,
+            MemberRole.GUEST.value,
+        }
+
+    if actor_member.role == MemberRole.ADMIN.value:
+        return {
+            MemberRole.MANAGER.value,
+            MemberRole.MEMBER.value,
+            MemberRole.GUEST.value,
+        }
+
+    if actor_member.role == MemberRole.MANAGER.value:
+        return {
+            MemberRole.MEMBER.value,
+            MemberRole.GUEST.value,
+        }
+
+    return set()
+
+
+def _ensure_target_role_assignable(
+    actor_member: Optional[WorkspaceMember],
+    target_role: str,
+):
+    if target_role in {MemberRole.OWNER.value, MemberRole.SUPER_ADMIN.value}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido atribuir papel owner/super_admin via endpoint de membros",
+        )
+
+    if target_role not in _allowed_assignable_roles(actor_member):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seu papel não permite atribuir este papel",
+        )
+
+
+def _ensure_actor_can_manage_target(
+    actor_member: Optional[WorkspaceMember],
+    target_member: WorkspaceMember,
+):
+    # super_admin de plataforma
+    if actor_member is None:
+        return
+
+    if actor_member.role == MemberRole.OWNER.value:
+        return
+
+    if actor_member.role == MemberRole.ADMIN.value:
+        if target_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin não pode gerenciar owner/admin",
+            )
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Sem permissão para gerenciar este membro",
+    )
+
+
+def _ensure_not_last_owner_change(
+    db: Session,
+    workspace_id: int,
+    target_member: WorkspaceMember,
+    next_role: Optional[str],
+    next_status: Optional[str],
+):
+    is_owner = target_member.role == MemberRole.OWNER.value
+    owner_will_lose_owner_role = next_role is not None and next_role != MemberRole.OWNER.value
+    owner_will_become_inactive = (
+        next_status is not None and next_status != MemberStatus.ACTIVE.value
+    )
+
+    if is_owner and (owner_will_lose_owner_role or owner_will_become_inactive):
+        if _active_owner_count(db, workspace_id) <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Não é permitido remover/desativar o último owner ativo",
+            )
+
+
+@router.post("", response_model=WorkspaceResponse)
+def create_workspace(
+    workspace_data: WorkspaceCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    slug = workspace_data.slug
+    if not slug:
+        slug = workspace_data.name.lower().replace(" ", "-")
+        slug = "".join(c for c in slug if c.isalnum() or c == "-").rstrip("-")
+        slug = slug[:50]
+
+    existing = db.query(Workspace).filter(Workspace.slug == slug).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Slug já utilizado",
+        )
+
+    workspace = Workspace(
+        name=workspace_data.name,
+        description=workspace_data.description,
+        slug=slug,
+        owner_id=current_user.id,
+    )
+    db.add(workspace)
+    db.commit()
+    db.refresh(workspace)
+
+    member = WorkspaceMember(
+        workspace_id=workspace.id,
+        user_id=current_user.id,
+        role=MemberRole.OWNER.value,
+        status=MemberStatus.ACTIVE.value,
+        invited_by=current_user.id,
+        joined_at=datetime.utcnow(),
+    )
+    db.add(member)
+    log_audit_event(
+        db,
+        workspace_id=workspace.id,
+        actor_user_id=current_user.id,
+        action="workspace.created",
+        resource_type="workspace",
+        resource_id=workspace.id,
+        metadata={"name": workspace.name, "slug": workspace.slug},
+    )
+    db.commit()
+
+    return workspace
+
+
+@router.get("", response_model=List[WorkspaceResponse])
+def list_workspaces(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    if is_platform_admin(current_user):
+        return (
+            db.query(Workspace)
+            .filter(Workspace.is_active == 1)
+            .order_by(Workspace.created_at.desc())
+            .all()
+        )
+
+    member_ids = (
+        db.query(WorkspaceMember.workspace_id)
+        .filter(
+            WorkspaceMember.user_id == current_user.id,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+        )
+        .all()
+    )
+    workspace_ids = [m.workspace_id for m in member_ids]
+    workspaces = (
+        db.query(Workspace)
+        .filter(Workspace.id.in_(workspace_ids), Workspace.is_active == 1)
+        .all()
+    )
+    return workspaces
+
+
+@router.get("/{workspace_id}", response_model=WorkspaceResponse)
+def get_workspace(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    if not is_platform_admin(current_user):
+        member = get_workspace_member(db, workspace_id, current_user.id)
+        if not member:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Você não é membro deste workspace",
+            )
+
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace não encontrado",
+        )
+    return workspace
+
+
+@router.patch("/{workspace_id}", response_model=WorkspaceResponse)
+def update_workspace(
+    workspace_id: int,
+    workspace_data: WorkspaceUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
+
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace não encontrado",
+        )
+
+    before = {"name": workspace.name, "description": workspace.description}
+    for field, value in workspace_data.model_dump(exclude_unset=True).items():
+        setattr(workspace, field, value)
+
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.updated",
+        resource_type="workspace",
+        resource_id=workspace.id,
+        metadata={
+            "before": before,
+            "after": {"name": workspace.name, "description": workspace.description},
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+    db.commit()
+    db.refresh(workspace)
+    return workspace
+
+
+@router.get("/{workspace_id}/settings", response_model=WorkspaceSettingsResponse)
+def get_workspace_settings(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_reader(db, workspace_id, current_user)
+
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace não encontrado",
+        )
+
+    return WorkspaceSettingsResponse(
+        workspace_id=workspace.id,
+        name=workspace.name,
+        branding_logo_url=workspace.branding_logo_url,
+        branding_primary_color=workspace.branding_primary_color,
+        theme_preference=workspace.theme_preference,
+        focus_timer_preferences=workspace.focus_timer_preferences,
+    )
+
+
+@router.patch("/{workspace_id}/settings", response_model=WorkspaceSettingsResponse)
+def update_workspace_settings(
+    workspace_id: int,
+    settings_data: WorkspaceSettingsUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_writer(db, workspace_id, current_user)
+
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace não encontrado",
+        )
+
+    before = {
+        "name": workspace.name,
+        "branding_logo_url": workspace.branding_logo_url,
+        "branding_primary_color": workspace.branding_primary_color,
+        "theme_preference": workspace.theme_preference,
+        "focus_timer_preferences": workspace.focus_timer_preferences,
+    }
+
+    payload = settings_data.model_dump(exclude_unset=True)
+    for field, value in payload.items():
+        setattr(workspace, field, value)
+
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.settings.updated",
+        resource_type="workspace",
+        resource_id=workspace.id,
+        metadata={
+            "before": before,
+            "after": {
+                "name": workspace.name,
+                "branding_logo_url": workspace.branding_logo_url,
+                "branding_primary_color": workspace.branding_primary_color,
+                "theme_preference": workspace.theme_preference,
+                "focus_timer_preferences": workspace.focus_timer_preferences,
+            },
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+    db.commit()
+
+    return WorkspaceSettingsResponse(
+        workspace_id=workspace.id,
+        name=workspace.name,
+        branding_logo_url=workspace.branding_logo_url,
+        branding_primary_color=workspace.branding_primary_color,
+        theme_preference=workspace.theme_preference,
+        focus_timer_preferences=workspace.focus_timer_preferences,
+    )
+
+
+@router.get("/{workspace_id}/favorites", response_model=List[WorkspaceFavoriteResponse])
+def list_workspace_favorites(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_reader(db, workspace_id, current_user)
+    favorites = (
+        db.query(WorkspaceFavorite)
+        .filter(
+            WorkspaceFavorite.workspace_id == workspace_id,
+            WorkspaceFavorite.user_id == current_user.id,
+        )
+        .order_by(WorkspaceFavorite.created_at.desc())
+        .all()
+    )
+    return [
+        WorkspaceFavoriteResponse(
+            favorite_id=f.id,
+            workspace_id=f.workspace_id,
+            user_id=f.user_id,
+            item_type=f.item_type,
+            item_id=f.item_id,
+            label=f.label,
+            path=f.path,
+            created_at=f.created_at,
+        )
+        for f in favorites
+    ]
+
+
+@router.post("/{workspace_id}/favorites", response_model=WorkspaceFavoriteResponse)
+def create_workspace_favorite(
+    workspace_id: int,
+    favorite_data: WorkspaceFavoriteCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_writer(db, workspace_id, current_user)
+
+    existing = (
+        db.query(WorkspaceFavorite)
+        .filter(
+            WorkspaceFavorite.workspace_id == workspace_id,
+            WorkspaceFavorite.user_id == current_user.id,
+            WorkspaceFavorite.item_type == favorite_data.item_type,
+            WorkspaceFavorite.item_id == favorite_data.item_id,
+        )
+        .first()
+    )
+    if existing:
+        return WorkspaceFavoriteResponse(
+            favorite_id=existing.id,
+            workspace_id=existing.workspace_id,
+            user_id=existing.user_id,
+            item_type=existing.item_type,
+            item_id=existing.item_id,
+            label=existing.label,
+            path=existing.path,
+            created_at=existing.created_at,
+        )
+
+    favorite = WorkspaceFavorite(
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        item_type=favorite_data.item_type,
+        item_id=favorite_data.item_id,
+        label=favorite_data.label,
+        path=favorite_data.path,
+    )
+    db.add(favorite)
+    db.commit()
+    db.refresh(favorite)
+
+    return WorkspaceFavoriteResponse(
+        favorite_id=favorite.id,
+        workspace_id=favorite.workspace_id,
+        user_id=favorite.user_id,
+        item_type=favorite.item_type,
+        item_id=favorite.item_id,
+        label=favorite.label,
+        path=favorite.path,
+        created_at=favorite.created_at,
+    )
+
+
+@router.delete("/{workspace_id}/favorites/{favorite_id}")
+def delete_workspace_favorite(
+    workspace_id: int,
+    favorite_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_writer(db, workspace_id, current_user)
+
+    favorite = (
+        db.query(WorkspaceFavorite)
+        .filter(
+            WorkspaceFavorite.id == favorite_id,
+            WorkspaceFavorite.workspace_id == workspace_id,
+            WorkspaceFavorite.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not favorite:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Favorito não encontrado",
+        )
+
+    db.delete(favorite)
+    db.commit()
+    return {"message": "Favorito removido"}
+
+
+@router.delete("/{workspace_id}")
+def delete_workspace(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
+
+    if actor_member and actor_member.role != MemberRole.OWNER.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o owner pode excluir o workspace",
+        )
+
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    if workspace:
+        log_audit_event(
+            db,
+            workspace_id=workspace_id,
+            actor_user_id=current_user.id,
+            action="workspace.deleted",
+            resource_type="workspace",
+            resource_id=workspace.id,
+            metadata={"name": workspace.name},
+        )
+        db.delete(workspace)
+        db.commit()
+
+    return {"message": "Workspace excluído"}
+
+
+@router.get("/{workspace_id}/members", response_model=List[WorkspaceMemberResponse])
+def list_members(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_reader(db, workspace_id, current_user)
+
+    members = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.status != MemberStatus.REMOVED.value,
+        )
+        .all()
+    )
+    result = []
+    for m in members:
+        response = WorkspaceMemberResponse(
+            id=m.id,
+            workspace_id=m.workspace_id,
+            user_id=m.user_id,
+            role=m.role,
+            status=m.status,
+            invited_by=m.invited_by,
+            joined_at=m.joined_at,
+            created_at=m.created_at,
+            user_name=m.user.name if m.user else None,
+            user_email=m.user.email if m.user else None,
+        )
+        result.append(response)
+    return result
+
+
+@router.patch("/{workspace_id}/members/{user_id}", response_model=WorkspaceMemberResponse)
+def update_member(
+    workspace_id: int,
+    user_id: int,
+    member_data: MemberUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
+
+    target = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == user_id,
+        )
+        .first()
+    )
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Membro não encontrado",
+        )
+
+    _ensure_actor_can_manage_target(actor_member, target)
+
+    if target.user_id == current_user.id and (
+        member_data.role is not None
+        or member_data.status in {MemberStatus.SUSPENDED, MemberStatus.REMOVED}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido alterar seu próprio papel/status crítico por este endpoint",
+        )
+
+    next_role = member_data.role.value if member_data.role else None
+    next_status = member_data.status.value if member_data.status else None
+
+    if next_role is not None:
+        _ensure_target_role_assignable(actor_member, next_role)
+
+    _ensure_not_last_owner_change(
+        db,
+        workspace_id,
+        target,
+        next_role=next_role,
+        next_status=next_status,
+    )
+
+    before = {"role": target.role, "status": target.status}
+
+    if member_data.role:
+        target.role = member_data.role.value
+    if member_data.status:
+        target.status = member_data.status.value
+
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.member.updated",
+        resource_type="workspace_member",
+        resource_id=target.id,
+        metadata={
+            "target_user_id": target.user_id,
+            "before": before,
+            "after": {"role": target.role, "status": target.status},
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+
+    db.commit()
+    db.refresh(target)
+
+    return WorkspaceMemberResponse(
+        id=target.id,
+        workspace_id=target.workspace_id,
+        user_id=target.user_id,
+        role=target.role,
+        status=target.status,
+        invited_by=target.invited_by,
+        joined_at=target.joined_at,
+        created_at=target.created_at,
+        user_name=target.user.name if target.user else None,
+        user_email=target.user.email if target.user else None,
+    )
+
+
+@router.delete("/{workspace_id}/members/{user_id}")
+def remove_member(
+    workspace_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
+
+    target = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == user_id,
+        )
+        .first()
+    )
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Membro não encontrado",
+        )
+
+    _ensure_actor_can_manage_target(actor_member, target)
+
+    if target.user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Use fluxo de saída do workspace para remover a si mesmo",
+        )
+
+    _ensure_not_last_owner_change(
+        db,
+        workspace_id,
+        target,
+        next_role=None,
+        next_status=MemberStatus.REMOVED.value,
+    )
+
+    target.status = MemberStatus.REMOVED.value
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.member.removed",
+        resource_type="workspace_member",
+        resource_id=target.id,
+        metadata={
+            "target_user_id": target.user_id,
+            "target_role": target.role,
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+    db.commit()
+
+    return {"message": "Membro removido"}
+
+
+@router.post(
+    "/{workspace_id}/ownership/transfer",
+    response_model=WorkspaceMemberResponse,
+)
+def transfer_ownership(
+    workspace_id: int,
+    transfer_data: OwnershipTransferRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
+    if actor_member and actor_member.role != MemberRole.OWNER.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o owner atual pode transferir ownership",
+        )
+
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    if not workspace:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace não encontrado",
+        )
+
+    current_owner_member = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == workspace.owner_id,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+        )
+        .first()
+    )
+    if not current_owner_member:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Owner atual não possui membership ativo. Regularize membership antes da transferência.",
+        )
+
+    if transfer_data.target_user_id == workspace.owner_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Usuário de destino já é owner deste workspace",
+        )
+
+    target = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == transfer_data.target_user_id,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+        )
+        .first()
+    )
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Membro de destino não encontrado ou não ativo",
+        )
+
+    if target.role == MemberRole.SUPER_ADMIN.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido transferir ownership para papel super_admin de workspace",
+        )
+
+    before = {
+        "owner_user_id": workspace.owner_id,
+        "old_owner_role": current_owner_member.role,
+        "target_previous_role": target.role,
+    }
+
+    target.role = MemberRole.OWNER.value
+    current_owner_member.role = transfer_data.previous_owner_role.value
+    workspace.owner_id = target.user_id
+
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.ownership.transferred",
+        resource_type="workspace",
+        resource_id=workspace.id,
+        metadata={
+            "before": before,
+            "after": {
+                "owner_user_id": workspace.owner_id,
+                "previous_owner_new_role": current_owner_member.role,
+                "new_owner_user_id": target.user_id,
+            },
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+
+    db.commit()
+    db.refresh(target)
+
+    return WorkspaceMemberResponse(
+        id=target.id,
+        workspace_id=target.workspace_id,
+        user_id=target.user_id,
+        role=target.role,
+        status=target.status,
+        invited_by=target.invited_by,
+        joined_at=target.joined_at,
+        created_at=target.created_at,
+        user_name=target.user.name if target.user else None,
+        user_email=target.user.email if target.user else None,
+    )
+
+
+@router.post("/{workspace_id}/invites", response_model=InvitationResponse)
+def create_invite(
+    workspace_id: int,
+    invite_data: InvitationCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_inviter(db, workspace_id, current_user)
+
+    _ensure_target_role_assignable(actor_member, invite_data.role.value)
+
+    normalized_email = _normalize_email(str(invite_data.email))
+
+    existing_member = (
+        db.query(WorkspaceMember)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            User.email == normalized_email,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+        )
+        .first()
+    )
+    if existing_member:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este usuário já é membro ativo do workspace",
+        )
+
+    existing_invite = (
+        db.query(WorkspaceInvitation)
+        .filter(
+            WorkspaceInvitation.workspace_id == workspace_id,
+            WorkspaceInvitation.email == normalized_email,
+            WorkspaceInvitation.status == InvitationStatus.PENDING.value,
+        )
+        .first()
+    )
+    if existing_invite:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Convite pendente já existente para este e-mail",
+        )
+
+    invitation = WorkspaceInvitation(
+        workspace_id=workspace_id,
+        email=normalized_email,
+        role=invite_data.role.value,
+        token=_generate_token(),
+        invited_by=current_user.id,
+        expires_at=datetime.utcnow() + timedelta(days=7),
+    )
+    db.add(invitation)
+    db.flush()
+
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.invite.created",
+        resource_type="workspace_invitation",
+        resource_id=invitation.id,
+        metadata={
+            "email": invitation.email,
+            "role": invitation.role,
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+
+    db.commit()
+    db.refresh(invitation)
+
+    return invitation
+
+
+@router.get("/{workspace_id}/invites", response_model=List[InvitationResponse])
+def list_invites(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_reader(db, workspace_id, current_user)
+
+    invitations = (
+        db.query(WorkspaceInvitation)
+        .filter(WorkspaceInvitation.workspace_id == workspace_id)
+        .all()
+    )
+    return invitations
+
+
+@router.delete("/{workspace_id}/invites/{invite_id}")
+def cancel_invite(
+    workspace_id: int,
+    invite_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    actor_member = _require_workspace_inviter(db, workspace_id, current_user)
+
+    invitation = (
+        db.query(WorkspaceInvitation)
+        .filter(
+            WorkspaceInvitation.id == invite_id,
+            WorkspaceInvitation.workspace_id == workspace_id,
+        )
+        .first()
+    )
+    if not invitation:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Convite não encontrado",
+        )
+
+    invitation.status = InvitationStatus.CANCELLED.value
+
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.invite.cancelled",
+        resource_type="workspace_invitation",
+        resource_id=invitation.id,
+        metadata={
+            "email": invitation.email,
+            "actor_role": actor_member.role if actor_member else "super_admin",
+        },
+    )
+
+    db.commit()
+
+    return {"message": "Convite cancelado"}
+
+
+@router.post("/invites/accept", response_model=WorkspaceMemberResponse)
+def accept_invite(
+    accept_data: InvitationAcceptRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    invitation = (
+        db.query(WorkspaceInvitation)
+        .filter(WorkspaceInvitation.token == accept_data.token)
+        .first()
+    )
+    if not invitation:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Convite não encontrado",
+        )
+
+    if invitation.status != InvitationStatus.PENDING.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Convite {invitation.status}",
+        )
+
+    if invitation.role in {MemberRole.OWNER.value, MemberRole.SUPER_ADMIN.value}:
+        invitation.status = InvitationStatus.CANCELLED.value
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Convite com papel inválido para aceite",
+        )
+
+    if invitation.expires_at < datetime.utcnow():
+        invitation.status = InvitationStatus.EXPIRED.value
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Convite expirado",
+        )
+
+    if _normalize_email(invitation.email) != _normalize_email(current_user.email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Este convite não pertence ao seu e-mail",
+        )
+
+    existing = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.workspace_id == invitation.workspace_id,
+            WorkspaceMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if existing and existing.status == MemberStatus.ACTIVE.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Você já é membro deste workspace",
+        )
+
+    joined_at = datetime.utcnow()
+
+    if existing:
+        existing.status = MemberStatus.ACTIVE.value
+        existing.role = invitation.role
+        existing.joined_at = joined_at
+        target_member = existing
+    else:
+        target_member = WorkspaceMember(
+            workspace_id=invitation.workspace_id,
+            user_id=current_user.id,
+            role=invitation.role,
+            status=MemberStatus.ACTIVE.value,
+            invited_by=invitation.invited_by,
+            joined_at=joined_at,
+        )
+        db.add(target_member)
+        db.flush()
+
+    invitation.status = InvitationStatus.ACCEPTED.value
+    invitation.accepted_at = datetime.utcnow()
+
+    log_audit_event(
+        db,
+        workspace_id=invitation.workspace_id,
+        actor_user_id=current_user.id,
+        action="workspace.invite.accepted",
+        resource_type="workspace_invitation",
+        resource_id=invitation.id,
+        metadata={"member_id": target_member.id, "role": target_member.role},
+    )
+
+    db.commit()
+
+    db.refresh(target_member)
+    return WorkspaceMemberResponse(
+        id=target_member.id,
+        workspace_id=target_member.workspace_id,
+        user_id=target_member.user_id,
+        role=target_member.role,
+        status=target_member.status,
+        invited_by=target_member.invited_by,
+        joined_at=target_member.joined_at,
+        created_at=target_member.created_at,
+        user_name=target_member.user.name if target_member.user else None,
+        user_email=target_member.user.email if target_member.user else None,
+    )

@@ -1,0 +1,85 @@
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float, Text, JSON
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+
+from app.database import Base
+
+
+class AIProvider(Base):
+    __tablename__ = "ai_providers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), unique=True, nullable=False)
+    base_url = Column(String(255), nullable=False)
+    enabled = Column(Integer, default=1)
+    default_model = Column(String(100))
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class AIUsageLog(Base):
+    __tablename__ = "ai_usage_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    feature = Column(String(100), nullable=False)
+    provider = Column(String(50), nullable=False)
+    model = Column(String(100), nullable=False)
+    prompt_tokens = Column(Integer)
+    completion_tokens = Column(Integer)
+    estimated_cost_usd = Column(Float)
+    latency_ms = Column(Integer)
+    status = Column(String(20), default="success")
+    error_message = Column(Text)
+    created_at = Column(DateTime, server_default=func.now())
+
+    workspace = relationship("Workspace")
+    user = relationship("User", foreign_keys=[user_id])
+
+
+class AIInsight(Base):
+    __tablename__ = "ai_insights"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    task_id = Column(Integer, ForeignKey("tasks.id"))
+    user_id = Column(Integer, ForeignKey("users.id"))
+    insight_type = Column(String(50), nullable=False)
+    score = Column(Float)
+    payload_json = Column(JSON)
+    source = Column(String(20), default="local")
+    confidence = Column(Float)
+    created_at = Column(DateTime, server_default=func.now())
+
+    workspace = relationship("Workspace")
+    task = relationship("Task", foreign_keys=[task_id])
+    user = relationship("User", foreign_keys=[user_id])
+
+
+class WorkspaceAIBudget(Base):
+    __tablename__ = "workspace_ai_budgets"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workspace_id = Column(
+        Integer, ForeignKey("workspaces.id"), unique=True, nullable=False
+    )
+    daily_limit_usd = Column(Float, default=10.0)
+    monthly_limit_usd = Column(Float, default=100.0)
+    soft_limit_percent = Column(Integer, default=80)
+    hard_limit_percent = Column(Integer, default=100)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    workspace = relationship("Workspace")
+
+
+class WorkspaceAIUsageDaily(Base):
+    __tablename__ = "workspace_ai_usage_daily"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    date = Column(String(10), nullable=False)
+    total_requests = Column(Integer, default=0)
+    total_tokens = Column(Integer, default=0)
+    estimated_cost_usd = Column(Float, default=0.0)
+
+    workspace = relationship("Workspace")

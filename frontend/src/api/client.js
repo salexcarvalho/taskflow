@@ -1,0 +1,65 @@
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api/v1',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+const TENANT_AWARE_PREFIXES = ['/boards', '/tasks', '/plans', '/dashboard', '/focus', '/ai', '/billing', '/audit', '/rbac', '/notifications', '/projects']
+
+const NO_WORKSPACE_ENDPOINTS = ['/auth/me', '/auth/change-password', '/auth/register']
+
+function shouldAttachWorkspace(url = '') {
+  if (NO_WORKSPACE_ENDPOINTS.some((endpoint) => url.includes(endpoint))) {
+    return false
+  }
+  return TENANT_AWARE_PREFIXES.some((prefix) => url.startsWith(prefix))
+}
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+
+  const workspaceId = localStorage.getItem('active_workspace_id')
+  if (workspaceId && shouldAttachWorkspace(config.url || '')) {
+    config.params = config.params || {}
+    if (config.params.workspace_id == null) {
+      config.params.workspace_id = Number(workspaceId)
+    }
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      originalRequest._retry = true
+      const refreshToken = localStorage.getItem('refresh_token')
+      if (refreshToken) {
+        try {
+          const response = await axios.post(`${api.defaults.baseURL}/auth/refresh`, {
+            refresh_token: refreshToken,
+          })
+          const { access_token, refresh_token } = response.data
+          localStorage.setItem('access_token', access_token)
+          localStorage.setItem('refresh_token', refresh_token)
+          originalRequest.headers.Authorization = `Bearer ${access_token}`
+          return api(originalRequest)
+        } catch (refreshError) {
+          localStorage.removeItem('access_token')
+          localStorage.removeItem('refresh_token')
+          window.location.href = '/login'
+        }
+      }
+    }
+    return Promise.reject(error)
+  }
+)
+
+export default api

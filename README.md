@@ -1,0 +1,102 @@
+# TaskFlow
+
+TaskFlow é um task manager para MicroSaaS com foco em execução diária, tenantização por workspace e governança operacional enxuta.
+
+Data de revisão técnica: **2026-04-19**.
+
+## Estado Atual (Real)
+
+| Área | Status | Evidência resumida |
+|---|---|---|
+| Auth JWT (login/refresh/me/logout) | Implementado | Rotas `auth` + refresh token persistido |
+| CRUD usuários (admin) | Implementado | `/users` com controle de admin |
+| Workspaces, membros, convites | Implementado | `/workspaces`, `/members`, `/invites` |
+| Tenantização core (`boards/tasks/plans`) | Implementado | `workspace_id` no domínio e migration `0003` |
+| RBAC central por recurso/ação | Implementado (SaaS hardening) | `require_permission` + `/rbac/me` e `/rbac/matrix` |
+| Kanban backend + visualização frontend | Implementado | boards/colunas/tarefas com visual por coluna |
+| CRUD tarefas e planejamento | Implementado | `/tasks` e `/plans` funcionais |
+| Modo Foco | Implementado (com pendências) | sessões persistidas + tela dedicada |
+| IA OpenRouter | Implementado (com pendências) | prioridades, stuck, next action, breakdown, budget |
+| Billing por plano | Parcial | estrutura pronta, sem gateway real |
+| Audit logs | Implementado (consulta + gravação em ações críticas de workspace) | `/audit/logs` + `audit_service` |
+| Notificações | Parcial | models existem; operação completa pendente |
+| Migrations Alembic | Implementado (inicial) | revisões 0001, 0002, 0003 |
+| Testes automatizados | Parcial | suíte RBAC/políticas com 11 testes |
+
+## Fases Executadas Neste Ciclo
+
+1. Multi-tenant + RBAC:
+   - `workspace_id` em entidades core
+   - autorização central por workspace/recurso/ação
+2. Contrato Front/Back + UX:
+   - alinhamento de status/prioridade
+   - board com tarefas por coluna + hub de boards
+   - dashboard executivo (dia/foco/atrasos/IA)
+   - settings (branding/favoritos/RBAC/preferências)
+   - relatórios operacionais (execução + foco + IA)
+   - foco acessível no menu com tela dedicada e atalhos
+   - dark mode + sidebar colapsável
+3. Qualidade e docs:
+   - migration incremental de tenantização
+   - ampliação de testes RBAC
+   - documentação técnica atualizada
+
+## Documentação
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [ROADMAP.md](./ROADMAP.md)
+- [FEATURES.md](./FEATURES.md)
+- [PERMISSIONS.md](./PERMISSIONS.md)
+- [FOCUS_MODE.md](./FOCUS_MODE.md)
+- [AI_FEATURES.md](./AI_FEATURES.md)
+- [DATABASE.md](./DATABASE.md)
+
+## Seeders de Teste
+
+Scripts disponíveis em [backend/scripts](/home/salexcarvalho/Pessoal/tasks/taskflow/backend/scripts):
+
+1. Seed completo de demo (RBAC + tarefas + foco + IA + billing):
+```bash
+cd backend
+source venv/bin/activate
+PYTHONPATH=. DATABASE_URL=sqlite:///./taskflow.db python scripts/seed_test_data.py --reset
+```
+
+2. Seed focado em RBAC/multi-tenant:
+```bash
+cd backend
+source venv/bin/activate
+PYTHONPATH=. DATABASE_URL=sqlite:///./taskflow.db python scripts/seed_rbac_scenario.py --reset
+```
+
+Senha padrão dos usuários seed: `Taskflow123!` (pode ser alterada com `--password`).
+Logins de exemplo:
+- `owner@acme.com` (owner do `acme-workspace`)
+- `admin@acme.com` (admin)
+- `superadmin@taskflow.io` (super_admin de plataforma)
+
+## CI/CD (GitHub Actions)
+
+Workflows criados:
+- `CI`: `.github/workflows/ci.yml`
+  - roda em `push/pull_request` para `main` e `develop`
+  - backend: `pytest`
+  - frontend: `npm run build`
+  - smoke docker: sobe `docker-compose`, roda seed e valida endpoints críticos
+- `CD`: `.github/workflows/cd.yml`
+  - roda em `push` na `main`, tags `v*` e `workflow_dispatch`
+  - build e push de imagens para GHCR:
+    - `ghcr.io/<owner>/taskflow-backend`
+    - `ghcr.io/<owner>/taskflow-frontend`
+
+Pré-requisitos no GitHub:
+1. `Actions` habilitado no repositório.
+2. Permissão de pacote para `GITHUB_TOKEN` (write) em `Settings > Actions > General`.
+3. (Recomendado) branch protection na `main` exigindo sucesso do workflow `CI` antes de merge.
+
+## Próximo Marco
+
+Concluir operação SaaS:
+1. auditoria/notificações ponta a ponta
+2. billing real com gateway
+3. expansão de testes de integração/E2E
