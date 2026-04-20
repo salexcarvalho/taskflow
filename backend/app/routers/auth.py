@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.database import get_db
 from app.schemas.auth import (
@@ -29,6 +29,10 @@ from app.services.auth_service import (
 from app.services.authorization_service import get_current_user_dep
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _now_utc_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -89,7 +93,7 @@ def update_me(
     update_data = profile_data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(current_user, field, value)
-    current_user.updated_at = datetime.utcnow()
+    current_user.updated_at = _now_utc_naive()
     db.commit()
     db.refresh(current_user)
     return UserProfileResponse.model_validate(current_user)
@@ -107,7 +111,7 @@ def change_password(
             detail="Senha atual incorreta",
         )
     current_user.password_hash = get_password_hash(password_data.new_password)
-    current_user.updated_at = datetime.utcnow()
+    current_user.updated_at = _now_utc_naive()
     db.commit()
     return {"message": "Senha alterada com sucesso"}
 
@@ -137,7 +141,7 @@ def register(
     access_token = create_access_token(user_data)
     refresh_token = create_refresh_token(user_data)
 
-    expires_at = datetime.utcnow() + timedelta(days=7)
+    expires_at = _now_utc_naive() + timedelta(days=7)
     from app.models.user import RefreshToken
 
     db_token = RefreshToken(user_id=user.id, token=refresh_token, expires_at=expires_at)

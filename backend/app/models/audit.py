@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, JSON
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -36,3 +36,51 @@ class Notification(Base):
 
     workspace = relationship("Workspace")
     user = relationship("User", foreign_keys=[user_id])
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    email_enabled = Column(Integer, default=1)
+    in_app_enabled = Column(Integer, default=1)
+    quiet_hours_start = Column(String(5), nullable=True)
+    quiet_hours_end = Column(String(5), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    workspace = relationship("Workspace")
+    user = relationship("User", foreign_keys=[user_id])
+
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "user_id", name="uq_notification_pref_workspace_user"),
+    )
+
+
+class NotificationOutbox(Base):
+    __tablename__ = "notification_outbox"
+
+    id = Column(Integer, primary_key=True, index=True)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    notification_id = Column(Integer, ForeignKey("notifications.id"), nullable=True)
+    channel = Column(String(20), nullable=False)  # in_app | email
+    event_type = Column(String(100), nullable=False)
+    dedup_key = Column(String(255), nullable=False, index=True)
+    payload_json = Column(JSON, nullable=True)
+    status = Column(String(20), default="pending")  # pending | processing | sent | failed
+    attempts = Column(Integer, default=0)
+    next_retry_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    workspace = relationship("Workspace")
+    user = relationship("User", foreign_keys=[user_id])
+    notification = relationship("Notification", foreign_keys=[notification_id])
+
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "user_id", "dedup_key", name="uq_notification_outbox_dedup"),
+    )

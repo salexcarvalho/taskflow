@@ -86,6 +86,16 @@ function ReportsIcon({ className }) {
   )
 }
 
+function CreditCardIcon({ className }) {
+  return (
+    <IconBase className={className}>
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M2.5 10h19" />
+      <path d="M6 15h4" />
+    </IconBase>
+  )
+}
+
 function SettingsIcon({ className }) {
   return (
     <IconBase className={className}>
@@ -100,15 +110,6 @@ function BellIcon({ className }) {
     <IconBase className={className}>
       <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
       <path d="M9 17a3 3 0 0 0 6 0" />
-    </IconBase>
-  )
-}
-
-function SearchIcon({ className }) {
-  return (
-    <IconBase className={className}>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
     </IconBase>
   )
 }
@@ -175,17 +176,73 @@ function ChevronDownIcon({ className }) {
   )
 }
 
-const navItems = [
-  { path: '/', label: 'Dashboard', icon: DashboardIcon },
-  { path: '/tasks', label: 'Tasks', icon: TasksIcon },
-  { path: '/boards', label: 'Board', icon: BoardIcon },
-  { path: '/projects', label: 'Planning', icon: FolderIcon },
-  { path: '/focus', label: 'Focus', icon: FocusIcon },
-  { path: '/reports', label: 'Reports', icon: ReportsIcon },
-  { path: '/settings', label: 'Settings', icon: SettingsIcon },
+function UsersNavIcon({ className }) {
+  return (
+    <IconBase className={className}>
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </IconBase>
+  )
+}
+
+function ShieldIcon({ className }) {
+  return (
+    <IconBase className={className}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </IconBase>
+  )
+}
+
+function PlansIcon({ className }) {
+  return (
+    <IconBase className={className}>
+      <rect x="2" y="3" width="20" height="14" rx="2" />
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
+    </IconBase>
+  )
+}
+
+const navGroups = [
+  {
+    label: null,
+    items: [
+      { path: '/', label: 'Dashboard', icon: DashboardIcon },
+      { path: '/tasks', label: 'Tasks', icon: TasksIcon },
+      { path: '/boards', label: 'Boards', icon: BoardIcon },
+      { path: '/projects', label: 'Projetos', icon: FolderIcon },
+      { path: '/focus', label: 'Focus', icon: FocusIcon },
+      { path: '/reports', label: 'Reports', icon: ReportsIcon },
+    ],
+  },
+  {
+    label: 'Administração',
+    items: [
+      { path: '/users', label: 'Usuários', icon: UsersNavIcon },
+      { path: '/permissions', label: 'Permissões', icon: ShieldIcon },
+      { path: '/billing', label: 'Billing', icon: CreditCardIcon },
+      { path: '/admin/plans', label: 'Planos', icon: PlansIcon },
+    ],
+  },
+  {
+    label: 'Configurações',
+    items: [
+      { path: '/settings', label: 'Settings', icon: SettingsIcon },
+    ],
+  },
 ]
 
-function isActivePath(currentPath, itemPath) {
+// flat list for mobile menu
+const navItems = navGroups.flatMap((g) => g.items)
+
+function isActivePath(currentPath, currentSearch, itemPath, itemTab) {
+  if (itemTab) {
+    if (currentPath !== itemPath) return false
+    const params = new URLSearchParams(currentSearch || '')
+    return params.get('tab') === itemTab
+  }
   if (itemPath === '/boards') {
     return currentPath.startsWith('/boards') || currentPath.startsWith('/board/')
   }
@@ -206,8 +263,14 @@ export default function Layout({ children }) {
   const queryClient = useQueryClient()
   const notificationRef = useRef(null)
   const profileMenuRef = useRef(null)
-  const sidebarHidden = preferences.hideSidebar === true
-  const headerHidden = preferences.hideHeader === true
+  const focusCleanMode = useMemo(() => {
+    if (!location.pathname.startsWith('/focus')) return false
+    const params = new URLSearchParams(location.search || '')
+    return params.get('clean') === '1'
+  }, [location.pathname, location.search])
+
+  const sidebarHidden = focusCleanMode || preferences.hideSidebar === true
+  const headerHidden = focusCleanMode || preferences.hideHeader === true
 
   const activeWorkspace = useMemo(
     () => workspaces.find((workspace) => workspace.id === activeWorkspaceId) || null,
@@ -271,6 +334,9 @@ export default function Layout({ children }) {
   }, [headerHidden])
 
   const contentPaddingClass = sidebarHidden ? '' : (collapsed ? 'md:pl-20' : 'md:pl-64')
+  const mainClass = focusCleanMode
+    ? 'w-full flex-1 px-3 py-3 sm:px-6 sm:py-6'
+    : 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8'
 
   return (
     <div className="min-h-screen bg-transparent">
@@ -311,26 +377,37 @@ export default function Layout({ children }) {
               </button>
             </div>
 
-            <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-4" aria-label="Navegação principal">
-              {navItems.map((item) => {
-                const active = isActivePath(location.pathname, item.path)
-                const Icon = item.icon
-                return (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    aria-current={active ? 'page' : undefined}
-                    className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-                      active
-                        ? 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)]'
-                        : 'text-slate-600 hover:bg-[color:var(--bg-soft)] hover:text-slate-900'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {!collapsed ? item.label : null}
-                  </Link>
-                )
-              })}
+            <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Navegação principal">
+              {navGroups.map((group, gi) => (
+                <div key={gi} className={gi > 0 ? 'mt-4 border-t border-[color:var(--border)] pt-3' : ''}>
+                  {group.label && !collapsed ? (
+                    <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                      {group.label}
+                    </p>
+                  ) : null}
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const active = isActivePath(location.pathname, location.search, item.path, undefined)
+                      const Icon = item.icon
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                            active
+                              ? 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)]'
+                              : 'text-slate-600 hover:bg-[color:var(--bg-soft)] hover:text-slate-900'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          {!collapsed ? item.label : null}
+                        </Link>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
 
               {!collapsed ? (
                 <div className="mt-5 border-t border-[color:var(--border)] pt-4">
@@ -358,49 +435,28 @@ export default function Layout({ children }) {
 
         <div className={`flex min-h-screen flex-1 flex-col ${contentPaddingClass}`}>
           {!headerHidden ? (
-            <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/80 backdrop-blur">
-            <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-              <div className="flex min-w-0 items-center gap-2">
+            <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/90 backdrop-blur">
+            <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="rounded-xl border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 md:hidden"
+                  className="rounded-lg border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 md:hidden"
                   onClick={() => setMobileMenuOpen((prev) => !prev)}
                 >
                   Menu
                 </button>
-                <div className="hidden min-w-0 md:block">
-                  <p className="truncate text-sm font-semibold text-slate-900">{activeWorkspace?.name || 'Sem workspace'}</p>
-                  <p className="text-xs text-slate-500">Produtividade orientada à execução</p>
-                </div>
               </div>
 
-              <div className="relative hidden min-w-0 flex-1 lg:block">
-                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <div className="relative hidden min-w-0 flex-1 max-w-md lg:block">
                 <input
                   type="search"
-                  className="input h-10 w-full rounded-full border-none bg-[color:var(--bg-elevated)] pl-9 pr-3 text-sm shadow-none"
-                  placeholder="Pesquisar tarefas, projetos ou boards..."
+                  className="input h-9 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-3 text-sm shadow-none"
+                  placeholder="Pesquisar tarefas, projetos..."
                   aria-label="Pesquisar"
                 />
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3">
-                <button
-                  type="button"
-                  className="hidden rounded-full border border-[color:var(--border)] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)] md:inline-flex"
-                  onClick={() => setPreference('hideSidebar', true)}
-                >
-                  Ocultar menu
-                </button>
-
-                <button
-                  type="button"
-                  className="hidden rounded-full border border-[color:var(--border)] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)] md:inline-flex"
-                  onClick={() => setPreference('hideHeader', true)}
-                >
-                  Ocultar topo
-                </button>
-
                 <select
                   className="input max-w-[12rem] py-2 text-sm"
                   value={activeWorkspaceId || ''}
@@ -421,23 +477,23 @@ export default function Layout({ children }) {
                   <div className="relative" ref={notificationRef}>
                     <button
                       type="button"
-                      className="inline-flex items-center gap-2 rounded-full border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                      className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-[color:var(--bg-soft)] hover:text-slate-900"
                       onClick={() => {
                         setProfileMenuOpen(false)
                         setNotificationsOpen((prev) => !prev)
                       }}
+                      aria-label="Notificações"
                     >
-                      <BellIcon className="h-4 w-4" />
-                      <span className="hidden sm:inline">Notificações</span>
+                      <BellIcon className="h-5 w-5" />
                       {unreadCount > 0 ? (
-                        <span className="rounded-full bg-[color:var(--color-primary-dark)] px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                          {unreadCount}
+                        <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--color-primary-dark)] text-[10px] font-bold text-white">
+                          {unreadCount > 9 ? '9+' : unreadCount}
                         </span>
                       ) : null}
                     </button>
 
                     {notificationsOpen ? (
-                      <div className="absolute right-0 z-50 mt-2 w-[22rem] rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-3 shadow-xl">
+                      <div className="absolute right-0 z-50 mt-2 w-[22rem] rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-3 shadow-xl">
                         <div className="mb-2 flex items-center justify-between">
                           <p className="text-sm font-semibold text-slate-900">Inbox</p>
                           <button
@@ -492,7 +548,7 @@ export default function Layout({ children }) {
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-2 rounded-full border border-[color:var(--border)] px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                    className="inline-flex items-center gap-2 rounded-lg border border-[color:var(--border)] px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                     onClick={() => {
                       setNotificationsOpen(false)
                       setProfileMenuOpen((prev) => !prev)
@@ -501,11 +557,11 @@ export default function Layout({ children }) {
                   >
                     <Avatar name={user?.name || 'Usuário'} size="sm" />
                     <span className="hidden max-w-[10rem] truncate sm:inline">{user?.name || 'Usuário'}</span>
-                    <ChevronDownIcon className="h-4 w-4" />
+                    <ChevronDownIcon className="h-3.5 w-3.5" />
                   </button>
 
                   {profileMenuOpen ? (
-                    <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-2 shadow-xl">
+                    <div className="absolute right-0 z-50 mt-2 w-60 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-1.5 shadow-xl">
                       <Link
                         to="/account?tab=profile"
                         className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
@@ -560,12 +616,13 @@ export default function Layout({ children }) {
               <nav className="border-t border-[color:var(--border)] bg-[color:var(--bg-surface)] px-4 py-3 md:hidden" aria-label="Navegação mobile">
                 <div className="grid grid-cols-2 gap-2">
                   {navItems.map((item) => {
-                    const active = isActivePath(location.pathname, item.path)
+                    const active = isActivePath(location.pathname, location.search, item.path, item.tab)
                     const Icon = item.icon
+                    const target = item.tab ? `${item.path}?tab=${item.tab}` : item.path
                     return (
                       <Link
-                        key={item.path}
-                        to={item.path}
+                        key={`${item.path}:${item.tab || 'root'}`}
+                        to={target}
                         onClick={() => setMobileMenuOpen(false)}
                         className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${
                           active
@@ -584,7 +641,7 @@ export default function Layout({ children }) {
             </header>
           ) : null}
 
-          {(sidebarHidden || headerHidden) ? (
+          {(sidebarHidden || headerHidden) && !focusCleanMode ? (
             <div className="fixed right-4 top-4 z-[80] flex flex-wrap items-center gap-2">
               {sidebarHidden ? (
                 <button
@@ -607,7 +664,7 @@ export default function Layout({ children }) {
             </div>
           ) : null}
 
-          <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <main id="main-content" className={mainClass}>
             {children}
           </main>
         </div>

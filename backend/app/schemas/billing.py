@@ -9,9 +9,32 @@ class BillingPlanResponse(BaseModel):
     plan_code: str
     status: str
     monthly_price_usd: float
+    currency: str = "BRL"
+    trial_days_left: int = 0
+    is_blocked: bool = False
     trial_ends_at: Optional[datetime] = None
     current_period_start: Optional[datetime] = None
     current_period_end: Optional[datetime] = None
+
+
+class CheckoutSessionResponse(BaseModel):
+    checkout_url: str
+
+
+class PortalSessionResponse(BaseModel):
+    portal_url: str
+
+
+class CheckoutSessionRequest(BaseModel):
+    workspace_id: int
+    plan_code: str
+    success_url: Optional[str] = None
+    cancel_url: Optional[str] = None
+
+
+class PortalSessionRequest(BaseModel):
+    workspace_id: int
+    return_url: Optional[str] = None
 
 
 class FeatureEntitlementResponse(BaseModel):

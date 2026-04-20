@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Optional
 from jose import jwt, JWTError
 import bcrypt
@@ -8,6 +8,10 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models.user import User, RefreshToken
 from app.schemas.auth import LoginRequest, TokenResponse, UserResponse
+
+
+def _now_utc_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -20,7 +24,7 @@ def get_password_hash(password: str) -> str:
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    issued_at = datetime.utcnow()
+    issued_at = _now_utc_naive()
     expire = issued_at + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update(
         {
@@ -35,7 +39,7 @@ def create_access_token(data: dict) -> str:
 
 def create_refresh_token(data: dict) -> str:
     to_encode = data.copy()
-    issued_at = datetime.utcnow()
+    issued_at = _now_utc_naive()
     expire = issued_at + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update(
         {
@@ -76,7 +80,7 @@ def authenticate(db: Session, login_data: LoginRequest) -> Optional[TokenRespons
     access_token = create_access_token(user_data)
     refresh_token = create_refresh_token(user_data)
 
-    expires_at = datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    expires_at = _now_utc_naive() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     db_token = RefreshToken(user_id=user.id, token=refresh_token, expires_at=expires_at)
     db.add(db_token)
     db.commit()
@@ -97,7 +101,7 @@ def refresh_access_token(db: Session, refresh_token: str) -> Optional[TokenRespo
     token_db = (
         db.query(RefreshToken).filter(RefreshToken.token == refresh_token).first()
     )
-    if not token_db or token_db.expires_at < datetime.utcnow():
+    if not token_db or token_db.expires_at < _now_utc_naive():
         return None
 
     user_id = int(payload.get("sub"))
@@ -112,7 +116,7 @@ def refresh_access_token(db: Session, refresh_token: str) -> Optional[TokenRespo
     new_access_token = create_access_token(user_data)
     new_refresh_token = create_refresh_token(user_data)
 
-    expires_at = datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    expires_at = _now_utc_naive() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     db_token = RefreshToken(
         user_id=user.id, token=new_refresh_token, expires_at=expires_at
     )

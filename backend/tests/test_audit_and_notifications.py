@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -68,7 +68,7 @@ def test_audit_log_filters_partial_date_and_pagination(db_session):
     workspace = create_workspace_with_owner(db_session, owner)
     add_member(db_session, workspace, manager, MemberRole.MANAGER.value)
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     rows = [
         AuditLog(
             workspace_id=workspace.id,

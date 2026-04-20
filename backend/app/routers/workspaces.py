@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import secrets
 from typing import List, Optional
 
@@ -37,9 +37,15 @@ from app.services.authorization_service import (
     get_workspace_member,
     is_platform_admin,
     require_permission,
+    require_workspace_membership,
 )
+from app.services.plan_limit_service import enforce_limit_or_raise
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+
+
+def _now_utc_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _generate_token() -> str:
@@ -91,7 +97,7 @@ def _require_workspace_writer(
     workspace_id: int,
     current_user: User,
 ) -> Optional[WorkspaceMember]:
-    return require_permission(db, current_user, workspace_id, "workspace_members", "read")
+    return require_workspace_membership(db, current_user, workspace_id)
 
 
 def _allowed_assignable_roles(actor_member: Optional[WorkspaceMember]) -> set[str]:
@@ -226,7 +232,7 @@ def create_workspace(
         role=MemberRole.OWNER.value,
         status=MemberStatus.ACTIVE.value,
         invited_by=current_user.id,
-        joined_at=datetime.utcnow(),
+        joined_at=_now_utc_naive(),
     )
     db.add(member)
     log_audit_event(
@@ -424,7 +430,7 @@ def list_workspace_favorites(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_reader(db, workspace_id, current_user)
+    _require_workspace_writer(db, workspace_id, current_user)
     favorites = (
         db.query(WorkspaceFavorite)
         .filter(
@@ -866,6 +872,13 @@ def create_invite(
 
     _ensure_target_role_assignable(actor_member, invite_data.role.value)
 
+    enforce_limit_or_raise(
+        db,
+        workspace_id=workspace_id,
+        resource_type="members",
+        detail="Limite de assentos do plano atingido. Faça upgrade para convidar mais membros.",
+    )
+
     normalized_email = _normalize_email(str(invite_data.email))
 
     existing_member = (
@@ -905,7 +918,7 @@ def create_invite(
         role=invite_data.role.value,
         token=_generate_token(),
         invited_by=current_user.id,
-        expires_at=datetime.utcnow() + timedelta(days=7),
+        expires_at=_now_utc_naive() + timedelta(days=7),
     )
     db.add(invitation)
     db.flush()
@@ -1020,7 +1033,7 @@ def accept_invite(
             detail="Convite com papel inválido para aceite",
         )
 
-    if invitation.expires_at < datetime.utcnow():
+    if invitation.expires_at < _now_utc_naive():
         invitation.status = InvitationStatus.EXPIRED.value
         db.commit()
         raise HTTPException(
@@ -1048,7 +1061,7 @@ def accept_invite(
             detail="Você já é membro deste workspace",
         )
 
-    joined_at = datetime.utcnow()
+    joined_at = _now_utc_naive()
 
     if existing:
         existing.status = MemberStatus.ACTIVE.value
@@ -1068,7 +1081,7 @@ def accept_invite(
         db.flush()
 
     invitation.status = InvitationStatus.ACCEPTED.value
-    invitation.accepted_at = datetime.utcnow()
+    invitation.accepted_at = _now_utc_naive()
 
     log_audit_event(
         db,

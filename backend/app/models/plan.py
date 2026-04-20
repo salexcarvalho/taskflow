@@ -5,7 +5,9 @@ from sqlalchemy import (
     Text,
     DateTime,
     Date,
+    Float,
     ForeignKey,
+    JSON,
     UniqueConstraint,
     Index,
 )
@@ -29,8 +31,16 @@ class Plan(Base):
     )
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     status = Column(String(20), default="draft")
+    priority = Column(String(20), default="medium")
     start_date = Column(Date)
     end_date = Column(Date)
+    progress_percentage = Column(Float, nullable=True)
+    tags = Column(JSON, default=list)
+    is_favorite = Column(Integer, default=0)
+    budget = Column(Float, nullable=True)
+    client_name = Column(String(255), nullable=True)
+    color = Column(String(20), nullable=True)
+    icon = Column(String(80), nullable=True)
     is_default = Column(Integer, default=0)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -46,6 +56,17 @@ class Plan(Base):
     plan_tasks = relationship(
         "PlanTask", back_populates="plan", cascade="all, delete-orphan"
     )
+    members = relationship(
+        "PlanMember", back_populates="plan", cascade="all, delete-orphan"
+    )
+
+    @property
+    def name(self) -> str:
+        return self.title
+
+    @name.setter
+    def name(self, value: str) -> None:
+        self.title = value
 
 
 class PlanObjective(Base):
@@ -79,5 +100,25 @@ class PlanTask(Base):
 
     __table_args__ = (
         UniqueConstraint("plan_id", "task_id", name="uq_plan_tasks_plan_task"),
+        {"sqlite_autoincrement": True},
+    )
+
+
+class PlanMember(Base):
+    __tablename__ = "plan_members"
+
+    id = Column(Integer, primary_key=True, index=True)
+    plan_id = Column(
+        Integer, ForeignKey("plans.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    role = Column(String(30), default="member")
+    created_at = Column(DateTime, server_default=func.now())
+
+    plan = relationship("Plan", back_populates="members")
+    user = relationship("User")
+
+    __table_args__ = (
+        UniqueConstraint("plan_id", "user_id", name="uq_plan_members_plan_user"),
         {"sqlite_autoincrement": True},
     )

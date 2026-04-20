@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AuditLogResponse(BaseModel):
@@ -52,3 +52,35 @@ class NotificationListResponse(BaseModel):
 
 class NotificationMarkAllReadResponse(BaseModel):
     updated: int
+
+
+class NotificationPreferenceResponse(BaseModel):
+    workspace_id: int
+    user_id: int
+    email_enabled: bool
+    in_app_enabled: bool
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    email_enabled: bool | None = None
+    in_app_enabled: bool | None = None
+    quiet_hours_start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    quiet_hours_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class NotificationEnqueueRequest(BaseModel):
+    user_id: int | None = Field(default=None, ge=1)
+    title: str = Field(..., min_length=1, max_length=255)
+    message: str = Field(..., min_length=1)
+    notification_type: str = Field(default="info", max_length=50)
+    event_type: str = Field(default="generic", max_length=100)
+    dedup_key: str | None = Field(default=None, max_length=255)
+
+
+class NotificationProcessResponse(BaseModel):
+    processed: int
+    sent: int
+    failed: int
+    skipped: int

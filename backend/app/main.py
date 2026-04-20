@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -23,14 +24,52 @@ from app.routers import (
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
 from app.services.auth_service import get_password_hash
+from app.services.notification_service import process_outbox_batch
+
+
+async def _run_notification_outbox_worker(stop_event: asyncio.Event) -> None:
+    while not stop_event.is_set():
+        db = SessionLocal()
+        try:
+            process_outbox_batch(
+                db,
+                limit=settings.NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+        try:
+            await asyncio.wait_for(
+                stop_event.wait(),
+                timeout=max(5, settings.NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS),
+            )
+        except asyncio.TimeoutError:
+            continue
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    worker_stop_event: asyncio.Event | None = None
+    worker_task: asyncio.Task | None = None
+
     if settings.AUTO_INIT_DB:
         init_db()
     seed_admin()
+
+    if settings.NOTIFICATION_OUTBOX_WORKER_ENABLED:
+        worker_stop_event = asyncio.Event()
+        worker_task = asyncio.create_task(
+            _run_notification_outbox_worker(worker_stop_event)
+        )
+
     yield
+
+    if worker_stop_event and worker_task:
+        worker_stop_event.set()
+        await worker_task
 
 
 app = FastAPI(

@@ -5,6 +5,20 @@ import { z } from 'zod'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
+function EyeIcon({ open }) {
+  return open ? (
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
+      <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
+    </svg>
+  ) : (
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path fillRule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.268 5.943 14.478 3 10 3a9.958 9.958 0 00-4.512 1.074l-1.78-1.781zm4.261 4.26l1.514 1.515a2.003 2.003 0 012.45 2.45l1.514 1.514a4 4 0 00-5.478-5.478z" clipRule="evenodd" />
+      <path d="M12.454 16.697L9.75 13.992a4 4 0 01-3.742-3.741L2.335 6.578A9.98 9.98 0 00.458 10c1.274 4.057 5.064 7 9.542 7 .847 0 1.669-.105 2.454-.303z" />
+    </svg>
+  )
+}
+
 const loginSchema = z.object({
   email: z.string().email('E-mail inválido'),
   password: z.string().min(8, 'Senha deve ter pelo menos 8 caracteres'),
@@ -12,6 +26,7 @@ const loginSchema = z.object({
 
 export default function LoginPage() {
   const [error, setError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
 
@@ -54,18 +69,21 @@ export default function LoginPage() {
             <p className="mt-2 text-3xl font-heading font-bold text-cyan-100">- Metodologia Flow</p>
           </div>
 
-          <dl className="grid grid-cols-3 gap-3">
-            {[
-              { label: 'Boards ativos', value: '12+' },
-              { label: 'Tarefas rastreadas', value: '1.3k' },
-              { label: 'Fluxos em andamento', value: '24' },
-            ].map((item) => (
-              <div key={item.label} className="rounded-2xl border border-white/25 bg-white/10 p-3 backdrop-blur-sm">
-                <dt className="text-xs font-semibold uppercase tracking-wide text-cyan-50/80">{item.label}</dt>
-                <dd className="tabular-nums mt-1 text-xl font-heading font-bold text-white">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <div>
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-white/50">Taskflow Ecosystem v2.4</p>
+            <dl className="grid grid-cols-3 gap-3">
+              {[
+                { label: 'Boards ativos', value: '12+' },
+                { label: 'Tarefas rastreadas', value: '1.3k' },
+                { label: 'Fluxos em andamento', value: '24' },
+              ].map((item) => (
+                <div key={item.label} className="rounded-2xl border border-white/25 bg-white/10 p-3 backdrop-blur-sm">
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-cyan-50/80">{item.label}</dt>
+                  <dd className="tabular-nums mt-1 text-xl font-heading font-bold text-white">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </section>
 
         <section className="mx-auto flex w-full max-w-xl flex-col justify-center p-7 sm:p-10">
@@ -102,17 +120,32 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold uppercase tracking-wide text-slate-700">
-                Senha
-              </label>
-              <input
-                id="login-password"
-                type="password"
-                className="input rounded-full bg-[color:var(--bg-elevated)] px-4 py-3"
-                autoComplete="current-password"
-                placeholder="Digite sua senha…"
-                {...register('password')}
-              />
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="login-password" className="text-sm font-semibold uppercase tracking-wide text-slate-700">
+                  Senha
+                </label>
+                <Link to="/forgot-password" className="text-xs font-semibold text-[color:var(--color-primary-dark)] hover:underline">
+                  Esqueceu a senha?
+                </Link>
+              </div>
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="input rounded-full bg-[color:var(--bg-elevated)] px-4 py-3 pr-12"
+                  autoComplete="current-password"
+                  placeholder="Digite sua senha…"
+                  {...register('password')}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  <EyeIcon open={showPassword} />
+                </button>
+              </div>
               {errors.password && <p className="mt-1 text-sm text-rose-600">{errors.password.message}</p>}
             </div>
 
@@ -157,6 +190,13 @@ export default function LoginPage() {
           </p>
         </section>
       </div>
+      <footer className="mt-6 border-t border-[color:var(--border)] pt-4 text-center text-xs text-slate-400">
+        <span className="mr-3 cursor-pointer hover:underline">POLÍTICA DE PRIVACIDADE</span>
+        <span className="mr-3">•</span>
+        <span className="mr-3 cursor-pointer hover:underline">TERMOS DE SERVIÇO</span>
+        <span className="mr-3">•</span>
+        <span>© {new Date().getFullYear()} TASKFLOW</span>
+      </footer>
     </div>
   )
 }

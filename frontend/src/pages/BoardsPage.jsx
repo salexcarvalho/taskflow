@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import * as boardsApi from '../api/boards'
 import { useUI } from '../context/UIContext'
-import { Button, Card } from '../components/ui'
+import { Button, Card, BoardIcon } from '../components/ui'
 
 export default function BoardsPage() {
   const { data: boards = [], isLoading } = useQuery({
@@ -67,9 +67,15 @@ export default function BoardsPage() {
               </div>
 
               <div className="mt-4 flex justify-end">
-                <Button as={Link} to={`/board/${board.id}`} size="sm" variant="secondary" className="min-w-[8.5rem]">
-                  Abrir board
-                </Button>
+                <Button
+                  as={Link}
+                  to={`/board/${board.id}`}
+                  size="sm"
+                  variant="secondary"
+                  className="h-10 w-10 p-0"
+                  startIcon={BoardIcon}
+                  aria-label="Abrir board"
+                />
               </div>
             </Card>
           ))}

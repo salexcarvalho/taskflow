@@ -13,7 +13,7 @@ from app.schemas.task import (
     TaskCommentResponse,
 )
 from app.models.user import User
-from app.models.task import TaskComment
+from app.models.task import Task, TaskComment
 from app.models.board import BoardColumn
 from app.models.plan import Plan
 from app.services.authorization_service import (
@@ -31,6 +31,7 @@ from app.services.task_service import (
     delete_task,
     get_task_history,
 )
+from app.services.plan_limit_service import enforce_limit_or_raise
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -99,6 +100,12 @@ def create_new_task(
             detail="Board legado sem workspace_id. Migração de tenant pendente para este board.",
         )
     require_permission(db, current_user, board.workspace_id, "task", "create")
+    enforce_limit_or_raise(
+        db,
+        workspace_id=board.workspace_id,
+        resource_type="tasks",
+        detail="Limite de tarefas do plano atingido. Faça upgrade para criar novas tarefas.",
+    )
 
     if task_data.column_id is not None:
         col = (
@@ -126,6 +133,23 @@ def create_new_task(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Projeto pertence a outro workspace",
+            )
+
+    if task_data.parent_task_id is not None:
+        parent_task = (
+            db.query(Task)
+            .filter(Task.id == task_data.parent_task_id, Task.deleted_at.is_(None))
+            .first()
+        )
+        if not parent_task:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tarefa pai não encontrada",
+            )
+        if parent_task.workspace_id != board.workspace_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tarefa pai pertence a outro workspace",
             )
 
     task = create_task(
@@ -182,6 +206,28 @@ def update_existing_task(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Projeto pertence a outro workspace",
+            )
+
+    if task_data.parent_task_id is not None:
+        if task_data.parent_task_id == task.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uma tarefa não pode ser pai dela mesma",
+            )
+        parent_task = (
+            db.query(Task)
+            .filter(Task.id == task_data.parent_task_id, Task.deleted_at.is_(None))
+            .first()
+        )
+        if not parent_task:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tarefa pai não encontrada",
+            )
+        if parent_task.workspace_id != task.workspace_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tarefa pai pertence a outro workspace",
             )
 
     task = update_task(db, task, task_data, current_user.id)

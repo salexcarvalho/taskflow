@@ -68,7 +68,7 @@ export default function RegisterPage() {
       const meResponse = await api.get('/auth/me')
       setUser(meResponse.data)
       await refreshWorkspaces()
-      navigate('/')
+      navigate('/onboarding/plans?new=1')
     } catch (err) {
       setError(err.response?.data?.detail || 'Erro ao criar conta. Tente novamente.')
     }

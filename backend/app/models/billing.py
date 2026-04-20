@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float, Text
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float, Text, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -29,7 +29,13 @@ class WorkspacePlan(Base):
     plan_code = Column(String(20), default=PlanCode.FREE.value)
     status = Column(String(20), default=SubscriptionStatus.ACTIVE.value)
     monthly_price_usd = Column(Float, default=0.0)
+    currency = Column(String(10), default="BRL")
     billing_email = Column(String(255))
+    stripe_customer_id = Column(String(255), nullable=True, index=True)
+    stripe_subscription_id = Column(String(255), nullable=True, index=True)
+    stripe_price_id = Column(String(255), nullable=True)
+    is_blocked = Column(Integer, default=0)
+    blocked_reason = Column(String(255), nullable=True)
     trial_started_at = Column(DateTime)
     trial_ends_at = Column(DateTime)
     current_period_start = Column(DateTime)
@@ -61,7 +67,8 @@ class BillingEvent(Base):
     event_type = Column(String(50), nullable=False)
     amount_usd = Column(Float)
     status = Column(String(20), default="pending")
-    metadata_json = Column(Text)
+    metadata_json = Column(JSON)
+    external_event_id = Column(String(255), nullable=True, index=True)
     processed_at = Column(DateTime)
     created_at = Column(DateTime, server_default=func.now())
 

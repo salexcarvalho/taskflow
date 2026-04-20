@@ -13,6 +13,11 @@ import FocusPage from './pages/FocusPage'
 import AccountPage from './pages/AccountPage'
 import RegisterPage from './pages/RegisterPage'
 import ProjectsPage from './pages/ProjectsPage'
+import UsersPage from './pages/UsersPage'
+import PermissionsPage from './pages/PermissionsPage'
+import BillingPage from './pages/BillingPage'
+import AdminPlansPage from './pages/AdminPlansPage'
+import OnboardingPlansPage from './pages/OnboardingPlansPage'
 
 function ProtectedLayout() {
   const { user, loading } = useAuth()
@@ -58,6 +63,11 @@ export default function App() {
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/users" element={<UsersPage />} />
+        <Route path="/permissions" element={<PermissionsPage />} />
+        <Route path="/billing" element={<BillingPage />} />
+        <Route path="/admin/plans" element={<AdminPlansPage />} />
+        <Route path="/onboarding/plans" element={<OnboardingPlansPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

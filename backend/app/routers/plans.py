@@ -11,6 +11,7 @@ from app.schemas.plan import (
     PlanObjectiveUpdate,
     PlanTaskLink,
     PlanObjectiveResponse,
+    PlanMemberResponse,
     PlanTaskResponse,
 )
 from app.models.user import User
@@ -27,6 +28,12 @@ from app.services.authorization_service import (
 router = APIRouter(prefix="/plans", tags=["plans"])
 
 
+def _enum_value(value):
+    if hasattr(value, "value"):
+        return value.value
+    return value
+
+
 def calculate_progress(db: Session, plan_id: int) -> tuple[int, int, float]:
     plan_tasks = db.query(PlanTask).filter(PlanTask.plan_id == plan_id).all()
     total = len(plan_tasks)
@@ -37,6 +44,12 @@ def calculate_progress(db: Session, plan_id: int) -> tuple[int, int, float]:
             done += 1
     progress = (done / total * 100) if total > 0 else 0
     return total, done, progress
+
+
+def _project_progress(plan: Plan, fallback: float) -> float:
+    if plan.progress_percentage is None:
+        return fallback
+    return float(plan.progress_percentage)
 
 
 @router.get("", response_model=List[PlanResponse])
@@ -59,14 +72,23 @@ def list_plans(
         plan_response = PlanResponse(
             id=plan.id,
             title=plan.title,
+            name=plan.title,
             description=plan.description,
             workspace_id=plan.workspace_id,
             owner_id=plan.owner_id,
             status=plan.status,
+            priority=plan.priority,
             start_date=plan.start_date,
             end_date=plan.end_date,
+            progress_percentage=plan.progress_percentage,
+            tags=plan.tags or [],
+            is_favorite=bool(plan.is_favorite),
+            budget=plan.budget,
+            client_name=plan.client_name,
+            color=plan.color,
+            icon=plan.icon,
             is_default=bool(plan.is_default),
-            progress=progress,
+            progress=_project_progress(plan, progress),
             total_tasks=total,
             done_tasks=done,
             created_at=plan.created_at,
@@ -74,6 +96,7 @@ def list_plans(
                 PlanObjectiveResponse.model_validate(o) for o in plan.objectives
             ],
             tasks=[],
+            members=[PlanMemberResponse.model_validate(member) for member in plan.members],
         )
         result.append(plan_response)
     return result
@@ -94,8 +117,16 @@ def create_plan(
         description=plan_data.description,
         workspace_id=resolved_workspace_id,
         owner_id=current_user.id,
+        status=_enum_value(plan_data.status),
+        priority=_enum_value(plan_data.priority),
         start_date=plan_data.start_date,
         end_date=plan_data.end_date,
+        tags=plan_data.tags or [],
+        is_favorite=1 if plan_data.is_favorite else 0,
+        budget=plan_data.budget,
+        client_name=plan_data.client_name,
+        color=plan_data.color,
+        icon=plan_data.icon,
     )
     db.add(plan)
     db.commit()
@@ -130,19 +161,29 @@ def get_plan(
     return PlanResponse(
         id=plan.id,
         title=plan.title,
+        name=plan.title,
         description=plan.description,
         workspace_id=plan.workspace_id,
         owner_id=plan.owner_id,
         status=plan.status,
+        priority=plan.priority,
         start_date=plan.start_date,
         end_date=plan.end_date,
+        progress_percentage=plan.progress_percentage,
+        tags=plan.tags or [],
+        is_favorite=bool(plan.is_favorite),
+        budget=plan.budget,
+        client_name=plan.client_name,
+        color=plan.color,
+        icon=plan.icon,
         is_default=bool(plan.is_default),
-        progress=progress,
+        progress=_project_progress(plan, progress),
         total_tasks=total,
         done_tasks=done,
         created_at=plan.created_at,
         objectives=[PlanObjectiveResponse.model_validate(o) for o in plan.objectives],
         tasks=tasks,
+        members=[PlanMemberResponse.model_validate(member) for member in plan.members],
     )
 
 
@@ -158,7 +199,11 @@ def update_plan(
         require_permission(db, current_user, plan.workspace_id, "plan", "write")
 
     for field, value in plan_data.model_dump(exclude_unset=True).items():
-        setattr(plan, field, value)
+        value = _enum_value(value)
+        if field == "is_favorite" and value is not None:
+            setattr(plan, field, 1 if value else 0)
+        else:
+            setattr(plan, field, value)
 
     db.commit()
     db.refresh(plan)

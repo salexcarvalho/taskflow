@@ -40,11 +40,20 @@ class Task(Base):
     column_id = Column(Integer, ForeignKey("board_columns.id"), nullable=False)
     assignee_id = Column(Integer, ForeignKey("users.id"))
     reporter_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    parent_task_id = Column(Integer, ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True)
     priority = Column(String(20), default="medium")
     status = Column(String(20), default="open")
     position = Column(Integer, default=0)
     due_date = Column(Date)
+    start_date = Column(Date)
+    estimated_time_minutes = Column(Integer, nullable=True)
+    actual_time_minutes = Column(Integer, nullable=True)
+    is_favorite = Column(Integer, default=0)
+    is_blocked = Column(Integer, default=0)
     tags = Column(JSON, default=list)
+    checklist = Column(JSON, default=list)
+    attachments = Column(JSON, default=list)
+    watcher_user_ids = Column(JSON, default=list)
     project_id = Column(
         Integer, ForeignKey("plans.id", ondelete="SET NULL"), nullable=True
     )
@@ -62,6 +71,7 @@ class Task(Base):
         "User", back_populates="reported_tasks", foreign_keys=[reporter_id]
     )
     project = relationship("Plan", foreign_keys=[project_id])
+    parent_task = relationship("Task", remote_side=[id], backref="subtasks")
     history = relationship(
         "TaskHistory", back_populates="task", cascade="all, delete-orphan"
     )

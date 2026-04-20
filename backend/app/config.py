@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    DATABASE_URL: str = "sqlite:///./taskflow.db"
+    DATABASE_URL: str = "postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow"
     SECRET_KEY: str = "dev-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
@@ -19,6 +19,27 @@ class Settings(BaseSettings):
         "http://localhost:5173,http://127.0.0.1:5173"
     )
     BACKEND_CORS_ALLOW_REGEX: str = r"https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+    APP_BASE_URL: str = "http://localhost:3200"
+    APP_ENV: str = "development"
+
+    STRIPE_SECRET_KEY: str = ""
+    STRIPE_WEBHOOK_SECRET: str = ""
+    STRIPE_ALLOW_INSECURE_WEBHOOKS: bool = True
+    STRIPE_PRICE_FREE_BRL: str = ""
+    STRIPE_PRICE_PRO_BRL: str = ""
+    STRIPE_PRICE_BUSINESS_BRL: str = ""
+
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_TLS: bool = True
+
+    NOTIFICATION_OUTBOX_WORKER_ENABLED: bool = False
+    NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS: int = 30
+    NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE: int = 50
 
 
 settings = Settings()

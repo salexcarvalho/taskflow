@@ -21,3 +21,24 @@ export const markAllNotificationsRead = async (workspaceId) => {
   return response.data
 }
 
+export const getNotificationPreferences = async (workspaceId) => {
+  const response = await api.get('/notifications/preferences', {
+    params: { workspace_id: workspaceId },
+  })
+  return response.data
+}
+
+export const updateNotificationPreferences = async (workspaceId, payload) => {
+  const response = await api.patch('/notifications/preferences', payload, {
+    params: { workspace_id: workspaceId },
+  })
+  return response.data
+}
+
+export const getNotificationOutboxStats = async (workspaceId) => {
+  const response = await api.get('/notifications/outbox/stats', {
+    params: { workspace_id: workspaceId },
+  })
+  return response.data
+}
+

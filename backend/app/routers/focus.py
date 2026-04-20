@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import Optional
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.database import get_db
 from app.schemas.focus import (
@@ -17,8 +17,13 @@ from app.services.authorization_service import (
     require_permission,
     require_task_access,
 )
+from app.services.plan_limit_service import enforce_limit_or_raise
 
 router = APIRouter(prefix="/focus", tags=["focus"])
+
+
+def _now_utc_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _get_workspace_member(
@@ -114,6 +119,12 @@ def start_session(
 
     workspace_id = _resolve_workspace_id_for_task(db, task.id, current_user)
     require_permission(db, current_user, workspace_id, "focus", "use")
+    enforce_limit_or_raise(
+        db,
+        workspace_id=workspace_id,
+        resource_type="focus_sessions_per_day",
+        detail="Limite diário de sessões de foco atingido para o plano atual.",
+    )
 
     session = FocusSession(
         workspace_id=workspace_id,
@@ -160,7 +171,7 @@ def pause_session(
             detail=f"Sessão não está em execução (status: {session.status})",
         )
 
-    now = datetime.utcnow()
+    now = _now_utc_naive()
     elapsed = int((now - session.started_at).total_seconds())
     session.total_elapsed_seconds += elapsed
     session.status = FocusSessionStatus.PAUSED.value
@@ -204,7 +215,7 @@ def resume_session(
             detail=f"Sessão não está pausada (status: {session.status})",
         )
 
-    now = datetime.utcnow()
+    now = _now_utc_naive()
     session.status = FocusSessionStatus.RUNNING.value
     session.resumed_at = now
     # Reinicia a janela de contagem para não somar tempo pausado.
@@ -251,14 +262,14 @@ def finish_session(
         )
 
     if session.status == FocusSessionStatus.RUNNING.value:
-        now = datetime.utcnow()
+        now = _now_utc_naive()
         elapsed = int((now - session.started_at).total_seconds())
         session.total_elapsed_seconds += elapsed
     elif session.status == FocusSessionStatus.PAUSED.value:
         elapsed = 0
 
     session.status = FocusSessionStatus.COMPLETED.value
-    session.ended_at = datetime.utcnow()
+    session.ended_at = _now_utc_naive()
     db.commit()
     db.refresh(session)
 
@@ -299,7 +310,7 @@ def cancel_session(
         )
 
     session.status = FocusSessionStatus.CANCELLED.value
-    session.ended_at = datetime.utcnow()
+    session.ended_at = _now_utc_naive()
     db.commit()
     db.refresh(session)
 

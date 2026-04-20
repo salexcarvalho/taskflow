@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -7,8 +7,12 @@ from app.database import get_db
 from app.models.audit import Notification
 from app.models.user import User
 from app.schemas.audit import (
+    NotificationEnqueueRequest,
     NotificationListResponse,
     NotificationMarkAllReadResponse,
+    NotificationPreferenceResponse,
+    NotificationPreferenceUpdate,
+    NotificationProcessResponse,
     NotificationResponse,
 )
 from app.services.authorization_service import (
@@ -17,8 +21,138 @@ from app.services.authorization_service import (
     require_permission,
     resolve_workspace_id,
 )
+from app.services.notification_service import (
+    enqueue_notification,
+    get_outbox_stats,
+    get_or_create_preference,
+    process_outbox_for_workspace,
+    update_preference,
+)
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+def _now_utc_naive() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+@router.get("/preferences", response_model=NotificationPreferenceResponse)
+def get_notification_preferences(
+    workspace_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "notification", "read")
+
+    pref = get_or_create_preference(db, resolved_workspace_id, current_user.id)
+    db.commit()
+
+    return NotificationPreferenceResponse(
+        workspace_id=pref.workspace_id,
+        user_id=pref.user_id,
+        email_enabled=bool(pref.email_enabled),
+        in_app_enabled=bool(pref.in_app_enabled),
+        quiet_hours_start=pref.quiet_hours_start,
+        quiet_hours_end=pref.quiet_hours_end,
+    )
+
+
+@router.patch("/preferences", response_model=NotificationPreferenceResponse)
+def update_notification_preferences(
+    payload: NotificationPreferenceUpdate,
+    workspace_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "notification", "write")
+
+    pref = update_preference(
+        db,
+        workspace_id=resolved_workspace_id,
+        user_id=current_user.id,
+        email_enabled=payload.email_enabled,
+        in_app_enabled=payload.in_app_enabled,
+        quiet_hours_start=payload.quiet_hours_start,
+        quiet_hours_end=payload.quiet_hours_end,
+    )
+    db.commit()
+    db.refresh(pref)
+
+    return NotificationPreferenceResponse(
+        workspace_id=pref.workspace_id,
+        user_id=pref.user_id,
+        email_enabled=bool(pref.email_enabled),
+        in_app_enabled=bool(pref.in_app_enabled),
+        quiet_hours_start=pref.quiet_hours_start,
+        quiet_hours_end=pref.quiet_hours_end,
+    )
+
+
+@router.post("/enqueue")
+def enqueue_notification_item(
+    payload: NotificationEnqueueRequest,
+    workspace_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "notification", "write")
+
+    target_user_id = payload.user_id or current_user.id
+    if not is_platform_admin(current_user) and target_user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sem permissão para enfileirar notificação para outro usuário",
+        )
+
+    rows = enqueue_notification(
+        db,
+        workspace_id=resolved_workspace_id,
+        user_id=target_user_id,
+        event_type=payload.event_type,
+        title=payload.title,
+        message=payload.message,
+        notification_type=payload.notification_type,
+        dedup_key=payload.dedup_key,
+    )
+    db.commit()
+
+    return {
+        "queued": len(rows),
+        "channels": [row.channel for row in rows],
+    }
+
+
+@router.post("/outbox/process", response_model=NotificationProcessResponse)
+def process_notification_outbox(
+    workspace_id: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "workspace_members", "manage")
+
+    result = process_outbox_for_workspace(
+        db,
+        workspace_id=resolved_workspace_id,
+        limit=limit,
+    )
+    db.commit()
+    return NotificationProcessResponse(**result)
+
+
+@router.get("/outbox/stats")
+def get_notification_outbox_stats(
+    workspace_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
+    require_permission(db, current_user, resolved_workspace_id, "workspace_members", "manage")
+    return get_outbox_stats(db, workspace_id=resolved_workspace_id)
 
 
 @router.get("", response_model=NotificationListResponse)
@@ -106,7 +240,7 @@ def mark_notification_read(
 
     if notification.is_read == 0:
         notification.is_read = 1
-        notification.read_at = datetime.utcnow()
+        notification.read_at = _now_utc_naive()
         db.commit()
         db.refresh(notification)
 
@@ -128,7 +262,7 @@ def mark_all_notifications_read(
         Notification.is_read == 0,
     )
     updated = query.update(
-        {"is_read": 1, "read_at": datetime.utcnow()},
+        {"is_read": 1, "read_at": _now_utc_naive()},
         synchronize_session=False,
     )
     db.commit()

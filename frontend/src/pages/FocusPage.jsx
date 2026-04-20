@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as focusApi from '../api/focus'
 import * as tasksApi from '../api/tasks'
+import * as aiApi from '../api/ai'
+import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { Badge, Button, Card, TimerDisplay } from '../components/ui'
+import { executableTaskStatuses } from '../constants/taskMeta'
 
 function parseApiDate(value) {
   if (!value || typeof value !== 'string') return null
@@ -43,16 +46,29 @@ function calculateElapsed(activeSession) {
 
 export default function FocusPage() {
   const queryClient = useQueryClient()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [showTaskSelect, setShowTaskSelect] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [alertMessage, setAlertMessage] = useState('')
   const [alert30Sent, setAlert30Sent] = useState(false)
   const [alert60Sent, setAlert60Sent] = useState(false)
   const [taskAutoStarted, setTaskAutoStarted] = useState(false)
+  const { user, activeWorkspaceId } = useAuth()
   const { preferences } = useUI()
+  const cleanMode = searchParams.get('clean') === '1'
+  const alertAudioRef = useRef(null)
 
   const selectedTaskId = Number(searchParams.get('task')) || null
+
+  const setCleanMode = (enabled) => {
+    const next = new URLSearchParams(searchParams)
+    if (enabled) {
+      next.set('clean', '1')
+    } else {
+      next.delete('clean')
+    }
+    setSearchParams(next, { replace: true })
+  }
 
   const { data: activeSession, isLoading } = useQuery({
     queryKey: ['focus', 'active'],
@@ -65,6 +81,12 @@ const { data: tasksData } = useQuery({
   queryFn: () => tasksApi.getTasks({ limit: 60 }),
   enabled: showTaskSelect,
 })
+
+  const { data: aiPriorities = [] } = useQuery({
+    queryKey: ['ai', 'focus-priority', activeWorkspaceId, user?.id],
+    queryFn: () => aiApi.getTodayPriorities(activeWorkspaceId, user?.id),
+    enabled: Boolean(activeWorkspaceId && user?.id),
+  })
 
   const { data: allTasksData } = useQuery({
     queryKey: ['tasks', 'focus-autostart'],
@@ -106,6 +128,7 @@ const { data: tasksData } = useQuery({
       setAlert30Sent(false)
       setAlert60Sent(false)
       setAlertMessage('Sessão concluída com sucesso.')
+      playAlertSound()
     },
   })
 
@@ -145,17 +168,27 @@ const { data: tasksData } = useQuery({
     return () => clearInterval(interval)
   }, [activeSession])
 
+  const playAlertSound = useCallback(() => {
+    const audio = alertAudioRef.current
+    if (!audio) return
+
+    audio.currentTime = 0
+    audio.play().catch(() => {})
+  }, [])
+
   useEffect(() => {
     if (elapsed >= 1800 && !alert30Sent && preferences.focusAlert30Enabled) {
       setAlert30Sent(true)
       setAlertMessage('30 minutos de foco. Faça uma micro pausa de 2 minutos.')
+      playAlertSound()
     }
 
     if (elapsed >= 3600 && !alert60Sent && preferences.focusAlert60Enabled) {
       setAlert60Sent(true)
       setAlertMessage('60 minutos de foco. Levante e se mova por alguns minutos.')
+      playAlertSound()
     }
-  }, [elapsed, alert30Sent, alert60Sent, preferences.focusAlert30Enabled, preferences.focusAlert60Enabled])
+  }, [elapsed, alert30Sent, alert60Sent, preferences.focusAlert30Enabled, preferences.focusAlert60Enabled, playAlertSound])
 
   useEffect(() => {
     if (!alertMessage) return undefined
@@ -166,6 +199,12 @@ const { data: tasksData } = useQuery({
 
     return () => window.clearTimeout(timeout)
   }, [alertMessage])
+
+  useEffect(() => {
+    const audio = new Audio('data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAAAA/////wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAP///wAAAA==')
+    audio.volume = 0.35
+    alertAudioRef.current = audio
+  }, [])
 
   const handleSpaceShortcut = useCallback((event) => {
     if (event.key !== ' ' || !activeSession) return
@@ -194,13 +233,44 @@ const { data: tasksData } = useQuery({
       return (rank[b.priority] || 0) - (rank[a.priority] || 0)
     }
 
-    const items = (tasksData?.items || []).filter((task) => ['open', 'in_progress'].includes(task.status))
+    const items = (tasksData?.items || []).filter((task) => executableTaskStatuses.includes(task.status))
     if (items.length > 0) return [...items].sort(sortByPriority)
 
     return (allTasksData?.items || [])
-      .filter((task) => ['open', 'in_progress'].includes(task.status))
+      .filter((task) => executableTaskStatuses.includes(task.status))
       .sort(sortByPriority)
   }, [tasksData?.items, allTasksData?.items])
+
+  const focusSuggestion = useMemo(() => {
+    if (!activeSession) return null
+
+    if (elapsed >= 3600) {
+      return {
+        title: 'Hora de pausar e resetar energia',
+        message: 'Você completou 1h contínua. Faça uma pausa curta e volte com foco melhor.',
+      }
+    }
+
+    if (elapsed >= 2400) {
+      return {
+        title: 'Quebre o trabalho em micro-passos',
+        message: 'Você está há bastante tempo na mesma tarefa. Divida em 2-3 subtarefas para ganhar tração.',
+      }
+    }
+
+    const topAiSuggestion = aiPriorities?.[0]
+    if (topAiSuggestion?.reason) {
+      return {
+        title: topAiSuggestion.title || 'Próximo melhor passo sugerido pela IA',
+        message: topAiSuggestion.reason,
+      }
+    }
+
+    return {
+      title: 'Continue no ritmo',
+      message: 'Mantenha este bloco sem trocar de contexto para maximizar throughput.',
+    }
+  }, [activeSession, elapsed, aiPriorities])
 
   if (isLoading) {
     return (
@@ -220,9 +290,14 @@ const { data: tasksData } = useQuery({
             <p className="mx-auto mb-8 max-w-xl text-[color:var(--text-secondary)]">
               Tela dedicada para execução. Escolha uma tarefa e mantenha uma única prioridade por vez.
             </p>
-            <Button onClick={() => setShowTaskSelect(true)} size="lg">
-              Iniciar sessão
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button onClick={() => setShowTaskSelect(true)} size="lg">
+                Iniciar sessão
+              </Button>
+              <Button type="button" variant="ghost" size="lg" onClick={() => setCleanMode(!cleanMode)}>
+                {cleanMode ? 'Sair do modo clean' : 'Modo clean'}
+              </Button>
+            </div>
           </div>
         </Card>
 
@@ -258,12 +333,17 @@ const { data: tasksData } = useQuery({
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className={`mx-auto space-y-6 ${cleanMode ? 'max-w-5xl' : 'max-w-4xl'}`}>
       <div className="flex items-center justify-between">
         <Link to="/" className="text-sm font-semibold text-[color:var(--text-muted)] hover:text-[color:var(--text-secondary)]">← Voltar ao dashboard</Link>
-        <Badge tone={isRunning ? 'success' : isPaused ? 'warning' : 'default'}>
-          {isRunning ? 'Executando' : isPaused ? 'Pausado' : activeSession.status}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setCleanMode(!cleanMode)}>
+            {cleanMode ? 'Sair clean' : 'Modo clean'}
+          </Button>
+          <Badge tone={isRunning ? 'success' : isPaused ? 'warning' : 'default'}>
+            {isRunning ? 'Executando' : isPaused ? 'Pausado' : activeSession.status}
+          </Badge>
+        </div>
       </div>
 
       <Card soft className="text-center">
@@ -324,6 +404,14 @@ const { data: tasksData } = useQuery({
           Atalho: pressione <kbd className="rounded bg-[color:var(--bg-soft)] px-2 py-1">Espaço</kbd> para pausar ou continuar.
         </p>
       </Card>
+
+      {focusSuggestion ? (
+        <Card className="border-[color:var(--color-primary-light)] bg-[color:var(--bg-elevated)]">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--color-primary-dark)]">Sugestão de execução</p>
+          <h2 className="mt-1 text-lg font-heading font-semibold text-[color:var(--text-primary)]">{focusSuggestion.title}</h2>
+          <p className="mt-1 text-sm text-[color:var(--text-secondary)]">{focusSuggestion.message}</p>
+        </Card>
+      ) : null}
 
       {alertMessage ? (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">

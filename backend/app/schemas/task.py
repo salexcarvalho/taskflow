@@ -1,6 +1,6 @@
 from enum import Enum
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List
+from typing import Any, Optional, List
 from datetime import date, datetime
 import re
 
@@ -14,11 +14,14 @@ class TaskPriority(str, Enum):
 
 
 class TaskStatus(str, Enum):
+    backlog = "backlog"
+    planned = "planned"
     open = "open"
     in_progress = "in_progress"
+    canceled = "canceled"
+    cancelled = "cancelled"
     review = "review"
     done = "done"
-    cancelled = "cancelled"
     blocked = "blocked"
 
 
@@ -137,8 +140,18 @@ class TaskCreate(BaseModel):
     column_id: Optional[int] = None
     assignee_id: Optional[int] = None
     priority: Optional[TaskPriority] = TaskPriority.medium
+    status: Optional[TaskStatus] = None
+    start_date: Optional[date] = None
     due_date: Optional[date] = None
+    estimated_time_minutes: Optional[int] = None
+    actual_time_minutes: Optional[int] = None
+    is_favorite: Optional[bool] = False
+    is_blocked: Optional[bool] = False
     tags: Optional[List[str]] = []
+    parent_task_id: Optional[int] = None
+    checklist: Optional[List[Any]] = []
+    attachments: Optional[List[Any]] = []
+    watcher_user_ids: Optional[List[int]] = []
     project_id: int = Field(..., description="ID do projeto obrigatório")
 
 
@@ -149,8 +162,17 @@ class TaskUpdate(BaseModel):
     assignee_id: Optional[int] = None
     priority: Optional[TaskPriority] = None
     status: Optional[TaskStatus] = None
+    start_date: Optional[date] = None
     due_date: Optional[date] = None
+    estimated_time_minutes: Optional[int] = None
+    actual_time_minutes: Optional[int] = None
+    is_favorite: Optional[bool] = None
+    is_blocked: Optional[bool] = None
     tags: Optional[List[str]] = None
+    parent_task_id: Optional[int] = None
+    checklist: Optional[List[Any]] = None
+    attachments: Optional[List[Any]] = None
+    watcher_user_ids: Optional[List[int]] = None
     project_id: Optional[int] = None
 
 
@@ -168,12 +190,21 @@ class TaskResponse(BaseModel):
     column_id: int
     assignee_id: Optional[int]
     reporter_id: int
+    parent_task_id: Optional[int]
     priority: str
     status: str
     position: int
+    start_date: Optional[date]
     due_date: Optional[date]
+    estimated_time_minutes: Optional[int]
+    actual_time_minutes: Optional[int]
+    is_favorite: Optional[bool] = False
+    is_blocked: Optional[bool] = False
     tags: List[str]
-    project_id: int
+    checklist: Optional[List[Any]] = []
+    attachments: Optional[List[Any]] = []
+    watcher_user_ids: Optional[List[int]] = []
+    project_id: Optional[int]
     created_at: datetime
     updated_at: datetime
 

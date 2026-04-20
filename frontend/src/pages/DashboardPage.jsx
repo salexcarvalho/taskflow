@@ -7,7 +7,7 @@ import * as tasksApi from '../api/tasks'
 import * as dashboardApi from '../api/dashboard'
 import * as focusApi from '../api/focus'
 import * as aiApi from '../api/ai'
-import { Card, StatCard, Badge, Button } from '../components/ui'
+import { Card, StatCard, Badge, Button, PlayIcon } from '../components/ui'
 import { priorityTone } from '../constants/taskMeta'
 
 const shortDateFormatter = new Intl.DateTimeFormat('pt-BR', {
@@ -193,7 +193,15 @@ export default function DashboardPage() {
                 <p className="mt-1 text-sm text-slate-600">{topAiSuggestion.reason}</p>
                 <p className="mt-2 text-xs text-cyan-700">Score {topAiSuggestion.priority_score?.toFixed?.(2) ?? topAiSuggestion.priority_score}</p>
               </article>
-              <Button as={Link} to="/focus" variant="primary" size="sm">Iniciar sessão de foco</Button>
+              <Button
+                as={Link}
+                to="/focus"
+                variant="primary"
+                size="sm"
+                className="h-10 w-10 p-0"
+                startIcon={PlayIcon}
+                aria-label="Iniciar sessão de foco"
+              />
             </div>
           ) : (
             <p className="text-sm text-slate-500">IA indisponível ou sem dados suficientes no workspace.</p>

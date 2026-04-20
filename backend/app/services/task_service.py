@@ -7,6 +7,20 @@ from app.models.board import BoardColumn
 from app.schemas.task import TaskCreate, TaskUpdate, TaskMove
 
 
+def _normalize_status(value: Optional[str]) -> Optional[str]:
+    if hasattr(value, "value"):
+        value = value.value
+    if value == "cancelled":
+        return "canceled"
+    return value
+
+
+def _enum_value(value):
+    if hasattr(value, "value"):
+        return value.value
+    return value
+
+
 def create_task(
     db: Session,
     task_data: TaskCreate,
@@ -37,10 +51,20 @@ def create_task(
         column_id=column_id,
         assignee_id=task_data.assignee_id,
         reporter_id=reporter_id,
-        priority=task_data.priority or "medium",
+        parent_task_id=task_data.parent_task_id,
+        priority=_enum_value(task_data.priority) or "medium",
+        status=_normalize_status(task_data.status) or "open",
         position=max_position,
+        start_date=task_data.start_date,
         due_date=task_data.due_date,
+        estimated_time_minutes=task_data.estimated_time_minutes,
+        actual_time_minutes=task_data.actual_time_minutes,
+        is_favorite=task_data.is_favorite,
+        is_blocked=task_data.is_blocked,
         tags=task_data.tags or [],
+        checklist=task_data.checklist or [],
+        attachments=task_data.attachments or [],
+        watcher_user_ids=task_data.watcher_user_ids or [],
         project_id=task_data.project_id,
     )
     db.add(task)
@@ -74,7 +98,11 @@ def get_tasks(
     if column_id:
         query = query.filter(Task.column_id == column_id)
     if status:
-        query = query.filter(Task.status == status)
+        normalized_status = _normalize_status(status)
+        if normalized_status == "canceled":
+            query = query.filter(Task.status.in_(["canceled", "cancelled"]))
+        else:
+            query = query.filter(Task.status == normalized_status)
     if priority:
         query = query.filter(Task.priority == priority)
     if assignee_id:
@@ -107,6 +135,9 @@ def update_task(db: Session, task: Task, task_data: TaskUpdate, user_id: int) ->
     changes = []
 
     for field, new_value in task_data.model_dump(exclude_unset=True).items():
+        new_value = _enum_value(new_value)
+        if field == "status":
+            new_value = _normalize_status(new_value)
         old_value = getattr(task, field)
         if old_value != new_value:
             changes.append((field, old_value, new_value))
@@ -143,16 +174,6 @@ def move_task(db: Session, task: Task, move_data: TaskMove, user_id: int) -> Tas
         db.query(Task).filter(
             Task.column_id == old_column_id, Task.position > old_position
         ).update({"position": Task.position - 1})
-
-        col = (
-            db.query(BoardColumn).filter(BoardColumn.id == move_data.column_id).first()
-        )
-        if col:
-            normalized_name = col.name.lower()
-            if "done" in normalized_name or "concl" in normalized_name:
-                task.status = "done"
-            elif "review" in normalized_name or "revis" in normalized_name:
-                task.status = "review"
 
     task.column_id = move_data.column_id
     task.position = move_data.position
