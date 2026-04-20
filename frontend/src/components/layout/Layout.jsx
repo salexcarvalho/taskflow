@@ -6,6 +6,21 @@ import { useUI } from '../../context/UIContext'
 import { Avatar } from '../ui'
 import * as notificationsApi from '../../api/notifications'
 
+function isInQuietHours(start, end) {
+  if (!start || !end) return false
+  const now = new Date()
+  const [sh, sm] = start.split(':').map(Number)
+  const [eh, em] = end.split(':').map(Number)
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  const startMinutes = sh * 60 + sm
+  const endMinutes = eh * 60 + em
+  if (startMinutes <= endMinutes) {
+    return nowMinutes >= startMinutes && nowMinutes < endMinutes
+  }
+  // overnight range (e.g. 22:00 – 07:00)
+  return nowMinutes >= startMinutes || nowMinutes < endMinutes
+}
+
 function IconBase({ className = 'h-4 w-4', children }) {
   return (
     <svg
@@ -281,7 +296,21 @@ export default function Layout({ children }) {
   const brandName = workspaceBranding?.name || activeWorkspace?.name || 'TaskFlow'
   const brandColor = workspaceBranding?.primaryColor || '#0f766e'
   const brandLogo = workspaceBranding?.logoDataUrl
-  const notificationsEnabled = preferences.notificationsEnabled !== false
+
+  const { data: notifPrefs } = useQuery({
+    queryKey: ['notifications', 'prefs', activeWorkspaceId],
+    queryFn: () => notificationsApi.getNotificationPreferences(activeWorkspaceId),
+    enabled: Boolean(activeWorkspaceId),
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: 60000,
+  })
+
+  const inQuietHours = useMemo(
+    () => isInQuietHours(notifPrefs?.quiet_hours_start, notifPrefs?.quiet_hours_end),
+    [notifPrefs?.quiet_hours_start, notifPrefs?.quiet_hours_end]
+  )
+
+  const notificationsEnabled = preferences.notificationsEnabled !== false && !inQuietHours
 
   const { data: notificationsData } = useQuery({
     queryKey: ['notifications', 'header', activeWorkspaceId],
@@ -473,7 +502,18 @@ export default function Layout({ children }) {
                   ))}
                 </select>
 
-                {notificationsEnabled ? (
+                {inQuietHours ? (
+                  <div className="relative" title="Horário de silêncio ativo">
+                    <button
+                      type="button"
+                      className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400"
+                      aria-label="Notificações silenciadas"
+                      disabled
+                    >
+                      <MoonIcon className="h-5 w-5" />
+                    </button>
+                  </div>
+                ) : notificationsEnabled ? (
                   <div className="relative" ref={notificationRef}>
                     <button
                       type="button"
