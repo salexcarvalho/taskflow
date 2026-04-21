@@ -335,7 +335,7 @@ const { data: tasksData } = useQuery({
   return (
     <div className={`mx-auto space-y-6 ${cleanMode ? 'max-w-5xl' : 'max-w-4xl'}`}>
       <div className="flex items-center justify-between">
-        <Link to="/" className="text-sm font-semibold text-[color:var(--text-muted)] hover:text-[color:var(--text-secondary)]">← Voltar ao dashboard</Link>
+        <Link to="/dashboard" className="text-sm font-semibold text-[color:var(--text-muted)] hover:text-[color:var(--text-secondary)]">← Voltar ao dashboard</Link>
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setCleanMode(!cleanMode)}>
             {cleanMode ? 'Sair clean' : 'Modo clean'}

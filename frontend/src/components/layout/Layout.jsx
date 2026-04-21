@@ -381,7 +381,7 @@ export default function Layout({ children }) {
             }`}
           >
             <div className="flex h-16 items-center justify-between border-b border-[color:var(--border)] px-3">
-              <Link to="/" className="flex min-w-0 items-center gap-2">
+              <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
                 {brandLogo ? (
                   <img src={brandLogo} alt="Logo" className="h-9 w-9 rounded-xl object-cover" />
                 ) : (

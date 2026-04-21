@@ -19,6 +19,7 @@ import PermissionsPage from './pages/PermissionsPage'
 import BillingPage from './pages/BillingPage'
 import AdminPlansPage from './pages/AdminPlansPage'
 import OnboardingPlansPage from './pages/OnboardingPlansPage'
+import PublicPricingPage from './pages/PublicPricingPage'
 
 function ProtectedLayout() {
   const { user, loading } = useAuth()
@@ -49,12 +50,13 @@ function ProtectedLayout() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<PublicPricingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/register" element={<RegisterPage />} />
 
       <Route element={<ProtectedLayout />}>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/boards" element={<BoardsPage />} />
         <Route path="/board" element={<Navigate to="/boards" replace />} />
         <Route path="/board/:id" element={<BoardPage />} />

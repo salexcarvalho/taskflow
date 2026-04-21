@@ -124,14 +124,14 @@ export default function OnboardingPlansPage() {
       }),
     onSuccess: (data) => {
       if (data?.checkout_url) window.location.href = data.checkout_url
-      else navigate('/')
+      else navigate('/dashboard')
     },
-    onError: () => navigate('/'),
+    onError: () => navigate('/dashboard'),
   })
 
   const handleSelect = (plan) => {
     if (plan.code === 'free') {
-      navigate('/')
+      navigate('/dashboard')
       return
     }
     if (plan.code === 'enterprise') {
@@ -150,7 +150,7 @@ export default function OnboardingPlansPage() {
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">Ecosystem v2.4</span>
         </div>
         {!isNew && (
-          <button type="button" onClick={() => navigate('/')} className="text-sm font-semibold text-[color:var(--color-primary-dark)] hover:underline">
+          <button type="button" onClick={() => navigate('/dashboard')} className="text-sm font-semibold text-[color:var(--color-primary-dark)] hover:underline">
             Ir para o app →
           </button>
         )}
