@@ -224,7 +224,7 @@ const navGroups = [
   {
     label: null,
     items: [
-      { path: '/', label: 'Dashboard', icon: DashboardIcon },
+      { path: '/dashboard', label: 'Dashboard', icon: DashboardIcon },
       { path: '/tasks', label: 'Tasks', icon: TasksIcon },
       { path: '/boards', label: 'Boards', icon: BoardIcon },
       { path: '/projects', label: 'Projetos', icon: FolderIcon },
@@ -376,7 +376,7 @@ export default function Layout({ children }) {
       <div className="flex min-h-screen">
         {!sidebarHidden ? (
           <aside
-            className={`fixed inset-y-0 left-0 z-40 hidden border-r border-[color:var(--border)] bg-[color:var(--bg-elevated)]/90 backdrop-blur md:flex md:flex-col ${
+            className={`fixed inset-y-0 left-0 z-40 hidden border-r border-[color:var(--border)] bg-[color:var(--bg-surface)]/88 shadow-[0_18px_44px_-34px_rgba(17,30,30,0.62)] backdrop-blur md:flex md:flex-col ${
               collapsed ? 'w-20' : 'w-64'
             }`}
           >
@@ -410,7 +410,7 @@ export default function Layout({ children }) {
               {navGroups.map((group, gi) => (
                 <div key={gi} className={gi > 0 ? 'mt-4 border-t border-[color:var(--border)] pt-3' : ''}>
                   {group.label && !collapsed ? (
-                    <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
                       {group.label}
                     </p>
                   ) : null}
@@ -425,8 +425,8 @@ export default function Layout({ children }) {
                           aria-current={active ? 'page' : undefined}
                           className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
                             active
-                              ? 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)]'
-                              : 'text-slate-600 hover:bg-[color:var(--bg-soft)] hover:text-slate-900'
+                              ? 'border border-[color:var(--color-primary)]/35 bg-[color:var(--color-primary-light)]/50 text-[color:var(--color-primary-dark)] shadow-sm'
+                              : 'border border-transparent text-slate-600 hover:border-[color:var(--border)] hover:bg-[color:var(--bg-soft)] hover:text-slate-900'
                           }`}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
@@ -479,7 +479,7 @@ export default function Layout({ children }) {
               <div className="relative hidden min-w-0 flex-1 max-w-md lg:block">
                 <input
                   type="search"
-                  className="input h-9 w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-3 text-sm shadow-none"
+                  className="input h-9 w-full rounded-lg border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-3 text-sm shadow-none"
                   placeholder="Pesquisar tarefas, projetos..."
                   aria-label="Pesquisar"
                 />
