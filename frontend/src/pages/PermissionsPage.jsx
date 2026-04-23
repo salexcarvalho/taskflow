@@ -13,7 +13,7 @@ const ROLES = [
 ]
 
 const MODULES = [
-  { id: 'dashboard', label: 'Dashboard', icon: '⊞' },
+  { id: 'dashboard', label: 'Painel', icon: '⊞' },
   { id: 'projects', label: 'Projetos', icon: '⊟' },
   { id: 'billing', label: 'Financeiro', icon: '⊠' },
   { id: 'team', label: 'Equipe', icon: '⊡' },

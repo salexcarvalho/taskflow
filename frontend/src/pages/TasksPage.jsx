@@ -534,7 +534,7 @@ export default function TasksPage() {
                     .filter((member) => member.status === 'active')
                     .map((member) => (
                       <option key={member.user_id} value={member.user_id}>
-                        {member.user_name || member.user_email || `User #${member.user_id}`}
+                        {member.user_name || member.user_email || `Usuário #${member.user_id}`}
                       </option>
                     ))}
                 </select>
@@ -549,7 +549,7 @@ export default function TasksPage() {
 
               <div>
                 <label htmlFor="task-watchers" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Watchers (IDs separados por vírgula)
+                  Observadores (IDs separados por vírgula)
                 </label>
                 <input id="task-watchers" className="input" placeholder="12, 19, 24" {...register('watcher_user_ids')} />
               </div>

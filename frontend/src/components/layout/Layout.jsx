@@ -224,12 +224,12 @@ const navGroups = [
   {
     label: null,
     items: [
-      { path: '/dashboard', label: 'Dashboard', icon: DashboardIcon },
-      { path: '/tasks', label: 'Tasks', icon: TasksIcon },
-      { path: '/boards', label: 'Boards', icon: BoardIcon },
+      { path: '/dashboard', label: 'Painel', icon: DashboardIcon },
+      { path: '/tasks', label: 'Tarefas', icon: TasksIcon },
+      { path: '/boards', label: 'Quadros', icon: BoardIcon },
       { path: '/projects', label: 'Projetos', icon: FolderIcon },
-      { path: '/focus', label: 'Focus', icon: FocusIcon },
-      { path: '/reports', label: 'Reports', icon: ReportsIcon },
+      { path: '/focus', label: 'Foco', icon: FocusIcon },
+      { path: '/reports', label: 'Relatórios', icon: ReportsIcon },
     ],
   },
   {
@@ -237,14 +237,14 @@ const navGroups = [
     items: [
       { path: '/users', label: 'Usuários', icon: UsersNavIcon },
       { path: '/permissions', label: 'Permissões', icon: ShieldIcon },
-      { path: '/billing', label: 'Billing', icon: CreditCardIcon },
+      { path: '/billing', label: 'Financeiro', icon: CreditCardIcon },
       { path: '/admin/plans', label: 'Planos', icon: PlansIcon },
     ],
   },
   {
     label: 'Configurações',
     items: [
-      { path: '/settings', label: 'Settings', icon: SettingsIcon },
+      { path: '/settings', label: 'Configurações', icon: SettingsIcon },
     ],
   },
 ]
@@ -440,7 +440,7 @@ export default function Layout({ children }) {
 
               {!collapsed ? (
                 <div className="mt-5 border-t border-[color:var(--border)] pt-4">
-                  <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Favorites</p>
+                  <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Favoritos</p>
                   <div className="space-y-1">
                     {favorites.length === 0 ? (
                       <p className="px-2 text-xs text-slate-400">Nenhum favorito ainda.</p>
@@ -535,7 +535,7 @@ export default function Layout({ children }) {
                     {notificationsOpen ? (
                       <div className="absolute right-0 z-50 mt-2 w-[22rem] rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-3 shadow-xl">
                         <div className="mb-2 flex items-center justify-between">
-                          <p className="text-sm font-semibold text-slate-900">Inbox</p>
+                          <p className="text-sm font-semibold text-slate-900">Notificações</p>
                           <button
                             type="button"
                             className="text-xs font-semibold text-slate-500 hover:text-slate-700"
@@ -632,7 +632,7 @@ export default function Layout({ children }) {
                         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                       >
                         {theme === 'dark' ? <SunIcon className="h-4 w-4" /> : <MoonIcon className="h-4 w-4" />}
-                        {theme === 'dark' ? 'Ativar light mode' : 'Ativar dark mode'}
+                        {theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
                       </button>
                       <div className="my-1 h-px bg-[color:var(--border)]" />
                       <button

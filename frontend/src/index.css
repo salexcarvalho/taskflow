@@ -139,6 +139,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--color-primary) 28%, transparent 72%);
+  color: var(--text-primary);
+}
+
+::-moz-selection {
+  background: color-mix(in srgb, var(--color-primary) 28%, transparent 72%);
+  color: var(--text-primary);
+}
+
 html[data-theme='dark'] body {
   background:
     radial-gradient(circle at 8% 4%, rgba(97, 212, 204, 0.12), transparent 33%),

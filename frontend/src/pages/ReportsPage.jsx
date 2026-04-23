@@ -129,7 +129,7 @@ export default function ReportsPage() {
   return (
     <div className="space-y-6">
       <Card soft>
-        <h1 className="text-3xl font-heading font-bold text-slate-900">Reports</h1>
+        <h1 className="text-3xl font-heading font-bold text-slate-900">Relatórios</h1>
         <p className="mt-1 text-slate-600">Visão de produtividade, foco, custo de IA e trilha de auditoria.</p>
       </Card>
 
@@ -197,7 +197,7 @@ export default function ReportsPage() {
 
       <Card>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-heading font-semibold text-slate-900">Audit Logs</h2>
+          <h2 className="text-lg font-heading font-semibold text-slate-900">Logs de auditoria</h2>
           <span className="text-xs text-slate-500">Total: {auditLogs?.total || 0}</span>
         </div>
 
