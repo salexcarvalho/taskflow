@@ -57,10 +57,10 @@ function UserModal({ user, roles, onClose, onSave }) {
   const initials = name.slice(0, 2).toUpperCase()
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="w-full max-w-sm rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-surface)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-md" role="dialog" aria-modal="true">
+      <div className="dialog-panel w-full max-w-sm overflow-hidden">
         {/* Header */}
-        <div className="flex items-center gap-4 border-b border-[color:var(--border)] px-6 py-4">
+        <div className="flex items-center gap-4 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-6 py-4">
           <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${getAvatarColor(name)}`}>
             {initials}
           </span>
@@ -68,7 +68,7 @@ function UserModal({ user, roles, onClose, onSave }) {
             <p className="truncate font-semibold text-slate-900">{name}</p>
             <p className="truncate text-xs text-slate-500">{user?.user_email}</p>
           </div>
-          <button type="button" onClick={onClose} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-[color:var(--bg-soft)] hover:text-slate-700" aria-label="Fechar">
+          <button type="button" onClick={onClose} className="ml-auto rounded-full border border-[color:var(--border)] p-1.5 text-slate-400 transition hover:bg-[color:var(--bg-soft)] hover:text-slate-700" aria-label="Fechar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </div>
@@ -189,12 +189,12 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       {/* Título + stats */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <Card soft className="page-hero flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-heading font-bold text-slate-900">Gestão de Equipe</h1>
           <p className="mt-1 text-slate-500">Controle acessos, permissões e visualize quem está no fluxo.</p>
         </div>
-      </div>
+      </Card>
 
       {/* Stats cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -307,7 +307,7 @@ export default function UsersPage() {
                         </td>
                         <td className="hidden px-4 py-3.5 text-xs text-slate-400 sm:table-cell">{joinDate}</td>
                         <td className="px-4 py-3.5">
-                          <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="flex items-center justify-end gap-1 opacity-85 transition-opacity group-hover:opacity-100">
                             {canManageMembers ? (
                               <>
                                 <button

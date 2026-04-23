@@ -13,21 +13,21 @@ export default function StatCard({ label, value, hint, tone = 'default', classNa
   return (
     <Card
       className={clsx(
-        'relative overflow-hidden space-y-1.5',
-        tone === 'info' && 'bg-sky-50/50',
-        tone === 'warning' && 'bg-amber-50/50',
-        tone === 'danger' && 'bg-rose-50/50',
-        tone === 'success' && 'bg-emerald-50/50',
+        'relative overflow-hidden space-y-2 border-[color:var(--border)]/85',
+        tone === 'info' && 'bg-sky-50/65',
+        tone === 'warning' && 'bg-amber-50/65',
+        tone === 'danger' && 'bg-rose-50/65',
+        tone === 'success' && 'bg-emerald-50/65',
         className
       )}
     >
       <span
-        className={clsx('pointer-events-none absolute -right-5 -top-5 h-16 w-16 rounded-full blur-xl', glowByTone[tone] || glowByTone.default)}
+        className={clsx('pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full blur-2xl', glowByTone[tone] || glowByTone.default)}
         aria-hidden="true"
       />
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="tabular-nums text-3xl font-heading font-bold text-slate-900">{value}</p>
-      {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+      <p className="tabular-nums text-4xl font-heading font-bold leading-none text-slate-900">{value}</p>
+      {hint ? <p className="text-xs font-medium text-slate-500">{hint}</p> : null}
     </Card>
   )
 }

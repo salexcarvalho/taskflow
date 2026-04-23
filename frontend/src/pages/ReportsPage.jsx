@@ -128,7 +128,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <Card soft>
+      <Card soft className="page-hero">
         <h1 className="text-3xl font-heading font-bold text-slate-900">Relatórios</h1>
         <p className="mt-1 text-slate-600">Visão de produtividade, foco, custo de IA e trilha de auditoria.</p>
       </Card>

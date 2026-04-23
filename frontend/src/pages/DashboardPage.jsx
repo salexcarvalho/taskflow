@@ -104,7 +104,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <Card
         soft
-        className="relative overflow-hidden border-transparent bg-gradient-to-r from-[color:var(--color-primary-dark)] via-[color:var(--color-primary)] to-[#2f7a7a] text-white"
+        className="page-hero relative overflow-hidden border-transparent bg-gradient-to-r from-[color:var(--color-primary-dark)] via-[color:var(--color-primary)] to-[#2f7a7a] text-white"
       >
         <div className="pointer-events-none absolute right-0 top-0 h-36 w-36 rounded-full bg-white/20 blur-2xl" aria-hidden="true" />
         <div className="pointer-events-none absolute bottom-0 left-0 h-24 w-24 rounded-full bg-white/10 blur-xl" aria-hidden="true" />

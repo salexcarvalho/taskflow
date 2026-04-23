@@ -2,21 +2,25 @@ export default function Modal({ open, title, onClose, children }) {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="card max-h-[90vh] w-full max-w-xl overflow-y-auto"
+        className="dialog-panel max-h-[92vh] w-full max-w-xl overflow-y-auto"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="sticky top-0 z-10 mb-4 flex items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-5 py-4 backdrop-blur">
           <h2 className="text-xl font-heading font-semibold text-slate-900">{title}</h2>
-          <button type="button" className="btn btn-ghost px-2 py-1" onClick={onClose}>
-            x
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[color:var(--border)] text-slate-500 transition hover:bg-[color:var(--bg-soft)] hover:text-slate-800"
+            onClick={onClose}
+          >
+            ×
           </button>
         </div>
-        {children}
+        <div className="px-5 pb-5">{children}</div>
       </div>
     </div>
   )

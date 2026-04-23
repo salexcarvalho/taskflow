@@ -376,7 +376,7 @@ export default function Layout({ children }) {
       <div className="flex min-h-screen">
         {!sidebarHidden ? (
           <aside
-            className={`fixed inset-y-0 left-0 z-40 hidden border-r border-[color:var(--border)] bg-[color:var(--bg-surface)]/88 shadow-[0_18px_44px_-34px_rgba(17,30,30,0.62)] backdrop-blur md:flex md:flex-col ${
+            className={`fixed inset-y-0 left-0 z-40 hidden border-r border-[color:var(--border)] bg-[color:var(--bg-surface)]/78 shadow-[0_24px_48px_-34px_rgba(10,28,28,0.72)] backdrop-blur-xl md:flex md:flex-col ${
               collapsed ? 'w-20' : 'w-64'
             }`}
           >
@@ -423,9 +423,9 @@ export default function Layout({ children }) {
                           key={item.path}
                           to={item.path}
                           aria-current={active ? 'page' : undefined}
-                          className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                          className={`interactive-lift flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${
                             active
-                              ? 'border border-[color:var(--color-primary)]/35 bg-[color:var(--color-primary-light)]/50 text-[color:var(--color-primary-dark)] shadow-sm'
+                              ? 'border border-[color:var(--color-primary)]/35 bg-[color:var(--color-primary-light)]/72 text-[color:var(--color-primary-dark)] shadow-[0_14px_28px_-22px_rgba(12,93,89,0.64)]'
                               : 'border border-transparent text-slate-600 hover:border-[color:var(--border)] hover:bg-[color:var(--bg-soft)] hover:text-slate-900'
                           }`}
                         >
@@ -464,22 +464,22 @@ export default function Layout({ children }) {
 
         <div className={`flex min-h-screen flex-1 flex-col ${contentPaddingClass}`}>
           {!headerHidden ? (
-            <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/90 backdrop-blur">
-            <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+            <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/76 backdrop-blur-xl">
+            <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="rounded-lg border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 md:hidden"
+                  className="rounded-xl border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 md:hidden"
                   onClick={() => setMobileMenuOpen((prev) => !prev)}
                 >
                   Menu
                 </button>
               </div>
 
-              <div className="relative hidden min-w-0 flex-1 max-w-md lg:block">
+              <div className="relative hidden min-w-0 max-w-md flex-1 lg:block">
                 <input
                   type="search"
-                  className="input h-9 w-full rounded-lg border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-3 text-sm shadow-none"
+                  className="input h-10 w-full rounded-xl border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-3 text-sm shadow-none"
                   placeholder="Pesquisar tarefas, projetos..."
                   aria-label="Pesquisar"
                 />
@@ -487,7 +487,7 @@ export default function Layout({ children }) {
 
               <div className="flex items-center gap-2 sm:gap-3">
                 <select
-                  className="input max-w-[12rem] py-2 text-sm"
+                  className="input max-w-[12rem] rounded-xl py-2 text-sm"
                   value={activeWorkspaceId || ''}
                   onChange={(event) => {
                     const value = event.target.value
@@ -506,7 +506,7 @@ export default function Layout({ children }) {
                   <div className="relative" title="Horário de silêncio ativo">
                     <button
                       type="button"
-                      className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400"
+                      className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-400"
                       aria-label="Notificações silenciadas"
                       disabled
                     >
@@ -517,7 +517,7 @@ export default function Layout({ children }) {
                   <div className="relative" ref={notificationRef}>
                     <button
                       type="button"
-                      className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-[color:var(--bg-soft)] hover:text-slate-900"
+                      className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-[color:var(--bg-soft)] hover:text-slate-900"
                       onClick={() => {
                         setProfileMenuOpen(false)
                         setNotificationsOpen((prev) => !prev)
@@ -533,7 +533,7 @@ export default function Layout({ children }) {
                     </button>
 
                     {notificationsOpen ? (
-                      <div className="absolute right-0 z-50 mt-2 w-[22rem] rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-3 shadow-xl">
+                      <div className="dialog-panel absolute right-0 z-50 mt-2 w-[22rem] p-3">
                         <div className="mb-2 flex items-center justify-between">
                           <p className="text-sm font-semibold text-slate-900">Notificações</p>
                           <button
@@ -588,7 +588,7 @@ export default function Layout({ children }) {
                 <div className="relative" ref={profileMenuRef}>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-2 rounded-lg border border-[color:var(--border)] px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                    className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--border)] px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                     onClick={() => {
                       setNotificationsOpen(false)
                       setProfileMenuOpen((prev) => !prev)
@@ -601,24 +601,24 @@ export default function Layout({ children }) {
                   </button>
 
                   {profileMenuOpen ? (
-                    <div className="absolute right-0 z-50 mt-2 w-60 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-surface)] p-1.5 shadow-xl">
+                    <div className="dialog-panel absolute right-0 z-50 mt-2 w-60 p-1.5">
                       <Link
                         to="/account?tab=profile"
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                       >
                         <UserIcon className="h-4 w-4" />
                         Minha conta
                       </Link>
                       <Link
                         to="/account?tab=security"
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                       >
                         <KeyIcon className="h-4 w-4" />
                         Alterar senha
                       </Link>
                       <Link
                         to="/settings"
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                       >
                         <SettingsIcon className="h-4 w-4" />
                         Configurações
@@ -629,7 +629,7 @@ export default function Layout({ children }) {
                           toggleTheme()
                           setProfileMenuOpen(false)
                         }}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-[color:var(--bg-soft)]"
                       >
                         {theme === 'dark' ? <SunIcon className="h-4 w-4" /> : <MoonIcon className="h-4 w-4" />}
                         {theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
@@ -641,7 +641,7 @@ export default function Layout({ children }) {
                           setProfileMenuOpen(false)
                           logout()
                         }}
-                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
                       >
                         <LogoutIcon className="h-4 w-4" />
                         Sair
@@ -664,7 +664,7 @@ export default function Layout({ children }) {
                         key={`${item.path}:${item.tab || 'root'}`}
                         to={target}
                         onClick={() => setMobileMenuOpen(false)}
-                        className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${
+                        className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${
                           active
                             ? 'border-[color:var(--color-primary-dark)] bg-[color:var(--color-primary-dark)] text-white'
                             : 'border-[color:var(--border)] bg-[color:var(--bg-surface)] text-slate-700'

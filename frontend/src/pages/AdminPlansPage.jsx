@@ -92,7 +92,7 @@ export default function AdminPlansPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <Card soft className="page-hero flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-heading font-bold text-slate-900">Planos de Assinatura</h1>
           <p className="mt-1 text-slate-500">
@@ -102,7 +102,7 @@ export default function AdminPlansPage() {
         <Button variant="secondary" size="sm" onClick={() => refetch()} disabled={isFetching}>
           {isFetching ? 'Atualizando...' : 'Atualizar catálogo'}
         </Button>
-      </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4">

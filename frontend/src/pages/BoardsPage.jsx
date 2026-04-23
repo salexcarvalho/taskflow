@@ -13,7 +13,7 @@ export default function BoardsPage() {
 
   return (
     <div className="space-y-6">
-      <Card soft className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <Card soft className="page-hero flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Gestão de fluxo</p>
           <h1 className="text-3xl font-heading font-bold text-slate-900">Quadros</h1>

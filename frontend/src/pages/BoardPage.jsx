@@ -145,7 +145,7 @@ export default function BoardPage() {
 
   return (
     <div className="space-y-6">
-      <Card soft>
+      <Card soft className="page-hero">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span

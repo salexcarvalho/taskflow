@@ -418,10 +418,10 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <Card soft className="page-hero">
         <h1 className="text-3xl font-heading font-bold text-slate-900">Visão financeira</h1>
         <p className="mt-1 text-slate-500">Gerencie assinaturas, receita recorrente e disputas em tempo real.</p>
-      </div>
+      </Card>
 
       <div className="flex gap-1 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-1 w-fit">
         {TABS.map((tab) => (

@@ -60,7 +60,7 @@ export default function TaskRow({
         {task.due_date ? dueDateFormatter.format(new Date(task.due_date)) : '-'}
       </td>
       <td className="px-3 py-3">
-        <div className="flex items-center gap-2 opacity-70 transition group-hover:opacity-100">
+        <div className="flex items-center gap-2 opacity-95 transition">
           <span className="rounded-full bg-[color:var(--bg-soft)] px-2 py-1 text-[11px] font-semibold text-[color:var(--text-muted)]">
             {focusMinutes > 0 ? `${focusMinutes}m` : '0m'}
           </span>
