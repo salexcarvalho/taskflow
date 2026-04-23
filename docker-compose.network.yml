@@ -1,0 +1,12 @@
+
+
+# This file defines the shared network used by both backend and frontend services.
+# Run this to create the network:
+#   docker-compose -f docker-compose.network.yml up -d
+#
+# This must be done BEFORE starting backend and frontend services.
+
+networks:
+  taskflow-network:
+    driver: bridge
+    name: taskflow-network

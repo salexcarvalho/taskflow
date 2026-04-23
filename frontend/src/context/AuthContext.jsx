@@ -57,7 +57,11 @@ export function AuthProvider({ children }) {
     authApi.getMe()
       .then(async (me) => {
         setUser(me)
-        await refreshWorkspaces()
+        try {
+          await refreshWorkspaces()
+        } catch {
+          // workspace fetch failure should not log user out
+        }
       })
       .catch(() => {
         localStorage.removeItem('access_token')
@@ -75,7 +79,11 @@ export function AuthProvider({ children }) {
     localStorage.setItem('access_token', data.access_token)
     localStorage.setItem('refresh_token', data.refresh_token)
     setUser(data.user)
-    await refreshWorkspaces()
+    try {
+      await refreshWorkspaces()
+    } catch {
+      // workspace fetch failure should not block login
+    }
     return data
   }, [refreshWorkspaces])
 

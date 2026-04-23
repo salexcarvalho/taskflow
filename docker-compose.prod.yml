@@ -1,0 +1,104 @@
+# ============================================================================
+# Docker Compose - PRODUÇÃO (Orquestração completa)
+# ============================================================================
+# Para rodar em produção com todos os serviços:
+#   docker-compose -f docker-compose.prod.yml up -d
+#
+# Documentação de variáveis de ambiente:
+#   Crie um arquivo .env na raiz do projeto com as variáveis necessárias
+#
+# ============================================================================
+
+
+
+services:
+  # ==================== DATABASE ====================
+  postgres:
+    image: postgres:16-alpine
+    container_name: taskflow-postgres-prod
+    environment:
+      - POSTGRES_DB=${DB_NAME:-taskflow}
+      - POSTGRES_USER=${DB_USER:-taskflow}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-changeMe123!}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskflow} -d ${DB_NAME:-taskflow}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - taskflow-prod
+    restart: always
+    # Não exponha a porta em produção (use acesso interno)
+    # ports:
+    #   - "5432:5432"
+
+  # ==================== BACKEND ====================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: taskflow-backend-prod
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: /bin/sh -lc "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4"
+    environment:
+      - DATABASE_URL=postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD:-changeMe123!}@postgres:5432/${DB_NAME:-taskflow}
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=480
+      - REFRESH_TOKEN_EXPIRE_DAYS=7
+      - DEBUG=False
+      - ENVIRONMENT=production
+    networks:
+      - taskflow-prod
+    restart: always
+    # Não exponha a porta diretamente (acesso via reverse proxy)
+    # ports:
+    #   - "8000:8000"
+
+  # ==================== FRONTEND ====================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        - VITE_API_URL=${VITE_API_URL:-https://api.taskflow.com}
+    container_name: taskflow-frontend-prod
+    depends_on:
+      - backend
+    environment:
+      - NODE_ENV=production
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    networks:
+      - taskflow-prod
+    restart: always
+
+  # ==================== REVERSE PROXY (Opcional) ====================
+  # Descomente para usar um reverse proxy centralizado
+  # nginx-proxy:
+  #   image: nginx:1.27-alpine
+  #   container_name: taskflow-nginx-proxy
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx/proxy.conf:/etc/nginx/conf.d/default.conf
+  #     - ./nginx/ssl:/etc/nginx/ssl
+  #   depends_on:
+  #     - frontend
+  #     - backend
+  #   networks:
+  #     - taskflow-prod
+  #   restart: always
+
+volumes:
+  pgdata_prod:
+    driver: local
+
+networks:
+  taskflow-prod:
+    driver: bridge

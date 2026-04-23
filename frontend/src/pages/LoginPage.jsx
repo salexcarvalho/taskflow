@@ -43,7 +43,7 @@ export default function LoginPage() {
     try {
       setError('')
       await login(data.email, data.password)
-      navigate('/')
+      navigate('/dashboard')
     } catch (err) {
       setError(err.response?.data?.detail || 'Não foi possível fazer login.')
     }

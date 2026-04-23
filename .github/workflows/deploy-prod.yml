@@ -1,0 +1,336 @@
+name: Deploy to Production
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+env:
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE: taskflow-backend
+  FRONTEND_IMAGE: taskflow-frontend
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    name: Verify Release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag format
+        run: |
+          TAG=${{ github.ref_name }}
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid tag format: $TAG"
+            exit 1
+          fi
+          echo "✓ Tag format valid: $TAG"
+
+      - name: Check release notes
+        run: |
+          if [ ! -f "CHANGELOG.md" ]; then
+            echo "CHANGELOG.md not found"
+            exit 1
+          fi
+          echo "✓ CHANGELOG.md exists"
+
+  test:
+    needs: verify
+    runs-on: ubuntu-latest
+    name: Run Tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: taskflow_test
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: taskflow
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+
+      - name: Run backend tests
+        run: |
+          cd backend
+          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
+          pytest tests/ -v --cov=app
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    name: Build & Push Images
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v2
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (backend)
+        id: backend-meta
+        uses: docker/metadata-action@v4
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.BACKEND_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=tag
+            type=raw,value=latest
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v4
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.backend-meta.outputs.tags }}
+          labels: ${{ steps.backend-meta.outputs.labels }}
+
+      - name: Extract metadata (frontend)
+        id: frontend-meta
+        uses: docker/metadata-action@v4
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.FRONTEND_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=tag
+            type=raw,value=latest
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v4
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    name: Deploy to Production
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.PROD_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ secrets.PROD_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Pre-deployment checks
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            set -e
+            echo "Checking disk space..."
+            df -h / | tail -1
+            echo "Checking Docker..."
+            docker ps -q | wc -l
+            echo "Checking database..."
+            pg_isready -h localhost -U taskflow
+          EOF
+
+      - name: Backup database
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            set -e
+            BACKUP_DATE=$(date +%Y%m%d_%H%M%S)
+            docker-compose -f docker-compose.yml exec -T db pg_dump -U taskflow taskflow \
+              | gzip > ~/backups/taskflow_$BACKUP_DATE.sql.gz
+            echo "✓ Database backed up to ~/backups/taskflow_$BACKUP_DATE.sql.gz"
+          EOF
+
+      - name: Deploy new version
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            set -e
+            cd ~/taskflow
+            
+            # Update code
+            git fetch --all
+            git checkout ${{ github.ref_name }}
+            
+            # Pull new images
+            docker-compose -f docker-compose.yml pull
+            
+            # Graceful shutdown (60s timeout)
+            docker-compose -f docker-compose.yml down --timeout 60
+            
+            # Start new version
+            docker-compose -f docker-compose.yml up -d
+            
+            # Run migrations
+            docker-compose -f docker-compose.yml exec -T backend alembic upgrade head
+            
+            echo "✓ Deployment complete"
+          EOF
+
+      - name: Health checks
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            set -e
+            echo "Running health checks..."
+            
+            # Wait for backend
+            max_attempts=30
+            attempt=0
+            while [ $attempt -lt $max_attempts ]; do
+              if curl -sf https://api.taskflow.com/docs > /dev/null; then
+                echo "✓ API is healthy"
+                break
+              fi
+              attempt=$((attempt+1))
+              sleep 2
+            done
+            
+            if [ $attempt -eq $max_attempts ]; then
+              echo "✗ API health check failed"
+              exit 1
+            fi
+            
+            # Wait for frontend
+            if curl -sf https://taskflow.com > /dev/null; then
+              echo "✓ Frontend is healthy"
+            fi
+          EOF
+
+      - name: Smoke tests
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            set -e
+            echo "Running smoke tests..."
+            
+            # Test authentication
+            curl -sf -X POST https://api.taskflow.com/api/v1/auth/health
+            
+            # Test database
+            curl -sf https://api.taskflow.com/api/v1/health/db
+            
+            echo "✓ Smoke tests passed"
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: CHANGELOG.md
+          generate_release_notes: true
+
+      - name: Notify team
+        if: always()
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {
+              "text": "TaskFlow Production Deployment ${{ job.status }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*TaskFlow Production Deployment* - ${{ job.status }}\n*Version:* ${{ github.ref_name }}\n*Author:* ${{ github.actor }}"
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Duration*\n~5 minutes"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Rollback Ready*\nYes"
+                    }
+                  ]
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+
+  rollback:
+    if: failure()
+    needs: deploy
+    runs-on: ubuntu-latest
+    name: Rollback on Failure
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.PROD_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ secrets.PROD_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Get previous version
+        id: previous
+        run: |
+          VERSION=$(git describe --tags --abbrev=0 HEAD^)
+          echo "previous_version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Rollback to previous version
+        run: |
+          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+            set -e
+            cd ~/taskflow
+            git checkout ${{ steps.previous.outputs.previous_version }}
+            docker-compose -f docker-compose.yml pull
+            docker-compose -f docker-compose.yml down --timeout 60
+            docker-compose -f docker-compose.yml up -d
+            docker-compose -f docker-compose.yml exec -T backend alembic upgrade head
+            echo "✓ Rolled back to ${{ steps.previous.outputs.previous_version }}"
+          EOF
+
+      - name: Notify team
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {
+              "text": "⚠️ ROLLBACK EXECUTED",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*⚠️ Production Rollback Executed*\n*Failed Version:* ${{ github.ref_name }}\n*Rolled Back To:* ${{ steps.previous.outputs.previous_version }}\n*Action Required:* Review deployment logs"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}

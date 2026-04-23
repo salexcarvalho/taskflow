@@ -1,3 +1,21 @@
+# ============================================================================
+# Docker Compose - Orquestração completa (Dev)
+# ============================================================================
+# Para rodar TODOS os serviços:
+#   docker-compose up -d
+#
+# Para rodar apenas o BACKEND (com PostgreSQL):
+#   cd backend && docker-compose up -d
+#   Acesse: http://localhost:8090/docs
+#
+# Para rodar apenas o FRONTEND:
+#   cd frontend && docker-compose up -d
+#   Acesse: http://localhost:3200
+#
+# ============================================================================
+
+
+
 services:
   postgres:
     image: postgres:16-alpine
