@@ -259,22 +259,59 @@ button:focus-visible {
 
 .input {
   width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent 14%);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface-container-highest) 84%, #ffffff 16%);
   color: var(--text-primary);
-  padding: 0.75rem 0.92rem;
+  padding: 0.68rem 0.9rem;
+  font-size: 0.9375rem;
+  line-height: 1.25;
   outline: none;
   transition-property: background-color, box-shadow, border-color;
   transition-duration: 180ms;
 }
 
+select.input {
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  padding-right: 2.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.05rem) calc(50% - 0.12rem),
+    calc(100% - 0.78rem) calc(50% - 0.12rem);
+  background-repeat: no-repeat;
+  background-size: 0.32rem 0.32rem, 0.32rem 0.32rem;
+}
+
+select.input::-ms-expand {
+  display: none;
+}
+
+textarea.input {
+  min-height: 6rem;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+input[type='date'].input,
+input[type='time'].input,
+input[type='number'].input {
+  font-variant-numeric: tabular-nums;
+}
+
 .input:hover {
-  background: color-mix(in srgb, var(--surface-container-highest) 90%, var(--bg-surface) 10%);
+  background-color: color-mix(in srgb, var(--surface-container-highest) 90%, var(--bg-surface) 10%);
 }
 
 .input:focus {
-  background: var(--bg-surface);
+  background-color: var(--bg-surface);
   border-color: color-mix(in srgb, var(--color-primary) 55%, var(--border) 45%);
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent 78%),
@@ -283,6 +320,45 @@ button:focus-visible {
 
 .input::placeholder {
   color: var(--text-muted);
+}
+
+.field-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+.field-toolbar > .field-grow {
+  flex: 1 1 18rem;
+  min-width: min(100%, 16rem);
+}
+
+.input.select-compact {
+  flex: 0 0 min(100%, 12.5rem);
+  width: min(100%, 12.5rem);
+}
+
+.input.task-status-select {
+  flex: 0 0 9.5rem;
+  width: 9.5rem;
+  min-height: 2.35rem;
+  border-radius: 0.75rem;
+  padding-block: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .input.select-compact {
+    flex-basis: 100%;
+    width: 100%;
+  }
+
+  .input.task-status-select {
+    flex-basis: 100%;
+    width: 100%;
+  }
 }
 
 .card {
@@ -300,6 +376,110 @@ button:focus-visible {
     inset 0 1px 0 rgba(255, 255, 255, 0.58);
   padding: var(--spacing-lg);
   backdrop-filter: saturate(110%);
+}
+
+.card.task-list-shell {
+  overflow: hidden;
+  padding: 0;
+}
+
+.task-list-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-soft) 48%, transparent 52%);
+  padding: 0.9rem 1.5rem;
+}
+
+.task-table {
+  width: 100%;
+  min-width: 1160px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.task-table th {
+  border-bottom: 1px solid var(--border);
+  padding: 0.85rem 1rem;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.task-table td {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 78%, transparent 22%);
+  padding: 1rem;
+  vertical-align: middle;
+}
+
+.task-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.task-table tbody tr {
+  transition: background-color 180ms ease;
+}
+
+.task-table tbody tr:hover {
+  background: color-mix(in srgb, var(--bg-soft) 62%, transparent 38%);
+}
+
+.task-meta-pill {
+  display: inline-flex;
+  min-width: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border) 74%, transparent 26%);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--bg-soft) 78%, #ffffff 22%);
+  padding: 0.32rem 0.55rem;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.task-icon-button {
+  display: inline-flex;
+  width: 2.1rem;
+  height: 2.1rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border) 86%, transparent 14%);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--bg-surface) 78%, var(--bg-soft) 22%);
+  color: var(--text-secondary);
+  transition-property: background-color, border-color, color, transform;
+  transition-duration: 160ms;
+}
+
+.task-icon-button:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--border) 60%);
+  background: color-mix(in srgb, var(--color-primary-light) 36%, var(--bg-surface) 64%);
+  color: var(--color-primary-dark);
+  transform: translateY(-1px);
+}
+
+.task-icon-button.danger {
+  border-color: color-mix(in srgb, var(--color-danger) 26%, var(--border) 74%);
+  color: var(--color-danger);
+}
+
+.task-icon-button.danger:hover {
+  border-color: color-mix(in srgb, var(--color-danger) 42%, var(--border) 58%);
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--bg-surface) 90%);
+  color: var(--color-danger);
+}
+
+.task-card .input.task-status-select {
+  flex-basis: 100%;
+  width: 100%;
 }
 
 .card-fluid {

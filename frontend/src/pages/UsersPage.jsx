@@ -72,7 +72,7 @@ function UserModal({ user, roles, onClose, onSave }) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </div>
-        <form onSubmit={handleSubmit(onSave)} className="space-y-4 p-6">
+        <form onSubmit={handleSubmit(onSave)} className="flex flex-col gap-4 p-6">
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Papel no workspace</label>
             <select className="input" {...register('role')}>
@@ -221,8 +221,8 @@ export default function UsersPage() {
         {/* Coluna principal */}
         <div className="space-y-3">
           {/* Barra de busca + filtro */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
+          <div className="field-toolbar">
+            <div className="field-grow relative">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true">
                 <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
               </svg>
@@ -235,7 +235,7 @@ export default function UsersPage() {
               />
             </div>
             <select
-              className="input h-10 text-sm"
+              className="input select-compact h-10 text-sm"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
             >
@@ -245,7 +245,7 @@ export default function UsersPage() {
               ))}
             </select>
             {(search || roleFilter) ? (
-              <button type="button" onClick={() => { setSearch(''); setRoleFilter('') }} className="h-10 rounded-lg border border-[color:var(--border)] px-3 text-sm font-semibold text-slate-500 hover:bg-[color:var(--bg-soft)]">Limpar</button>
+              <button type="button" onClick={() => { setSearch(''); setRoleFilter('') }} className="min-h-11 rounded-xl border border-[color:var(--border)] px-3 text-sm font-semibold text-slate-500 hover:bg-[color:var(--bg-soft)]">Limpar</button>
             ) : null}
           </div>
 

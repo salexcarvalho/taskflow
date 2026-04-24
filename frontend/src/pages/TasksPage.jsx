@@ -257,7 +257,7 @@ export default function TasksPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <Card soft className="page-hero flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Deep Work Mode</p>
@@ -267,11 +267,11 @@ export default function TasksPage() {
           </p>
         </div>
 
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <div className="field-toolbar w-full sm:w-auto">
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="input rounded-full bg-[color:var(--bg-elevated)] sm:w-72"
+            className="input field-grow rounded-full bg-[color:var(--bg-elevated)] sm:w-72"
             placeholder="Buscar tarefa..."
             aria-label="Buscar tarefa"
           />
@@ -291,18 +291,41 @@ export default function TasksPage() {
           <p className="mt-1 text-sm text-slate-500">Ajuste os filtros ou crie a próxima tarefa crítica.</p>
         </Card>
       ) : (
-        <section className="space-y-4" aria-label="Lista de tarefas">
-          <Card className="hidden overflow-hidden md:block">
+        <section className="flex flex-col gap-4" aria-label="Lista de tarefas">
+          <Card className="task-list-shell hidden md:block">
+            <div className="task-list-summary">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[color:var(--text-muted)]">
+                  Lista priorizada
+                </p>
+                <p className="text-sm font-semibold text-[color:var(--text-primary)]">
+                  Mostrando {filteredTasks.length} de {tasksData?.total || filteredTasks.length} tarefas
+                </p>
+              </div>
+              <p className="rounded-full border border-[color:var(--border)] bg-[color:var(--bg-surface)] px-3 py-1 text-xs font-bold text-[color:var(--text-secondary)]">
+                Ações rápidas no fim da linha
+              </p>
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px]">
+              <table className="task-table">
+                <colgroup>
+                  <col className="w-[27%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[18%]" />
+                </colgroup>
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-sm text-slate-500">
-                    <th className="px-3 py-3 font-semibold">Tarefa</th>
-                    <th className="px-3 py-3 font-semibold">Board</th>
-                    <th className="px-3 py-3 font-semibold">Projeto</th>
-                    <th className="px-3 py-3 font-semibold">Prioridade</th>
-                    <th className="px-3 py-3 font-semibold">Prazo</th>
-                    <th className="px-3 py-3 font-semibold">Ações rápidas</th>
+                  <tr>
+                    <th>Tarefa</th>
+                    <th>Contexto</th>
+                    <th>Prioridade</th>
+                    <th>Prazo</th>
+                    <th>Tempo</th>
+                    <th>Status</th>
+                    <th className="text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -337,6 +360,7 @@ export default function TasksPage() {
               <TaskCard
                 key={task.id}
                 task={task}
+                boardName={boardById.get(task.board_id)?.name || '-'}
                 projectName={projectById.get(task.project_id)?.title || '-'}
                 favorite={isFavorite('task', task.id)}
                 onToggleFavorite={(item) =>
@@ -380,7 +404,7 @@ export default function TasksPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5 px-6 py-5" autoComplete="off">
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5 px-6 py-5" autoComplete="off">
               {createMutation.error || updateMutation.error ? (
                 <div role="alert" aria-live="polite" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                   Não foi possível salvar a tarefa. Revise os campos e tente novamente.

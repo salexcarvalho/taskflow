@@ -210,7 +210,7 @@ export default function PlanningPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5 px-6 py-5" autoComplete="off">
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5 px-6 py-5" autoComplete="off">
               {createMutation.error ? (
                 <div role="alert" aria-live="polite" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                   Não foi possível criar o plano. Tente novamente.
