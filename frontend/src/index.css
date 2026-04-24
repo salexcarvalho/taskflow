@@ -413,11 +413,23 @@ button:focus-visible {
 .page-hero {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
 }
 
-.page-hero > * {
+.page-hero > :not(.hero-decoration) {
   position: relative;
   z-index: 1;
+}
+
+.page-hero-tight {
+  padding-top: clamp(1.1rem, 1.8vw, 1.5rem);
+  padding-bottom: clamp(1.1rem, 1.8vw, 1.5rem);
+}
+
+.dashboard-hero {
+  min-height: clamp(14rem, 28vh, 18rem);
+  display: flex;
+  align-items: flex-end;
 }
 
 .page-hero::after {
@@ -432,6 +444,63 @@ button:focus-visible {
   background: radial-gradient(circle, color-mix(in srgb, var(--color-primary-light) 78%, #ffffff 22%) 0%, transparent 70%);
   opacity: 0.85;
   z-index: 0;
+}
+
+.auth-shell {
+  position: relative;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 6% 8%, rgba(15, 131, 124, 0.14), transparent 34%),
+    radial-gradient(circle at 90% -4%, rgba(168, 239, 238, 0.35), transparent 34%),
+    var(--bg-base);
+}
+
+.auth-side {
+  position: relative;
+  overflow: hidden;
+  color: #f0fffd;
+  background: linear-gradient(148deg, #0b4f4b 0%, #0f837c 56%, #41a6a0 100%);
+}
+
+.auth-side::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.14), transparent 44%),
+    radial-gradient(circle at 86% 12%, rgba(206, 251, 246, 0.32), transparent 34%);
+}
+
+.auth-side::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.2;
+  background-image: linear-gradient(
+    115deg,
+    transparent 0%,
+    transparent 36%,
+    rgba(255, 255, 255, 0.35) 36%,
+    rgba(255, 255, 255, 0.35) 37.2%,
+    transparent 37.2%,
+    transparent 100%
+  );
+  background-size: 100% 56px;
+}
+
+.auth-form-card {
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent 22%);
+  border-radius: calc(var(--radius-lg) + 2px);
+  background: linear-gradient(
+    168deg,
+    color-mix(in srgb, var(--bg-surface) 95%, #ffffff 5%) 0%,
+    color-mix(in srgb, var(--bg-surface) 88%, var(--bg-soft) 12%) 100%
+  );
+  box-shadow:
+    0 28px 52px -34px rgba(8, 29, 30, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
 }
 
 .tabular-nums {

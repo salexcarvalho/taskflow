@@ -283,7 +283,7 @@ const { data: tasksData } = useQuery({
   if (!activeSession) {
     return (
       <div className="mx-auto max-w-4xl space-y-6">
-        <Card soft>
+        <Card soft className="page-hero">
           <div className="py-16 text-center">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--brand)]">Execução</p>
             <h1 className="mb-3 text-4xl font-heading font-bold text-[color:var(--text-primary)] sm:text-5xl">Modo Foco</h1>
@@ -346,7 +346,7 @@ const { data: tasksData } = useQuery({
         </div>
       </div>
 
-      <Card soft className="text-center">
+      <Card soft className="page-hero text-center">
         <p className="mb-3 text-sm uppercase tracking-wide text-[color:var(--text-muted)]">Tarefa atual</p>
         <h1 className="mx-auto mb-8 max-w-2xl text-balance text-3xl font-heading font-bold text-[color:var(--text-primary)] sm:text-5xl">
           {activeTask?.title || `Tarefa #${activeSession.task_id}`}

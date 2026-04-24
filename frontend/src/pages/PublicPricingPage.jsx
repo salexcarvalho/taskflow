@@ -225,7 +225,7 @@ export default function PublicPricingPage() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-8">
-          <Link to="/pricing" className="text-sm font-semibold" style={{ color: '#1b6969' }}>Planos</Link>
+          <a href="#planos" className="text-sm font-semibold" style={{ color: '#1b6969' }}>Planos</a>
         </nav>
 
         <div className="flex items-center gap-3">
@@ -297,7 +297,7 @@ export default function PublicPricingPage() {
         </section>
 
         {/* ── Cards de planos ── */}
-        <section className="px-6 lg:px-16 pb-16">
+        <section id="planos" className="px-6 lg:px-16 pb-16">
           <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
             {PLANS.map((plan) => (
               <div

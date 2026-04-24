@@ -136,7 +136,7 @@ export default function OnboardingPlansPage() {
   return (
     <div className="flex min-h-screen flex-col bg-[color:var(--bg-base)]">
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--bg-surface)] px-6 py-4">
+      <header className="glass flex items-center justify-between border-b border-[color:var(--border)] px-6 py-4">
         <div className="flex items-center gap-2">
           <span className="text-xl font-heading font-bold text-slate-900">TaskFlow</span>
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">Ecosystem v2.4</span>
@@ -149,17 +149,19 @@ export default function OnboardingPlansPage() {
       </header>
 
       {/* Hero */}
-      <div className="mx-auto mt-12 max-w-2xl px-4 text-center">
-        {isNew && (
-          <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-[color:var(--color-primary-dark)]">Bem-vindo ao TaskFlow!</p>
-        )}
-        <h1 className="text-4xl font-heading font-bold text-slate-900">Escolha seu plano</h1>
-        <p className="mt-3 text-slate-500">Comece gratuitamente ou escolha um plano para desbloquear tudo.</p>
-        <p className="mt-2 text-xs text-slate-400">Planos carregados diretamente da API de billing.</p>
+      <div className="mx-auto mt-10 w-full max-w-4xl px-4">
+        <div className="page-hero card text-center">
+          {isNew && (
+            <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-[color:var(--color-primary-dark)]">Bem-vindo ao TaskFlow!</p>
+          )}
+          <h1 className="text-4xl font-heading font-bold text-slate-900">Escolha seu plano</h1>
+          <p className="mt-3 text-slate-500">Comece gratuitamente ou escolha um plano para desbloquear tudo.</p>
+          <p className="mt-2 text-xs text-slate-400">Planos carregados diretamente da API de billing.</p>
+        </div>
       </div>
 
       {/* Cards */}
-      <div className="mx-auto mt-10 w-full max-w-6xl px-4 pb-16">
+      <div className="mx-auto mt-8 w-full max-w-6xl px-4 pb-16">
         {feedback ? (
           <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {feedback}
@@ -187,7 +189,7 @@ export default function OnboardingPlansPage() {
             {plans.map((plan) => (
               <div
                 key={plan.code}
-                className={`relative flex flex-col rounded-xl border-2 bg-[color:var(--bg-surface)] p-6 shadow-sm transition-shadow hover:shadow-md ${plan.color}`}
+                className={`interactive-lift relative flex flex-col rounded-xl border-2 bg-[color:var(--bg-surface)] p-6 shadow-sm transition-shadow hover:shadow-md ${plan.color}`}
               >
                 {plan.badge && (
                   <span className={`absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${plan.badgeColor}`}>

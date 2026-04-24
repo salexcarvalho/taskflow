@@ -118,12 +118,13 @@ export default function PermissionsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <Card soft className="page-hero">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Governança de acesso</p>
         <h1 className="text-3xl font-heading font-bold text-slate-900">Permissões e Papéis (RBAC)</h1>
         <p className="mt-1 text-slate-500">
           Gerencie as funções da sua organização e defina níveis de acesso granulares.
         </p>
-      </div>
+      </Card>
 
       {msg ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg}</div>
@@ -145,7 +146,7 @@ export default function PermissionsPage() {
                   key={role.id}
                   type="button"
                   onClick={() => handleRoleChange(role.id)}
-                  className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                  className={`interactive-lift w-full rounded-xl border p-3 text-left transition-colors ${
                     selectedRole === role.id
                       ? 'border-[color:var(--color-primary-dark)] bg-[color:var(--color-primary-light)]'
                       : 'border-[color:var(--border)] hover:bg-[color:var(--bg-soft)]'
@@ -165,7 +166,7 @@ export default function PermissionsPage() {
             </div>
             <button
               type="button"
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[color:var(--color-primary-dark)] py-2 text-sm font-semibold text-[color:var(--color-primary-dark)] hover:bg-[color:var(--color-primary-light)]"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[color:var(--color-primary-dark)] py-2 text-sm font-semibold text-[color:var(--color-primary-dark)] hover:bg-[color:var(--color-primary-light)]"
             >
               + Criar Novo Papel
             </button>
