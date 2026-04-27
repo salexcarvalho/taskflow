@@ -19,6 +19,10 @@ class DashboardMetrics(BaseModel):
     in_progress: int = 0
     overdue: int = 0
     done_this_week: int = 0
+    done_total: int = 0
+    blocked: int = 0
+    critical: int = 0
+    due_today: int = 0
 
 
 class RecentTask(BaseModel):

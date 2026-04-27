@@ -36,9 +36,9 @@ export default function DashboardPage() {
   const { toggleFavorite, isFavorite } = useUI()
 
   const { data: taskListData } = useQuery({
-    queryKey: ['tasks', { view: 'dashboard', assignee: user?.id }],
-    queryFn: () => tasksApi.getTasks({ assignee_id: user?.id, limit: 120 }),
-    enabled: Boolean(user?.id),
+    queryKey: ['tasks', { view: 'dashboard', workspaceId: activeWorkspaceId }],
+    queryFn: () => tasksApi.getTasks({ workspace_id: activeWorkspaceId, limit: 120 }),
+    enabled: Boolean(activeWorkspaceId),
   })
 
   const { data: dashboardData } = useQuery({
@@ -86,7 +86,7 @@ export default function DashboardPage() {
   const tasksToday = useMemo(() => {
     return tasks
       .filter((task) => task.due_date && String(task.due_date).slice(0, 10) === todayDateString)
-      .filter((task) => !['done', 'cancelled'].includes(task.status))
+      .filter((task) => !['done', 'canceled', 'cancelled'].includes(task.status))
       .slice(0, 6)
   }, [tasks, todayDateString])
 
@@ -136,16 +136,16 @@ export default function DashboardPage() {
       </Card>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Métricas principais">
-        <StatCard label="Hoje" value={tasksToday.length} hint="tarefas com prazo hoje" />
-        <StatCard label="Em execução" value={activeFocusSession ? '1' : '0'} hint="sessão de foco" tone="info" />
+        <StatCard label="Hoje" value={dashboardMetrics.due_today ?? tasksToday.length} hint="tarefas com prazo hoje" />
+        <StatCard label="Em execução" value={dashboardMetrics.in_progress} hint={activeFocusSession ? 'sessão de foco ativa' : 'tarefas em andamento'} tone="info" />
         <StatCard label="Tempo focado" value={formatDuration(focusSecondsToday)} hint="total de hoje" tone="success" />
         <StatCard label="Atrasadas" value={dashboardMetrics.overdue} hint="precisam de ação" tone="danger" />
         <StatCard label="Em progresso" value={dashboardMetrics.in_progress} hint="em andamento" tone="warning" />
         <StatCard label="Progresso" value={`${progressPercent}%`} hint="conclusão semanal" />
       </section>
 
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_0.9fr]">
-        <Card>
+      <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.1fr_0.9fr]">
+        <Card className="h-fit">
           <header className="mb-4 flex items-center justify-between gap-2">
             <h2 className="text-lg font-heading font-semibold text-[color:var(--text-primary)]">Tarefas de hoje</h2>
             <Link to="/tasks" className="text-sm font-semibold text-[color:var(--brand)] hover:text-[color:var(--brand-strong)]">Ver todas</Link>
@@ -189,7 +189,7 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <Card>
+        <Card className="h-fit">
           <header className="mb-4 flex items-center justify-between gap-2">
             <h2 className="text-lg font-heading font-semibold text-slate-900">Sugestão da IA</h2>
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">OpenRouter</span>
@@ -235,8 +235,8 @@ export default function DashboardPage() {
         </Card>
       </section>
 
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <Card>
+      <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        <Card className="h-fit">
           <header className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-heading font-semibold text-[color:var(--text-primary)]">Em execução agora</h2>
             <Link to="/tasks" className="text-sm font-semibold text-[color:var(--brand)] hover:text-[color:var(--brand-strong)]">Abrir tarefas</Link>
@@ -260,7 +260,7 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="h-fit">
           <header className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-heading font-semibold text-[color:var(--text-primary)]">Tarefas atrasadas</h2>
             <Link to="/tasks" className="text-sm font-semibold text-[color:var(--brand)] hover:text-[color:var(--brand-strong)]">Resolver atrasos</Link>

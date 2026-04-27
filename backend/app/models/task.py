@@ -26,6 +26,7 @@ class Task(Base):
             "status",
         ),
         Index("ix_tasks_workspace_due_date", "workspace_id", "due_date"),
+        Index("ix_tasks_parent_task_id", "parent_task_id"),
     )
 
     id = Column(Integer, primary_key=True, index=True)

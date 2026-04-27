@@ -15,7 +15,6 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskflow}"]
       interval: 10s
@@ -56,7 +55,7 @@ services:
         condition: service_healthy
     environment:
       # Database
-      DATABASE_URL: postgresql://${DB_USER:-taskflow}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-taskflow}
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-taskflow}
       
       # Redis
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -104,6 +103,7 @@ services:
       LOG_FORMAT: json
     ports:
       - "8000:8000"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
     volumes:
       - ./logs:/app/logs
     healthcheck:

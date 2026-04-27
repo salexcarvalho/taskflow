@@ -280,6 +280,7 @@ button:focus-visible {
   background: color-mix(in srgb, var(--surface-container-highest) 84%, #ffffff 16%);
   color: var(--text-primary);
   padding: 0.68rem 0.9rem;
+  padding-left: 36px;
   font-size: 0.9375rem;
   line-height: 1.25;
   outline: none;
@@ -621,7 +622,7 @@ input[type='number'].input {
 }
 
 .dashboard-hero {
-  min-height: clamp(14rem, 28vh, 18rem);
+  min-height: clamp(9rem, 18vh, 12rem);
   display: flex;
   align-items: flex-end;
 }

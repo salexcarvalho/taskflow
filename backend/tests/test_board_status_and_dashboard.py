@@ -143,6 +143,7 @@ def test_move_task_updates_status_from_destination_column(db_session):
 
 def test_dashboard_counts_backlog_and_planned_as_open(db_session):
     owner = create_user(db_session, "Owner", "owner-dashboard@test.com", "password123")
+    teammate = create_user(db_session, "Teammate", "teammate-dashboard@test.com", "password123")
     workspace = create_workspace_with_owner(db_session, owner)
     plan = create_plan(db_session, workspace, owner)
     board, columns = create_board_with_columns(db_session, workspace, owner)
@@ -167,11 +168,12 @@ def test_dashboard_counts_backlog_and_planned_as_open(db_session):
             workspace_id=workspace.id,
             board_id=board.id,
             column_id=columns[0].id,
-            assignee_id=owner.id,
+            assignee_id=None,
             reporter_id=owner.id,
             priority="medium",
             status="planned",
             position=1,
+            due_date=date.today(),
             project_id=plan.id,
         ),
         Task(
@@ -191,10 +193,34 @@ def test_dashboard_counts_backlog_and_planned_as_open(db_session):
             workspace_id=workspace.id,
             board_id=board.id,
             column_id=columns[1].id,
-            assignee_id=owner.id,
+            assignee_id=teammate.id,
             reporter_id=owner.id,
             priority="urgent",
             status="in_progress",
+            position=0,
+            project_id=plan.id,
+        ),
+        Task(
+            title="Bloqueada",
+            workspace_id=workspace.id,
+            board_id=board.id,
+            column_id=columns[0].id,
+            assignee_id=None,
+            reporter_id=owner.id,
+            priority="critical",
+            status="blocked",
+            position=3,
+            project_id=plan.id,
+        ),
+        Task(
+            title="Concluída",
+            workspace_id=workspace.id,
+            board_id=board.id,
+            column_id=columns[2].id,
+            assignee_id=teammate.id,
+            reporter_id=owner.id,
+            priority="low",
+            status="done",
             position=0,
             project_id=plan.id,
         ),
@@ -207,3 +233,8 @@ def test_dashboard_counts_backlog_and_planned_as_open(db_session):
     assert response.metrics.open == 3
     assert response.metrics.in_progress == 1
     assert response.metrics.overdue == 1
+    assert response.metrics.due_today == 1
+    assert response.metrics.blocked == 1
+    assert response.metrics.critical == 2
+    assert response.metrics.done_total == 1
+    assert response.running_tasks[0].title == "Em andamento"

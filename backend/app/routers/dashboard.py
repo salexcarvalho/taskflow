@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -33,7 +34,6 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.status.in_(sorted(ACTIVE_OPEN_STATUSES)),
             Task.deleted_at.is_(None),
         )
@@ -44,7 +44,6 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.status == "in_progress",
             Task.deleted_at.is_(None),
         )
@@ -52,11 +51,21 @@ def get_dashboard(
     )
 
     today = datetime.now().date()
+    due_today_count = (
+        db.query(Task)
+        .filter(
+            Task.workspace_id == resolved_workspace_id,
+            Task.due_date == today,
+            Task.status.notin_(["done", *sorted(CANCELED_STATUSES)]),
+            Task.deleted_at.is_(None),
+        )
+        .count()
+    )
+
     overdue_count = (
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.due_date < today,
             Task.status.notin_(["done", *sorted(CANCELED_STATUSES)]),
             Task.deleted_at.is_(None),
@@ -69,9 +78,38 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.status == "done",
             Task.updated_at >= week_ago,
+            Task.deleted_at.is_(None),
+        )
+        .count()
+    )
+
+    done_total = (
+        db.query(Task)
+        .filter(
+            Task.workspace_id == resolved_workspace_id,
+            Task.status == "done",
+            Task.deleted_at.is_(None),
+        )
+        .count()
+    )
+
+    blocked_count = (
+        db.query(Task)
+        .filter(
+            Task.workspace_id == resolved_workspace_id,
+            or_(Task.status == "blocked", Task.is_blocked == 1),
+            Task.deleted_at.is_(None),
+        )
+        .count()
+    )
+
+    critical_count = (
+        db.query(Task)
+        .filter(
+            Task.workspace_id == resolved_workspace_id,
+            Task.priority.in_(["urgent", "critical"]),
             Task.deleted_at.is_(None),
         )
         .count()
@@ -81,7 +119,6 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.deleted_at.is_(None),
         )
         .order_by(Task.updated_at.desc())
@@ -93,7 +130,6 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.status == "in_progress",
             Task.deleted_at.is_(None),
         )
@@ -106,7 +142,6 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.assignee_id == current_user.id,
             Task.due_date < today,
             Task.status.notin_(["done", *sorted(CANCELED_STATUSES)]),
             Task.deleted_at.is_(None),
@@ -131,7 +166,7 @@ def get_dashboard(
 
     plans = (
         db.query(Plan)
-        .filter(Plan.workspace_id == resolved_workspace_id, Plan.owner_id == current_user.id)
+        .filter(Plan.workspace_id == resolved_workspace_id)
         .all()
     )
     plan_list = []
@@ -152,6 +187,10 @@ def get_dashboard(
             in_progress=in_progress_count,
             overdue=overdue_count,
             done_this_week=done_week,
+            done_total=done_total,
+            blocked=blocked_count,
+            critical=critical_count,
+            due_today=due_today_count,
         ),
         recent_tasks=[
             RecentTask(id=t.id, title=t.title, status=t.status, priority=t.priority)

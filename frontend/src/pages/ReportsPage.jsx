@@ -61,8 +61,9 @@ export default function ReportsPage() {
   })
 
   const { data: tasksData } = useQuery({
-    queryKey: ['tasks', 'reports'],
-    queryFn: () => tasksApi.getTasks({ limit: 200 }),
+    queryKey: ['tasks', 'reports', activeWorkspaceId],
+    queryFn: () => tasksApi.getTasks({ workspace_id: activeWorkspaceId, limit: 200 }),
+    enabled: Boolean(activeWorkspaceId),
   })
 
   const { data: focusHistory } = useQuery({
@@ -106,9 +107,10 @@ export default function ReportsPage() {
   })
 
   const tasks = tasksData?.items || []
-  const doneTasks = tasks.filter((task) => task.status === 'done').length
-  const blockedTasks = tasks.filter((task) => task.status === 'blocked').length
-  const criticalTasks = tasks.filter((task) => ['urgent', 'critical'].includes(task.priority)).length
+  const metrics = dashboardData?.metrics || {}
+  const doneTasks = metrics.done_total ?? tasks.filter((task) => task.status === 'done').length
+  const blockedTasks = metrics.blocked ?? tasks.filter((task) => task.status === 'blocked' || task.is_blocked).length
+  const criticalTasks = metrics.critical ?? tasks.filter((task) => ['urgent', 'critical'].includes(task.priority)).length
 
   const focusSeries = useMemo(
     () => buildWeeklyFocusSeries(focusHistory?.items || []),
@@ -134,16 +136,16 @@ export default function ReportsPage() {
       </Card>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Abertas" value={dashboardData?.metrics?.open || 0} />
-        <StatCard label="Em progresso" value={dashboardData?.metrics?.in_progress || 0} tone="info" />
-        <StatCard label="Atrasadas" value={dashboardData?.metrics?.overdue || 0} tone="danger" />
+        <StatCard label="Abertas" value={metrics.open || 0} />
+        <StatCard label="Em progresso" value={metrics.in_progress || 0} tone="info" />
+        <StatCard label="Atrasadas" value={metrics.overdue || 0} tone="danger" />
         <StatCard label="Concluídas" value={doneTasks} tone="success" />
         <StatCard label="Bloqueadas" value={blockedTasks} tone="warning" />
         <StatCard label="Críticas" value={criticalTasks} tone="danger" />
       </section>
 
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <Card>
+      <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        <Card className="h-fit">
           <h2 className="mb-4 text-lg font-heading font-semibold text-slate-900">Tempo focado (7 dias)</h2>
           <div className="space-y-3">
             {focusSeries.map((day) => (
@@ -163,7 +165,7 @@ export default function ReportsPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="h-fit">
           <h2 className="mb-4 text-lg font-heading font-semibold text-slate-900">Uso de IA (OpenRouter)</h2>
           <div className="space-y-3">
             <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">

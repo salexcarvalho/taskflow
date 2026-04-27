@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     Text,
     UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -112,6 +113,7 @@ class WorkspaceMember(Base):
     inviter = relationship("User", foreign_keys=[invited_by])
     __table_args__ = (
         UniqueConstraint("workspace_id", "user_id", name="uq_workspace_member"),
+        Index("ix_workspace_members_workspace_status", "workspace_id", "status"),
     )
 
 
