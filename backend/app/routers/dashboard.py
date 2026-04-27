@@ -12,7 +12,7 @@ from app.models.plan import Plan, PlanTask
 from app.models.focus import FocusSession
 from app.services.authorization_service import get_current_user_dep
 from app.services.authorization_service import require_permission, resolve_workspace_id
-from app.services.task_service import ACTIVE_OPEN_STATUSES, CANCELED_STATUSES
+from app.services.task_service import ACTIVE_TASK_STATUSES, CANCELED_STATUSES
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -34,7 +34,7 @@ def get_dashboard(
         db.query(Task)
         .filter(
             Task.workspace_id == resolved_workspace_id,
-            Task.status.in_(sorted(ACTIVE_OPEN_STATUSES)),
+            Task.status.in_(sorted(ACTIVE_TASK_STATUSES)),
             Task.deleted_at.is_(None),
         )
         .count()
@@ -45,6 +45,16 @@ def get_dashboard(
         .filter(
             Task.workspace_id == resolved_workspace_id,
             Task.status == "in_progress",
+            Task.deleted_at.is_(None),
+        )
+        .count()
+    )
+
+    review_count = (
+        db.query(Task)
+        .filter(
+            Task.workspace_id == resolved_workspace_id,
+            Task.status == "review",
             Task.deleted_at.is_(None),
         )
         .count()
@@ -185,6 +195,7 @@ def get_dashboard(
         metrics=DashboardMetrics(
             open=open_count,
             in_progress=in_progress_count,
+            review=review_count,
             overdue=overdue_count,
             done_this_week=done_week,
             done_total=done_total,

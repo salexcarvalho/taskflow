@@ -93,7 +93,7 @@ export default function DashboardPage() {
   const focusSecondsToday = dashboardData?.focus_today_seconds ?? sumFocusSecondsToday(focusHistory?.items || [])
   const runningTasks = dashboardData?.running_tasks || []
   const overdueTasks = dashboardData?.overdue_tasks || []
-  const totalActiveTasks = dashboardMetrics.open + dashboardMetrics.in_progress
+  const totalActiveTasks = dashboardMetrics.open || 0
   const progressPercent = totalActiveTasks + dashboardMetrics.done_this_week > 0
     ? Math.round((dashboardMetrics.done_this_week / (totalActiveTasks + dashboardMetrics.done_this_week)) * 100)
     : 0
@@ -140,7 +140,7 @@ export default function DashboardPage() {
         <StatCard label="Em execução" value={dashboardMetrics.in_progress} hint={activeFocusSession ? 'sessão de foco ativa' : 'tarefas em andamento'} tone="info" />
         <StatCard label="Tempo focado" value={formatDuration(focusSecondsToday)} hint="total de hoje" tone="success" />
         <StatCard label="Atrasadas" value={dashboardMetrics.overdue} hint="precisam de ação" tone="danger" />
-        <StatCard label="Em progresso" value={dashboardMetrics.in_progress} hint="em andamento" tone="warning" />
+        <StatCard label="Abertas" value={dashboardMetrics.open} hint="ativas no workspace" tone="warning" />
         <StatCard label="Progresso" value={`${progressPercent}%`} hint="conclusão semanal" />
       </section>
 

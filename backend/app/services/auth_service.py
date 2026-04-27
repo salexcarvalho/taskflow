@@ -1,7 +1,14 @@
 from datetime import UTC, datetime, timedelta
 from typing import Optional
 from jose import jwt, JWTError
+import base64
 import bcrypt
+import hashlib
+import hmac
+import secrets
+import struct
+import time
+from urllib.parse import quote
 import uuid
 from sqlalchemy.orm import Session
 
@@ -20,6 +27,36 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def get_password_hash(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
+def generate_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+
+
+def build_totp_uri(secret: str, email: str, issuer: str = "TaskFlow") -> str:
+    label = quote(f"{issuer}:{email}")
+    return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits=6&period=30"
+
+
+def _totp_code(secret: str, counter: int) -> str:
+    padded = secret + ("=" * ((8 - len(secret) % 8) % 8))
+    key = base64.b32decode(padded.upper())
+    msg = struct.pack(">Q", counter)
+    digest = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return str(value % 1_000_000).zfill(6)
+
+
+def verify_totp_code(secret: str, code: str, window: int = 1) -> bool:
+    normalized = "".join(ch for ch in str(code or "") if ch.isdigit())
+    if len(normalized) != 6:
+        return False
+    counter = int(time.time() // 30)
+    return any(
+        hmac.compare_digest(_totp_code(secret, counter + drift), normalized)
+        for drift in range(-window, window + 1)
+    )
 
 
 def create_access_token(data: dict) -> str:

@@ -8,6 +8,7 @@ import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ReportsPage from './pages/ReportsPage'
 import SettingsPage from './pages/SettingsPage'
+import LogsAuditPage from './pages/LogsAuditPage'
 import TasksPage from './pages/TasksPage'
 import FocusPage from './pages/FocusPage'
 import AccountPage from './pages/AccountPage'
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/focus" element={<FocusPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/logs-auditoria" element={<LogsAuditPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/permissions" element={<PermissionsPage />} />

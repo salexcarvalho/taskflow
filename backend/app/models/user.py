@@ -27,6 +27,8 @@ class User(Base):
     address_district = Column(String(100), nullable=True)
     address_city = Column(String(100), nullable=True)
     address_state = Column(String(2), nullable=True)
+    two_factor_secret = Column(Text, nullable=True)
+    two_factor_enabled = Column(Boolean, default=False)
 
     refresh_tokens = relationship(
         "RefreshToken", back_populates="user", cascade="all, delete-orphan"

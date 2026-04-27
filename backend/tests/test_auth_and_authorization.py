@@ -1,4 +1,6 @@
 import pytest
+import json
+import time
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -10,9 +12,11 @@ from app.schemas.auth import LoginRequest
 from app.schemas.task import TaskCreate
 from app.services.auth_service import (
     authenticate,
+    generate_totp_secret,
     get_password_hash,
     refresh_access_token,
     revoke_token,
+    _totp_code,
 )
 from app.services.bootstrap_service import (
     DEFAULT_WORKSPACE_NAME,
@@ -21,6 +25,7 @@ from app.services.bootstrap_service import (
 )
 from app.services.authorization_service import require_board_access, require_task_access
 from app.config import settings
+from app.routers import auth as auth_router
 
 
 def create_user(db_session, name: str, email: str, password: str, role: str = "member") -> User:
@@ -261,3 +266,30 @@ def test_seed_admin_updates_password_for_existing_seed_user(db_session):
     assert old_password_login is None
     assert new_password_login is not None
     assert new_password_login.access_token
+
+
+def test_workspace_admin_login_requires_2fa_when_policy_enabled(db_session):
+    admin = create_user(db_session, "Admin 2FA", "admin-2fa@test.com", "password123")
+    workspace = create_workspace_with_owner(db_session, admin)
+    workspace.security_preferences = json.dumps({"require_admin_2fa": True})
+    membership = (
+        db_session.query(WorkspaceMember)
+        .filter(WorkspaceMember.workspace_id == workspace.id, WorkspaceMember.user_id == admin.id)
+        .first()
+    )
+    membership.role = MemberRole.ADMIN.value
+    secret = generate_totp_secret()
+    admin.two_factor_secret = secret
+    admin.two_factor_enabled = True
+    db_session.commit()
+
+    challenge = auth_router.login(LoginRequest(email=admin.email, password="password123"), db_session)
+    assert challenge.requires_2fa is True
+    assert challenge.access_token is None
+
+    code = _totp_code(secret, int(time.time() // 30))
+    token_response = auth_router.login(
+        LoginRequest(email=admin.email, password="password123", otp_code=code),
+        db_session,
+    )
+    assert token_response.access_token

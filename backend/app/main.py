@@ -13,6 +13,7 @@ from app.routers import (
     plans,
     projects,
     dashboard,
+    reports,
     workspaces,
     focus,
     ai,
@@ -100,6 +101,7 @@ app.include_router(tasks.router, prefix="/api/v1")
 app.include_router(plans.router, prefix="/api/v1")
 app.include_router(projects.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
+app.include_router(reports.router, prefix="/api/v1")
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(focus.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")

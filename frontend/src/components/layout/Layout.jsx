@@ -246,6 +246,7 @@ const navGroups = [
     label: 'Configurações',
     items: [
       { path: '/settings', label: 'Configurações', icon: SettingsIcon },
+      { path: '/settings/logs-auditoria', label: 'Logs e Auditoria', icon: ShieldIcon },
     ],
   },
 ]
@@ -268,13 +269,57 @@ function isActivePath(currentPath, currentSearch, itemPath, itemTab) {
   return currentPath.startsWith(itemPath)
 }
 
+const breadcrumbLabels = {
+  dashboard: 'Painel',
+  tasks: 'Tarefas',
+  boards: 'Quadros',
+  board: 'Quadro',
+  projects: 'Projetos',
+  clients: 'Clientes',
+  focus: 'Foco',
+  reports: 'Relatórios',
+  settings: 'Configurações',
+  users: 'Usuários',
+  permissions: 'Permissões',
+  billing: 'Financeiro',
+  admin: 'Administração',
+  plans: 'Planos',
+  account: 'Minha conta',
+  'logs-auditoria': 'Logs e Auditoria',
+}
+
+function Breadcrumbs({ pathname }) {
+  const parts = pathname.split('/').filter(Boolean)
+  if (parts.length === 0) return null
+  const crumbs = parts.map((part, index) => ({
+    key: `${part}:${index}`,
+    label: breadcrumbLabels[part] || part,
+    to: `/${parts.slice(0, index + 1).join('/')}`,
+  }))
+  return (
+    <nav aria-label="Breadcrumbs" className="mb-4 flex flex-wrap items-center gap-1 text-sm text-[color:var(--text-muted)]">
+      <Link to="/dashboard" className="font-semibold hover:text-[color:var(--text-secondary)]">Início</Link>
+      {crumbs.map((crumb, index) => (
+        <span key={crumb.key} className="inline-flex items-center gap-1">
+          <span aria-hidden="true">/</span>
+          {index === crumbs.length - 1 ? (
+            <span className="font-semibold text-[color:var(--text-secondary)]">{crumb.label}</span>
+          ) : (
+            <Link to={crumb.to} className="font-semibold hover:text-[color:var(--text-secondary)]">{crumb.label}</Link>
+          )}
+        </span>
+      ))}
+    </nav>
+  )
+}
+
 export default function Layout({ children }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const { user, logout, workspaces, activeWorkspaceId, setActiveWorkspaceId, bootstrap, requiresBootstrapOnboarding } = useAuth()
-  const { favorites, theme, toggleTheme, getWorkspaceBranding, preferences, setPreference } = useUI()
+  const { favorites, preferences, theme, toggleTheme, getWorkspaceBranding, getWorkspaceLogo } = useUI()
   const location = useLocation()
   const queryClient = useQueryClient()
   const notificationRef = useRef(null)
@@ -285,8 +330,14 @@ export default function Layout({ children }) {
     return params.get('clean') === '1'
   }, [location.pathname, location.search])
 
-  const sidebarHidden = focusCleanMode || preferences.hideSidebar === true
-  const headerHidden = focusCleanMode || preferences.hideHeader === true
+  const focusHideSidebar = useMemo(() => {
+    if (!location.pathname.startsWith('/focus')) return false
+    const params = new URLSearchParams(location.search || '')
+    return params.get('hideSidebar') === '1'
+  }, [location.pathname, location.search])
+
+  const sidebarHidden = focusCleanMode || focusHideSidebar
+  const headerHidden = focusCleanMode
 
   const activeWorkspace = useMemo(
     () => workspaces.find((workspace) => workspace.id === activeWorkspaceId) || null,
@@ -296,7 +347,8 @@ export default function Layout({ children }) {
   const workspaceBranding = getWorkspaceBranding(activeWorkspaceId)
   const brandName = workspaceBranding?.name || activeWorkspace?.name || 'TaskFlow'
   const brandColor = workspaceBranding?.primaryColor || '#0f766e'
-  const brandLogo = workspaceBranding?.logoDataUrl
+  const brandLogo = getWorkspaceLogo(activeWorkspaceId, theme)
+  const brandIcon = workspaceBranding?.iconDataUrl || brandLogo
 
   const { data: notifPrefs } = useQuery({
     queryKey: ['notifications', 'prefs', activeWorkspaceId],
@@ -364,7 +416,8 @@ export default function Layout({ children }) {
   }, [headerHidden])
 
   const contentPaddingClass = sidebarHidden ? '' : (collapsed ? 'md:pl-20' : 'md:pl-64')
-  const mainClass = focusCleanMode
+  const focusExpanded = focusCleanMode || focusHideSidebar
+  const mainClass = focusExpanded
     ? 'w-full flex-1 px-3 py-3 sm:px-6 sm:py-6'
     : 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8'
 
@@ -383,8 +436,8 @@ export default function Layout({ children }) {
           >
             <div className="flex h-16 items-center justify-between border-b border-[color:var(--border)] px-3">
               <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
-                {brandLogo ? (
-                  <img src={brandLogo} alt="Logo" className="h-9 w-9 rounded-xl object-cover" />
+                {brandIcon ? (
+                  <img src={brandIcon} alt="Logo" className="h-9 w-9 rounded-xl object-contain" />
                 ) : (
                   <span
                     className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white shadow-sm"
@@ -393,7 +446,7 @@ export default function Layout({ children }) {
                     TF
                   </span>
                 )}
-                {!collapsed ? (
+                {!collapsed && !brandIcon ? (
                   <span className="truncate font-heading text-sm font-semibold text-slate-900">{brandName}</span>
                 ) : null}
               </Link>
@@ -408,6 +461,30 @@ export default function Layout({ children }) {
             </div>
 
             <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Navegação principal">
+              {!collapsed ? (
+                <div className="mb-3 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-2">
+                  <label className="mb-1 block px-1 text-[10px] font-bold uppercase tracking-widest text-slate-500" htmlFor="sidebar-workspace">
+                    Workspace
+                  </label>
+                  <select
+                    id="sidebar-workspace"
+                    className="input h-9 w-full rounded-lg py-1 text-sm"
+                    value={activeWorkspaceId || ''}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setActiveWorkspaceId(value ? Number(value) : null)
+                    }}
+                    aria-label="Workspace ativo"
+                  >
+                    {workspaces.map((workspace) => (
+                      <option key={workspace.id} value={workspace.id}>
+                        {workspace.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
               {navGroups.map((group, gi) => (
                 <div key={gi} className={gi > 0 ? 'mt-4 border-t border-[color:var(--border)] pt-3' : ''}>
                   {group.label && !collapsed ? (
@@ -467,7 +544,7 @@ export default function Layout({ children }) {
           {!headerHidden ? (
             <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/76 backdrop-blur-xl">
             <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
                   className="rounded-xl border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 md:hidden"
@@ -477,7 +554,7 @@ export default function Layout({ children }) {
                 </button>
               </div>
 
-              <div className="relative hidden min-w-0 max-w-md flex-1 lg:block">
+              <div className="relative hidden w-full max-w-xs flex-none lg:block">
                 <input
                   type="search"
                   className="input h-10 w-full rounded-xl border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-3 text-sm shadow-none"
@@ -487,22 +564,6 @@ export default function Layout({ children }) {
               </div>
 
               <div className="flex items-center gap-2 sm:gap-3">
-                <select
-                  className="input max-w-[12rem] rounded-xl py-2 text-sm"
-                  value={activeWorkspaceId || ''}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setActiveWorkspaceId(value ? Number(value) : null)
-                  }}
-                  aria-label="Workspace ativo"
-                >
-                  {workspaces.map((workspace) => (
-                    <option key={workspace.id} value={workspace.id}>
-                      {workspace.name}
-                    </option>
-                  ))}
-                </select>
-
                 {inQuietHours ? (
                   <div className="relative" title="Horário de silêncio ativo">
                     <button
@@ -676,6 +737,21 @@ export default function Layout({ children }) {
 
             {mobileMenuOpen ? (
               <nav className="border-t border-[color:var(--border)] bg-[color:var(--bg-surface)] px-4 py-3 md:hidden" aria-label="Navegação mobile">
+                <select
+                  className="input mb-3 h-10 w-full rounded-xl py-2 text-sm"
+                  value={activeWorkspaceId || ''}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setActiveWorkspaceId(value ? Number(value) : null)
+                  }}
+                  aria-label="Workspace ativo"
+                >
+                  {workspaces.map((workspace) => (
+                    <option key={workspace.id} value={workspace.id}>
+                      {workspace.name}
+                    </option>
+                  ))}
+                </select>
                 <div className="grid grid-cols-2 gap-2">
                   {navItems.map((item) => {
                     const active = isActivePath(location.pathname, location.search, item.path, item.tab)
@@ -703,30 +779,8 @@ export default function Layout({ children }) {
             </header>
           ) : null}
 
-          {(sidebarHidden || headerHidden) && !focusCleanMode ? (
-            <div className="fixed right-4 top-4 z-[80] flex flex-wrap items-center gap-2">
-              {sidebarHidden ? (
-                <button
-                  type="button"
-                  onClick={() => setPreference('hideSidebar', false)}
-                  className="rounded-full border border-[color:var(--border)] bg-[color:var(--bg-surface)]/90 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm backdrop-blur hover:bg-[color:var(--bg-soft)]"
-                >
-                  Mostrar menu
-                </button>
-              ) : null}
-              {headerHidden ? (
-                <button
-                  type="button"
-                  onClick={() => setPreference('hideHeader', false)}
-                  className="rounded-full border border-[color:var(--border)] bg-[color:var(--bg-surface)]/90 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm backdrop-blur hover:bg-[color:var(--bg-soft)]"
-                >
-                  Mostrar topo
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
           <main id="main-content" className={mainClass}>
+            {!focusCleanMode ? <Breadcrumbs pathname={location.pathname} /> : null}
             {children}
           </main>
         </div>

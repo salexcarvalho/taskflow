@@ -9,6 +9,7 @@ from app.schemas.task import TaskCreate, TaskStatus, TaskUpdate, TaskMove
 
 
 ACTIVE_OPEN_STATUSES = {"backlog", "planned", "open"}
+ACTIVE_TASK_STATUSES = {"backlog", "planned", "open", "in_progress", "review", "blocked"}
 CANCELED_STATUSES = {"canceled", "cancelled"}
 VALID_TASK_STATUSES = {status.value for status in TaskStatus}
 

@@ -1,7 +1,12 @@
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
+import { useAuth } from '../../context/AuthContext'
+import { useUI } from '../../context/UIContext'
 
-function BrandMark() {
+function BrandMark({ src }) {
+  if (src) {
+    return <img src={src} alt="Logo" className="h-10 max-w-[9rem] rounded-lg object-contain" />
+  }
   return (
     <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[color:var(--color-primary-dark)] to-[color:var(--color-primary)] text-sm font-heading font-bold text-[#ebfffd] shadow-md">
       TF
@@ -19,14 +24,18 @@ export default function AuthShell({
   children,
   maxWidth = 'max-w-lg',
 }) {
+  const { activeWorkspaceId } = useAuth()
+  const { theme, getWorkspaceLogo } = useUI()
+  const logo = getWorkspaceLogo(activeWorkspaceId, theme)
+
   return (
     <div className="auth-shell text-[color:var(--text-primary)]">
       <div className="grid min-h-screen lg:grid-cols-[1.05fr_0.95fr]">
         <aside className="auth-side relative hidden px-12 py-14 lg:flex lg:flex-col lg:justify-between xl:px-16">
           <div className="relative z-10">
             <Link to="/" className="inline-flex items-center gap-3 text-[#ebfffd] no-underline">
-              <BrandMark />
-              <span className="text-2xl font-heading font-bold tracking-tight">TaskFlow</span>
+              <BrandMark src={logo} />
+              {!logo ? <span className="text-2xl font-heading font-bold tracking-tight">TaskFlow</span> : null}
             </Link>
           </div>
 

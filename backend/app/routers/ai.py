@@ -242,12 +242,12 @@ def update_budget_limits(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    member = _require_workspace_member(db, workspace_id, current_user)
+    _require_workspace_member(db, workspace_id, current_user)
 
-    if member.role not in {"owner", "admin"}:
+    if not is_platform_admin(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acesso restrito a owners e admins",
+            detail="Acesso restrito ao super-administrador",
         )
 
     ai_service.update_budget(

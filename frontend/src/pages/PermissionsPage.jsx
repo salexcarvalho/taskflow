@@ -7,25 +7,24 @@ import { Button, Card } from '../components/ui'
 import { parseSecurityPreferences, serializeSecurityPreferences } from '../lib/securityPreferences'
 
 const ROLES = [
-  { id: 'owner', label: 'Proprietário', description: 'Controle total do sistema' },
-  { id: 'admin', label: 'Administrador', description: 'Controle total do sistema' },
+  { id: 'admin', label: 'Administrador', description: 'Administra o próprio workspace' },
   { id: 'manager', label: 'Gestor', description: 'Gestão de equipes e projetos' },
-  { id: 'member', label: 'Editor', description: 'Criação e edição de conteúdo' },
-  { id: 'guest', label: 'Visualizador', description: 'Acesso apenas para leitura' },
+  { id: 'member', label: 'Membro', description: 'Criação e edição de conteúdo' },
+  { id: 'guest', label: 'Convidado', description: 'Acesso apenas para leitura' },
 ]
 const BUILTIN_ROLE_IDS = new Set(ROLES.map((role) => role.id))
 
 const RESOURCE_META = {
-  board: { label: 'Quadros', icon: '⊞' },
-  task: { label: 'Tarefas', icon: '✓' },
-  plan: { label: 'Planos', icon: '⊟' },
-  client: { label: 'Clientes', icon: '◫' },
-  focus: { label: 'Foco', icon: '◔' },
-  billing: { label: 'Financeiro', icon: '⊠' },
-  workspace_members: { label: 'Equipe', icon: '⊡' },
-  audit: { label: 'Auditoria', icon: '☰' },
-  notification: { label: 'Notificações', icon: '✉' },
-  rbac: { label: 'RBAC', icon: '⚙' },
+  board: { label: 'Quadros' },
+  task: { label: 'Tarefas' },
+  plan: { label: 'Planos' },
+  client: { label: 'Clientes' },
+  focus: { label: 'Foco' },
+  billing: { label: 'Financeiro' },
+  workspace_members: { label: 'Equipe' },
+  audit: { label: 'Auditoria' },
+  notification: { label: 'Notificações' },
+  rbac: { label: 'RBAC' },
 }
 
 const ACTION_ORDER = ['read', 'create', 'write', 'write_any', 'delete', 'invite', 'manage', 'use']
@@ -41,16 +40,25 @@ const ACTION_LABELS = {
 }
 
 const DEFAULT_PERMISSION_MATRIX = {
-  board: { read: ['owner', 'admin', 'manager', 'member', 'guest'], create: ['owner', 'admin', 'manager'], write: ['owner', 'admin', 'manager'], delete: ['owner', 'admin', 'manager'] },
-  task: { read: ['owner', 'admin', 'manager', 'member', 'guest'], create: ['owner', 'admin', 'manager', 'member'], write_any: ['owner', 'admin', 'manager'], delete: ['owner', 'admin', 'manager'] },
-  plan: { read: ['owner', 'admin', 'manager', 'member', 'guest'], create: ['owner', 'admin', 'manager'], write: ['owner', 'admin', 'manager'], delete: ['owner', 'admin', 'manager'] },
-  client: { read: ['owner', 'admin', 'manager', 'member', 'guest'], create: ['owner', 'admin', 'manager', 'member'], write: ['owner', 'admin', 'manager', 'member'], delete: ['owner', 'admin', 'manager'] },
-  focus: { use: ['owner', 'admin', 'manager', 'member', 'guest'] },
-  billing: { manage: ['owner', 'admin'] },
-  workspace_members: { read: ['owner', 'admin', 'manager'], invite: ['owner', 'admin', 'manager'], manage: ['owner', 'admin'] },
-  audit: { read: ['owner', 'admin', 'manager'] },
-  notification: { read: ['owner', 'admin', 'manager', 'member', 'guest'], write: ['owner', 'admin', 'manager', 'member', 'guest'] },
-  rbac: { read: ['owner', 'admin', 'manager', 'member', 'guest'] },
+  board: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager'], write: ['admin', 'manager'], delete: ['admin', 'manager'] },
+  task: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager', 'member'], write_any: ['admin', 'manager'], delete: ['admin', 'manager'] },
+  plan: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager'], write: ['admin', 'manager'], delete: ['admin', 'manager'] },
+  client: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager', 'member'], write: ['admin', 'manager', 'member'], delete: ['admin', 'manager'] },
+  focus: { use: ['admin', 'manager', 'member', 'guest'] },
+  billing: { manage: ['admin'] },
+  workspace_members: { read: ['admin', 'manager'], invite: ['admin', 'manager'], manage: ['admin'] },
+  audit: { read: ['admin', 'manager'] },
+  notification: { read: ['admin', 'manager', 'member', 'guest'], write: ['admin', 'manager', 'member', 'guest'] },
+  rbac: { read: ['admin', 'manager', 'member', 'guest'] },
+}
+
+function ResourceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M8 9h8M8 13h5" />
+    </svg>
+  )
 }
 
 function clonePermissionMatrix(matrix) {
@@ -117,11 +125,11 @@ export default function PermissionsPage() {
     enabled: Boolean(activeWorkspaceId),
   })
 
-  const canManageOwnerRole = rbacMe?.membership?.role === 'owner' || rbacMe?.platform_role === 'super_admin'
   const roleLabels = rbacMatrix?.role_labels || Object.fromEntries(ROLES.map((role) => [role.id, role.label]))
   const availableRoles = (rbacMatrix?.roles || ROLES.map((role) => role.id)).filter(
-    (role) => role !== 'super_admin' && (canManageOwnerRole || role !== 'owner'),
+    (role) => !['super_admin', 'owner'].includes(role),
   )
+  const isSuperAdmin = rbacMe?.platform_role === 'super_admin'
   const currentMatrix = localMatrix ?? rbacMatrix?.permissions ?? DEFAULT_PERMISSION_MATRIX
   const resourceEntries = Object.entries(currentMatrix)
   const actionColumns = ACTION_ORDER.filter((action) => resourceEntries.some(([, actions]) => action in actions))
@@ -416,7 +424,9 @@ export default function PermissionsPage() {
                     <tr key={resourceId}>
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-2">
-                          <span className="text-base">{RESOURCE_META[resourceId]?.icon || '•'}</span>
+                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)]">
+                            <ResourceIcon />
+                          </span>
                           <span className="font-semibold text-slate-900">{RESOURCE_META[resourceId]?.label || resourceId}</span>
                         </div>
                       </td>
@@ -445,7 +455,7 @@ export default function PermissionsPage() {
             </div>
           </Card>
 
-          {/* Ajustes detalhados */}
+          {isSuperAdmin ? (
           <Card>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -470,10 +480,6 @@ export default function PermissionsPage() {
 
             {detailTab === 'general' && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="project-budget-limit" className="mb-1 block text-sm font-semibold text-slate-700">Limite de Gastos p/ Projeto</label>
-                  <input id="project-budget-limit" type="text" className="input" defaultValue="R$ 10.000,00" />
-                </div>
                 <div>
                   <label htmlFor="invite-expiration-hours" className="mb-1 block text-sm font-semibold text-slate-700">Expiração de Convite</label>
                   <select
@@ -506,7 +512,7 @@ export default function PermissionsPage() {
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-3">
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">Acesso à API Externo</p>
+                    <p className="text-sm font-semibold text-slate-900">Acesso à API Externa</p>
                     <p className="text-xs text-slate-500">Permite geração de tokens</p>
                   </div>
                   <div className="relative inline-flex cursor-pointer items-center">
@@ -585,6 +591,7 @@ export default function PermissionsPage() {
               </div>
             )}
           </Card>
+          ) : null}
         </div>
       </div>
     </div>

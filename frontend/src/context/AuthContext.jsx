@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import * as authApi from '../api/auth'
 import * as workspacesApi from '../api/workspaces'
+import { parseSecurityPreferences } from '../lib/securityPreferences'
 
 const AuthContext = createContext(null)
 
@@ -100,8 +101,11 @@ export function AuthProvider({ children }) {
     setSeedOnboardingSeen(localStorage.getItem(getSeedOnboardingStorageKey(user.id)) === '1')
   }, [bootstrap?.should_complete_onboarding, user?.id])
 
-  const login = useCallback(async (email, password) => {
-    const data = await authApi.login(email, password)
+  const login = useCallback(async (email, password, otpCode) => {
+    const data = await authApi.login(email, password, otpCode)
+    if (data.requires_2fa) {
+      return data
+    }
     localStorage.setItem('access_token', data.access_token)
     localStorage.setItem('refresh_token', data.refresh_token)
     setUser(data.user)
@@ -130,6 +134,44 @@ export function AuthProvider({ children }) {
   }, [])
 
   const requiresBootstrapOnboarding = Boolean(bootstrap?.should_complete_onboarding) && !seedOnboardingSeen
+
+  useEffect(() => {
+    if (!user || !activeWorkspaceId) return undefined
+    let cancelled = false
+    let lastActivity = Date.now()
+    let intervalId = null
+    const updateActivity = () => {
+      lastActivity = Date.now()
+    }
+
+    async function startTimeoutWatcher() {
+      try {
+        const settings = await workspacesApi.getWorkspaceSettings(activeWorkspaceId)
+        if (cancelled) return
+        const prefs = parseSecurityPreferences(settings?.security_preferences)
+        const timeoutMs = Math.max(1, Number(prefs.session_timeout_minutes || 60)) * 60 * 1000
+        ;['click', 'keydown', 'mousemove', 'scroll', 'touchstart'].forEach((eventName) => {
+          window.addEventListener(eventName, updateActivity, { passive: true })
+        })
+        intervalId = window.setInterval(() => {
+          if (Date.now() - lastActivity >= timeoutMs) {
+            logout()
+          }
+        }, 30000)
+      } catch {
+        // Keep the authenticated session when settings cannot be loaded.
+      }
+    }
+
+    startTimeoutWatcher()
+    return () => {
+      cancelled = true
+      if (intervalId) window.clearInterval(intervalId)
+      ;['click', 'keydown', 'mousemove', 'scroll', 'touchstart'].forEach((eventName) => {
+        window.removeEventListener(eventName, updateActivity)
+      })
+    }
+  }, [activeWorkspaceId, logout, user])
 
   const value = useMemo(() => ({
     user,

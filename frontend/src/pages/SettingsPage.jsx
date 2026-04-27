@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import * as aiApi from '../api/ai'
+import * as authApi from '../api/auth'
 import * as workspacesApi from '../api/workspaces'
 import * as notificationsApi from '../api/notifications'
 import { Button, Card } from '../components/ui'
@@ -20,6 +21,7 @@ const TABS = [
 function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
   const { getWorkspaceBranding, updateWorkspaceBranding, theme, preferences } = useUI()
   const [saveMessage, setSaveMessage] = useState('')
+  const [saveError, setSaveError] = useState('')
   const canvasRef = useRef(null)
   const branding = getWorkspaceBranding(activeWorkspaceId) || {}
 
@@ -29,6 +31,9 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
       workspaceDescription: workspace?.description || '',
       primaryColor: branding.primaryColor || '#0f766e',
       logoDataUrl: branding.logoDataUrl || '',
+      logoLightDataUrl: branding.logoLightDataUrl || branding.logoDataUrl || '',
+      logoDarkDataUrl: branding.logoDarkDataUrl || '',
+      iconDataUrl: branding.iconDataUrl || '',
     },
   })
 
@@ -38,48 +43,71 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
       workspaceDescription: workspace?.description || '',
       primaryColor: branding.primaryColor || '#0f766e',
       logoDataUrl: branding.logoDataUrl || '',
+      logoLightDataUrl: branding.logoLightDataUrl || branding.logoDataUrl || '',
+      logoDarkDataUrl: branding.logoDarkDataUrl || '',
+      iconDataUrl: branding.iconDataUrl || '',
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace?.name, workspace?.description, branding.primaryColor, branding.logoDataUrl])
+  }, [workspace?.name, workspace?.description, branding.primaryColor, branding.logoDataUrl, branding.logoLightDataUrl, branding.logoDarkDataUrl, branding.iconDataUrl])
 
   const saveMutation = useMutation({
     mutationFn: (payload) => workspacesApi.updateWorkspaceSettings(activeWorkspaceId, payload),
-    onSuccess: async () => {
-      await refreshWorkspaces()
-      setSaveMessage('Branding salvo com sucesso.')
-      setTimeout(() => setSaveMessage(''), 3000)
-    },
   })
 
   const onSave = form.handleSubmit(async (values) => {
-    updateWorkspaceBranding(activeWorkspaceId, {
-      primaryColor: values.primaryColor,
-      logoDataUrl: values.logoDataUrl,
-      name: values.workspaceName,
-    })
-    saveMutation.mutate({
-      name: values.workspaceName,
-      branding_logo_url: values.logoDataUrl || null,
-      branding_primary_color: values.primaryColor || null,
-      theme_preference: theme,
-      focus_timer_preferences: JSON.stringify({
-        alert30: preferences?.focusAlert30Enabled,
-        alert60: preferences?.focusAlert60Enabled,
-        autoStart: preferences?.timerAutoStart,
-      }),
-    })
-    if (workspace) {
-      workspacesApi.updateWorkspace(activeWorkspaceId, {
+    setSaveMessage('')
+    setSaveError('')
+
+    try {
+      await saveMutation.mutateAsync({
         name: values.workspaceName,
-        description: values.workspaceDescription || null,
-      }).catch(() => undefined)
+        branding_logo_url: values.logoLightDataUrl || values.logoDataUrl || null,
+        branding_logo_light_url: values.logoLightDataUrl || null,
+        branding_logo_dark_url: values.logoDarkDataUrl || null,
+        branding_icon_url: values.iconDataUrl || null,
+        branding_primary_color: values.primaryColor || null,
+        theme_preference: theme,
+        focus_timer_preferences: JSON.stringify({
+          alert30: preferences?.focusAlert30Enabled,
+          alert60: preferences?.focusAlert60Enabled,
+          autoStart: preferences?.timerAutoStart,
+        }),
+      })
+
+      updateWorkspaceBranding(activeWorkspaceId, {
+        primaryColor: values.primaryColor,
+        logoDataUrl: values.logoLightDataUrl || values.logoDataUrl,
+        logoLightDataUrl: values.logoLightDataUrl,
+        logoDarkDataUrl: values.logoDarkDataUrl,
+        iconDataUrl: values.iconDataUrl,
+        name: values.workspaceName,
+      })
+
+      if (workspace) {
+        workspacesApi.updateWorkspace(activeWorkspaceId, {
+          name: values.workspaceName,
+          description: values.workspaceDescription || null,
+        }).catch((err) => {
+          setSaveError(err?.response?.data?.detail || 'O branding foi salvo, mas a descrição do workspace não pôde ser atualizada agora.')
+        })
+      }
+
+      await refreshWorkspaces()
+      setSaveMessage('Branding salvo com sucesso.')
+      setTimeout(() => setSaveMessage(''), 3000)
+    } catch (err) {
+      setSaveError(err?.response?.data?.detail || 'Não foi possível salvar o branding agora.')
     }
   })
 
-  const onUploadLogo = (file) => {
+  const onUploadImage = (field, file, cropSquare = false) => {
     if (!file) return
     const reader = new FileReader()
     reader.onload = (e) => {
+      if (!cropSquare) {
+        form.setValue(field, e.target.result)
+        return
+      }
       const src = e.target.result
       const img = new Image()
       img.onload = () => {
@@ -91,20 +119,25 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         const ctx = canvas.getContext('2d')
         ctx.clearRect(0, 0, 128, 128)
         ctx.drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 128, 128)
-        form.setValue('logoDataUrl', canvas.toDataURL('image/png'))
+        form.setValue(field, canvas.toDataURL('image/png'))
       }
       img.src = src
     }
     reader.readAsDataURL(file)
   }
 
-  const logoDataUrl = form.watch('logoDataUrl')
+  const logoLightDataUrl = form.watch('logoLightDataUrl')
+  const logoDarkDataUrl = form.watch('logoDarkDataUrl')
+  const iconDataUrl = form.watch('iconDataUrl')
 
   return (
     <Card>
       <h2 className="mb-4 text-xl font-heading font-semibold text-slate-900">Branding do workspace</h2>
       {saveMessage ? (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{saveMessage}</div>
+      ) : null}
+      {saveError ? (
+        <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{saveError}</div>
       ) : null}
       <canvas ref={canvasRef} className="hidden" />
       <form onSubmit={onSave} className="space-y-4">
@@ -122,18 +155,48 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
             <input id="ws-color" type="color" className="h-11 w-full rounded-lg border border-[color:var(--border)]" {...form.register('primaryColor')} />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-logo">Logotipo</label>
-            <input id="ws-logo" type="file" accept="image/*" className="input text-sm" onChange={(e) => onUploadLogo(e.target.files?.[0])} />
+            <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-logo-light">Logotipo Light</label>
+            <input id="ws-logo-light" type="file" accept="image/*" className="input text-sm" onChange={(e) => onUploadImage('logoLightDataUrl', e.target.files?.[0])} />
           </div>
         </div>
-        {logoDataUrl ? (
-          <div className="flex items-center gap-4 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-4">
-            <img src={logoDataUrl} alt="Prévia do logo" className="h-16 w-16 rounded-lg object-cover shadow-sm" />
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-slate-700">Prévia do logo (128×128 px)</p>
-              <p className="text-xs text-slate-500">Imagem recortada e centrada automaticamente.</p>
-            </div>
-            <button type="button" onClick={() => form.setValue('logoDataUrl', '')} className="btn btn-ghost btn-sm">Remover</button>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-logo-dark">Logotipo Dark</label>
+            <input id="ws-logo-dark" type="file" accept="image/*" className="input text-sm" onChange={(e) => onUploadImage('logoDarkDataUrl', e.target.files?.[0])} />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-icon">Ícone do sistema</label>
+            <input id="ws-icon" type="file" accept="image/*" className="input text-sm" onChange={(e) => onUploadImage('iconDataUrl', e.target.files?.[0], true)} />
+          </div>
+        </div>
+        <p className="text-xs text-slate-500">
+          O recorte automático existe apenas para o ícone quadrado. Os logotipos light e dark ainda são enviados sem editor de recorte.
+        </p>
+        {(logoLightDataUrl || logoDarkDataUrl || iconDataUrl) ? (
+          <div className="grid grid-cols-1 gap-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-4 sm:grid-cols-3">
+            {logoLightDataUrl ? (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-slate-700">Logo Light</p>
+                <img src={logoLightDataUrl} alt="Prévia do logo light" className="h-16 max-w-full rounded-lg object-contain shadow-sm" />
+                <button type="button" onClick={() => form.setValue('logoLightDataUrl', '')} className="btn btn-ghost btn-sm mt-2">Remover</button>
+              </div>
+            ) : null}
+            {logoDarkDataUrl ? (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-slate-700">Logo Dark</p>
+                <div className="rounded-lg bg-slate-900 p-2">
+                  <img src={logoDarkDataUrl} alt="Prévia do logo dark" className="h-16 max-w-full rounded-lg object-contain shadow-sm" />
+                </div>
+                <button type="button" onClick={() => form.setValue('logoDarkDataUrl', '')} className="btn btn-ghost btn-sm mt-2">Remover</button>
+              </div>
+            ) : null}
+            {iconDataUrl ? (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-slate-700">Ícone</p>
+                <img src={iconDataUrl} alt="Prévia do ícone" className="h-16 w-16 rounded-lg object-contain shadow-sm" />
+                <button type="button" onClick={() => form.setValue('iconDataUrl', '')} className="btn btn-ghost btn-sm mt-2">Remover</button>
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div className="flex justify-end">
@@ -208,8 +271,6 @@ function PreferencesTab({ activeWorkspaceId }) {
           { key: 'focusAlert30Enabled', label: 'Alerta de 30 minutos' },
           { key: 'focusAlert60Enabled', label: 'Alerta de 60 minutos' },
           { key: 'timerAutoStart', label: 'Auto iniciar timer de foco' },
-          { key: 'hideSidebar', label: 'Ocultar sidebar' },
-          { key: 'hideHeader', label: 'Ocultar header' },
         ].map(({ key, label }) => (
           <div key={key} className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-2.5">
             <span className="text-sm font-semibold text-slate-700">{label}</span>
@@ -223,7 +284,7 @@ function PreferencesTab({ activeWorkspaceId }) {
 
 function AITab({ user }) {
   const [saveMessage, setSaveMessage] = useState('')
-  const canManageAi = ['super_admin', 'admin'].includes(user?.role)
+  const canManageAi = user?.role === 'super_admin'
 
   const { data: config, error, refetch, isFetching } = useQuery({
     queryKey: ['ai', 'config'],
@@ -288,7 +349,7 @@ function AITab({ user }) {
       <Card>
         <h2 className="mb-4 text-xl font-heading font-semibold text-slate-900">IA</h2>
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Configuração global de provider disponível apenas para administradores.
+          Configuração global de provider disponível apenas para o Super-administrador da plataforma.
         </p>
       </Card>
     )
@@ -408,9 +469,12 @@ function AITab({ user }) {
   )
 }
 
-function SecurityTab({ activeWorkspaceId }) {
+function SecurityTab({ activeWorkspaceId, user }) {
   const [saveMessage, setSaveMessage] = useState('')
   const [securityPrefs, setSecurityPrefs] = useState(() => parseSecurityPreferences(null))
+  const [twoFactorSetup, setTwoFactorSetup] = useState(null)
+  const [twoFactorCode, setTwoFactorCode] = useState('')
+  const [disablePassword, setDisablePassword] = useState('')
 
   const { data: workspaceSettings } = useQuery({
     queryKey: ['workspace', activeWorkspaceId, 'settings', 'security'],
@@ -429,6 +493,35 @@ function SecurityTab({ activeWorkspaceId }) {
     onSuccess: () => {
       setSaveMessage('Preferências de segurança salvas.')
       setTimeout(() => setSaveMessage(''), 2500)
+    },
+    onError: (error) => {
+      setSaveMessage(error?.response?.data?.detail || 'Não foi possível salvar segurança.')
+      setTimeout(() => setSaveMessage(''), 3500)
+    },
+  })
+
+  const setup2faMutation = useMutation({
+    mutationFn: authApi.setupTwoFactor,
+    onSuccess: (payload) => setTwoFactorSetup(payload),
+  })
+
+  const confirm2faMutation = useMutation({
+    mutationFn: (otpCode) => authApi.confirmTwoFactor(otpCode),
+    onSuccess: () => {
+      setSaveMessage('2FA habilitado com sucesso.')
+      setTwoFactorSetup(null)
+      setTwoFactorCode('')
+      setTimeout(() => globalThis.location.reload(), 700)
+    },
+  })
+
+  const disable2faMutation = useMutation({
+    mutationFn: () => authApi.disableTwoFactor({ password: disablePassword, otp_code: twoFactorCode || undefined }),
+    onSuccess: () => {
+      setSaveMessage('2FA desabilitado.')
+      setTwoFactorCode('')
+      setDisablePassword('')
+      setTimeout(() => globalThis.location.reload(), 700)
     },
   })
 
@@ -454,8 +547,8 @@ function SecurityTab({ activeWorkspaceId }) {
         </div>
         <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
           <div>
-            <p className="text-sm font-semibold text-slate-900">Autenticação de Dois Fatores (2FA)</p>
-            <p className="text-xs text-slate-500">Exigir 2FA para owners e admins do workspace</p>
+            <p className="text-sm font-semibold text-slate-900">Exigir 2FA para administradores</p>
+            <p className="text-xs text-slate-500">Política do workspace para contas administrativas</p>
           </div>
           <input
             type="checkbox"
@@ -463,6 +556,38 @@ function SecurityTab({ activeWorkspaceId }) {
             checked={Boolean(securityPrefs.require_admin_2fa)}
             onChange={(event) => updatePreference('require_admin_2fa', event.target.checked)}
           />
+        </div>
+        <div className="rounded-lg border border-[color:var(--border)] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">2FA da minha conta</p>
+              <p className="text-xs text-slate-500">{user?.two_factor_enabled ? 'Ativado' : 'Não ativado'}</p>
+            </div>
+            {!user?.two_factor_enabled ? (
+              <Button type="button" size="sm" onClick={() => setup2faMutation.mutate()} disabled={setup2faMutation.isPending}>
+                {setup2faMutation.isPending ? 'Gerando...' : 'Configurar 2FA'}
+              </Button>
+            ) : null}
+          </div>
+          {twoFactorSetup ? (
+            <div className="mt-3 space-y-2 rounded-lg bg-[color:var(--bg-elevated)] p-3">
+              <p className="text-xs text-slate-500">Adicione este segredo no seu app autenticador e confirme o código.</p>
+              <code className="block break-all rounded bg-white px-2 py-1 text-xs text-slate-700">{twoFactorSetup.secret}</code>
+              <input className="input" inputMode="numeric" placeholder="Código de 6 dígitos" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} />
+              <Button type="button" size="sm" onClick={() => confirm2faMutation.mutate(twoFactorCode)} disabled={confirm2faMutation.isPending || twoFactorCode.length < 6}>
+                {confirm2faMutation.isPending ? 'Confirmando...' : 'Confirmar 2FA'}
+              </Button>
+            </div>
+          ) : null}
+          {user?.two_factor_enabled ? (
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input className="input" type="password" placeholder="Senha atual" value={disablePassword} onChange={(event) => setDisablePassword(event.target.value)} />
+              <input className="input" inputMode="numeric" placeholder="Código 2FA" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} />
+              <Button type="button" variant="ghost" size="sm" onClick={() => disable2faMutation.mutate()} disabled={disable2faMutation.isPending || !disablePassword}>
+                Desativar
+              </Button>
+            </div>
+          ) : null}
         </div>
         <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
           <div>
@@ -479,18 +604,6 @@ function SecurityTab({ activeWorkspaceId }) {
             <option value="240">4 horas</option>
             <option value="480">8 horas</option>
           </select>
-        </div>
-        <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
-          <div>
-            <p className="text-sm font-semibold text-slate-900">Acesso à API externa</p>
-            <p className="text-xs text-slate-500">Controla se integrações externas podem ser habilitadas no workspace</p>
-          </div>
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded accent-[color:var(--color-primary-dark)]"
-            checked={Boolean(securityPrefs.external_api_enabled)}
-            onChange={(event) => updatePreference('external_api_enabled', event.target.checked)}
-          />
         </div>
       </div>
     </Card>
@@ -543,7 +656,7 @@ export default function SettingsPage() {
           )}
           {activeTab === 'preferences' && <PreferencesTab activeWorkspaceId={activeWorkspaceId} />}
           {activeTab === 'ai' && <AITab user={user} />}
-          {activeTab === 'security' && <SecurityTab activeWorkspaceId={activeWorkspaceId} />}
+          {activeTab === 'security' && <SecurityTab activeWorkspaceId={activeWorkspaceId} user={user} />}
         </div>
       </div>
     </div>

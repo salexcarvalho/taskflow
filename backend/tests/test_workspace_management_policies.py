@@ -42,7 +42,7 @@ def create_workspace_with_owner(db_session, owner: User) -> Workspace:
     owner_member = WorkspaceMember(
         workspace_id=workspace.id,
         user_id=owner.id,
-        role=MemberRole.OWNER.value,
+        role=MemberRole.ADMIN.value,
         status=MemberStatus.ACTIVE.value,
         invited_by=owner.id,
     )
@@ -66,7 +66,7 @@ def add_member(db_session, workspace: Workspace, user: User, role: str):
     return member
 
 
-def test_admin_cannot_promote_member_to_admin(db_session):
+def test_admin_can_promote_member_to_admin(db_session):
     owner = create_user(db_session, "Owner", "owner-policy1@test.com", "password123")
     admin = create_user(db_session, "Admin", "admin-policy1@test.com", "password123")
     member = create_user(db_session, "Member", "member-policy1@test.com", "password123")
@@ -74,31 +74,29 @@ def test_admin_cannot_promote_member_to_admin(db_session):
     add_member(db_session, workspace, admin, MemberRole.ADMIN.value)
     add_member(db_session, workspace, member, MemberRole.MEMBER.value)
 
-    with pytest.raises(HTTPException) as exc:
-        workspace_router.update_member(
-            workspace.id,
-            member.id,
-            MemberUpdateRequest(role=WorkspaceRole.admin),
-            db_session,
-            admin,
-        )
+    updated = workspace_router.update_member(
+        workspace.id,
+        member.id,
+        MemberUpdateRequest(role=WorkspaceRole.admin),
+        db_session,
+        admin,
+    )
 
-    assert exc.value.status_code == 403
+    assert updated.role == MemberRole.ADMIN.value
 
 
-def test_admin_cannot_remove_owner(db_session):
+def test_admin_cannot_remove_last_admin(db_session):
     owner = create_user(db_session, "Owner", "owner-policy2@test.com", "password123")
-    admin = create_user(db_session, "Admin", "admin-policy2@test.com", "password123")
+    admin = create_user(db_session, "Admin", "admin-policy2@test.com", "password123", role="super_admin")
     workspace = create_workspace_with_owner(db_session, owner)
-    add_member(db_session, workspace, admin, MemberRole.ADMIN.value)
 
     with pytest.raises(HTTPException) as exc:
         workspace_router.remove_member(workspace.id, owner.id, db_session, admin)
 
-    assert exc.value.status_code == 403
+    assert exc.value.status_code == 400
 
 
-def test_owner_can_promote_member_to_admin(db_session):
+def test_workspace_admin_can_promote_member_to_admin(db_session):
     owner = create_user(db_session, "Owner", "owner-policy3@test.com", "password123")
     member = create_user(db_session, "Member", "member-policy3@test.com", "password123")
     workspace = create_workspace_with_owner(db_session, owner)
@@ -115,7 +113,7 @@ def test_owner_can_promote_member_to_admin(db_session):
     assert updated.role == MemberRole.ADMIN.value
 
 
-def test_cannot_disable_last_owner_even_as_super_admin(db_session):
+def test_cannot_disable_last_admin_even_as_super_admin(db_session):
     owner = create_user(db_session, "Owner", "owner-policy4@test.com", "password123")
     super_admin = create_user(
         db_session,
@@ -163,7 +161,7 @@ def test_manager_can_invite_member_but_not_admin(db_session):
     assert exc.value.status_code == 403
 
 
-def test_owner_can_transfer_ownership_and_keep_previous_owner_role(db_session):
+def test_admin_can_transfer_internal_workspace_responsibility(db_session):
     owner = create_user(db_session, "Owner", "owner-policy6@test.com", "password123")
     admin = create_user(db_session, "Admin", "admin-policy6@test.com", "password123")
     workspace = create_workspace_with_owner(db_session, owner)
@@ -187,12 +185,12 @@ def test_owner_can_transfer_ownership_and_keep_previous_owner_role(db_session):
     )
 
     assert updated_new_owner.user_id == admin.id
-    assert updated_new_owner.role == MemberRole.OWNER.value
+    assert updated_new_owner.role == MemberRole.ADMIN.value
     assert workspace.owner_id == admin.id
     assert old_owner_member.role == MemberRole.MANAGER.value
 
 
-def test_admin_cannot_transfer_ownership(db_session):
+def test_admin_can_transfer_internal_workspace_responsibility_to_member(db_session):
     owner = create_user(db_session, "Owner", "owner-policy7@test.com", "password123")
     admin = create_user(db_session, "Admin", "admin-policy7@test.com", "password123")
     member = create_user(db_session, "Member", "member-policy7@test.com", "password123")
@@ -200,12 +198,12 @@ def test_admin_cannot_transfer_ownership(db_session):
     add_member(db_session, workspace, admin, MemberRole.ADMIN.value)
     add_member(db_session, workspace, member, MemberRole.MEMBER.value)
 
-    with pytest.raises(HTTPException) as exc:
-        workspace_router.transfer_ownership(
-            workspace.id,
-            OwnershipTransferRequest(target_user_id=member.id, previous_owner_role="admin"),
-            db_session,
-            admin,
-        )
+    updated = workspace_router.transfer_ownership(
+        workspace.id,
+        OwnershipTransferRequest(target_user_id=member.id, previous_owner_role="admin"),
+        db_session,
+        admin,
+    )
 
-    assert exc.value.status_code == 403
+    assert updated.user_id == member.id
+    assert updated.role == MemberRole.ADMIN.value

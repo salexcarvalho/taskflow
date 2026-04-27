@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.models.workspace import Workspace, MemberRole
+from app.models.workspace import Workspace
 from app.schemas.rbac import (
     RBACMeResponse,
     RBACMatrixResponse,
@@ -76,12 +76,11 @@ def get_matrix(
         role_labels = get_workspace_role_labels(db, resolved_workspace_id)
     else:
         role_labels = {
-            role: role.replace("_", " ").title() if role not in WORKSPACE_SCOPED_ROLES else {
-                "owner": "Proprietário",
+            role: {
                 "admin": "Administrador",
-                "manager": "Gestor",
-                "member": "Editor",
-                "guest": "Visualizador",
+                "manager": "Gerente",
+                "member": "Membro",
+                "guest": "Convidado",
             }[role]
             for role in WORKSPACE_ROLE_ORDER
         }
@@ -116,15 +115,6 @@ def update_matrix(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Papel de workspace inválido",
-        )
-
-    can_manage_owner_role = is_platform_admin(current_user) or bool(
-        actor_member and actor_member.role == MemberRole.OWNER.value
-    )
-    if payload.role == MemberRole.OWNER.value and not can_manage_owner_role:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas o proprietário pode alterar permissões do papel Proprietário",
         )
 
     before = {
@@ -284,7 +274,7 @@ def get_me_permissions(
     member = None if is_super_admin else get_workspace_member(db, resolved_workspace_id, current_user.id)
     role = "super_admin"
     if not is_super_admin:
-        role = member.role if member else "guest"
+        role = "admin" if member and member.role == "owner" else (member.role if member else "guest")
     permission_matrix = get_workspace_permission_matrix(db, resolved_workspace_id)
     permissions = (
         {resource: dict.fromkeys(actions.keys(), True) for resource, actions in permission_matrix.items()}

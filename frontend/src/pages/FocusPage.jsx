@@ -56,6 +56,8 @@ export default function FocusPage() {
   const { user, activeWorkspaceId } = useAuth()
   const { preferences } = useUI()
   const cleanMode = searchParams.get('clean') === '1'
+  const hideSidebar = searchParams.get('hideSidebar') === '1'
+  const hideReader = searchParams.get('hideReader') === '1'
   const alertAudioRef = useRef(null)
 
   const selectedTaskId = Number(searchParams.get('task')) || null
@@ -66,6 +68,16 @@ export default function FocusPage() {
       next.set('clean', '1')
     } else {
       next.delete('clean')
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  const setFocusVisibility = (key, enabled) => {
+    const next = new URLSearchParams(searchParams)
+    if (enabled) {
+      next.set(key, '1')
+    } else {
+      next.delete(key)
     }
     setSearchParams(next, { replace: true })
   }
@@ -297,6 +309,9 @@ const { data: tasksData } = useQuery({
               <Button type="button" variant="ghost" size="lg" onClick={() => setCleanMode(!cleanMode)}>
                 {cleanMode ? 'Sair do modo clean' : 'Modo clean'}
               </Button>
+              <Button type="button" variant="ghost" size="lg" onClick={() => setFocusVisibility('hideSidebar', !hideSidebar)}>
+                {hideSidebar ? 'Mostrar sidebar' : 'Ocultar sidebar'}
+              </Button>
             </div>
           </div>
         </Card>
@@ -333,12 +348,18 @@ const { data: tasksData } = useQuery({
   }
 
   return (
-    <div className={`mx-auto space-y-6 ${cleanMode ? 'max-w-5xl' : 'max-w-4xl'}`}>
+    <div className={`mx-auto space-y-6 ${(cleanMode || hideSidebar || hideReader) ? 'max-w-none' : 'max-w-4xl'}`}>
       <div className="flex items-center justify-between">
         <Link to="/dashboard" className="text-sm font-semibold text-[color:var(--text-muted)] hover:text-[color:var(--text-secondary)]">← Voltar ao dashboard</Link>
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setCleanMode(!cleanMode)}>
             {cleanMode ? 'Sair clean' : 'Modo clean'}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setFocusVisibility('hideSidebar', !hideSidebar)}>
+            {hideSidebar ? 'Mostrar sidebar' : 'Ocultar sidebar'}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setFocusVisibility('hideReader', !hideReader)}>
+            {hideReader ? 'Mostrar reader' : 'Ocultar reader'}
           </Button>
           <Badge tone={isRunning ? 'success' : isPaused ? 'warning' : 'default'}>
             {isRunning ? 'Executando' : isPaused ? 'Pausado' : activeSession.status}
@@ -405,7 +426,7 @@ const { data: tasksData } = useQuery({
         </p>
       </Card>
 
-      {focusSuggestion ? (
+      {focusSuggestion && !hideReader ? (
         <Card className="border-[color:var(--color-primary-light)] bg-[color:var(--bg-elevated)]">
           <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--color-primary-dark)]">Sugestão de execução</p>
           <h2 className="mt-1 text-lg font-heading font-semibold text-[color:var(--text-primary)]">{focusSuggestion.title}</h2>

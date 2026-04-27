@@ -7,7 +7,6 @@ import { useAuth } from '../context/AuthContext'
 import { Button, Card } from '../components/ui'
 
 const ROLE_LABELS = {
-  owner: 'Proprietário',
   admin: 'Admin',
   manager: 'Gerente',
   member: 'Membro',
@@ -15,7 +14,6 @@ const ROLE_LABELS = {
 }
 
 const ROLE_COLORS = {
-  owner: 'bg-purple-100 text-purple-700 ring-1 ring-purple-200',
   admin: 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)] ring-1 ring-[color:var(--color-primary-dark)]/20',
   manager: 'bg-blue-100 text-blue-700 ring-1 ring-blue-200',
   member: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
@@ -48,7 +46,7 @@ function getAvatarColor(str) {
 function UserModal({ user, roles, onClose, onSave }) {
   const { register, handleSubmit } = useForm({
     defaultValues: {
-      role: user?.role || 'member',
+      role: user?.role === 'owner' ? 'admin' : (user?.role || 'member'),
       status: user?.status || 'active',
     },
   })
@@ -83,8 +81,8 @@ function UserModal({ user, roles, onClose, onSave }) {
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Status</label>
             <select className="input" {...register('status')}>
               <option value="active">Ativo</option>
-              <option value="inactive">Inativo</option>
               <option value="suspended">Suspenso</option>
+              <option value="removed">Removido</option>
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-1">
@@ -114,13 +112,11 @@ export default function UsersPage() {
   const canReadMembers = Boolean(rbacMe?.permissions?.workspace_members?.read)
   const canManageMembers = Boolean(rbacMe?.permissions?.workspace_members?.manage)
   const canInviteMembers = Boolean(rbacMe?.permissions?.workspace_members?.invite)
-  const actorRole = rbacMe?.membership?.role || null
+  const actorRole = rbacMe?.membership?.role === 'owner' ? 'admin' : (rbacMe?.membership?.role || null)
 
   const assignableRoles =
-    actorRole === 'owner' || rbacMe?.platform_role === 'super_admin'
+    actorRole === 'admin' || rbacMe?.platform_role === 'super_admin'
       ? ['admin', 'manager', 'member', 'guest']
-      : actorRole === 'admin'
-      ? ['manager', 'member', 'guest']
       : ['member', 'guest']
 
   const { data: members = [], isLoading } = useQuery({
@@ -142,6 +138,10 @@ export default function UsersPage() {
       queryClient.invalidateQueries({ queryKey: ['workspace', activeWorkspaceId, 'members'] })
       setEditingMember(null)
       setMsg('Membro atualizado com sucesso.')
+      setTimeout(() => setMsg(''), 3000)
+    },
+    onError: (error) => {
+      setMsg(error?.response?.data?.detail || 'Erro ao atualizar membro.')
       setTimeout(() => setMsg(''), 3000)
     },
   })
@@ -240,7 +240,7 @@ export default function UsersPage() {
               onChange={(e) => setRoleFilter(e.target.value)}
             >
               <option value="">Todos os papéis</option>
-              {['owner', 'admin', 'manager', 'member', 'guest'].map((r) => (
+              {['admin', 'manager', 'member', 'guest'].map((r) => (
                 <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>
               ))}
             </select>
@@ -280,6 +280,7 @@ export default function UsersPage() {
                     const name = member.user_name || member.user_email || 'Usuário'
                     const initials = name.slice(0, 2).toUpperCase()
                     const status = STATUS_CONFIG[member.status] || STATUS_CONFIG.inactive
+                    const displayRole = member.role === 'owner' ? 'admin' : member.role
                     const joinDate = member.joined_at ? new Date(member.joined_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
                     return (
                       <tr key={member.id} className="group bg-[color:var(--bg-surface)] transition-colors hover:bg-[color:var(--bg-soft)]">
@@ -295,8 +296,8 @@ export default function UsersPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_COLORS[member.role] || 'bg-slate-100 text-slate-600'}`}>
-                            {ROLE_LABELS[member.role] || member.role}
+                          <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_COLORS[displayRole] || 'bg-slate-100 text-slate-600'}`}>
+                            {ROLE_LABELS[displayRole] || displayRole}
                           </span>
                         </td>
                         <td className="px-4 py-3.5">
