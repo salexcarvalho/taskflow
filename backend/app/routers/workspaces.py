@@ -362,6 +362,7 @@ def get_workspace_settings(
         branding_primary_color=workspace.branding_primary_color,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
+        security_preferences=workspace.security_preferences,
     )
 
 
@@ -387,6 +388,7 @@ def update_workspace_settings(
         "branding_primary_color": workspace.branding_primary_color,
         "theme_preference": workspace.theme_preference,
         "focus_timer_preferences": workspace.focus_timer_preferences,
+        "security_preferences": workspace.security_preferences,
     }
 
     payload = settings_data.model_dump(exclude_unset=True)
@@ -408,6 +410,7 @@ def update_workspace_settings(
                 "branding_primary_color": workspace.branding_primary_color,
                 "theme_preference": workspace.theme_preference,
                 "focus_timer_preferences": workspace.focus_timer_preferences,
+                "security_preferences": workspace.security_preferences,
             },
             "actor_role": actor_member.role if actor_member else "super_admin",
         },
@@ -421,6 +424,7 @@ def update_workspace_settings(
         branding_primary_color=workspace.branding_primary_color,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
+        security_preferences=workspace.security_preferences,
     )
 
 

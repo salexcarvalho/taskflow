@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
+import AiFieldAssistButton from '../components/ai/AiFieldAssistButton'
 import * as plansApi from '../api/plans'
+import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { Button, Card, Badge } from '../components/ui'
 
@@ -27,13 +29,17 @@ const statusLabel = {
 
 export default function PlanningPage() {
   const [showModal, setShowModal] = useState(false)
+  const [aiFeedback, setAiFeedback] = useState('')
   const queryClient = useQueryClient()
+  const { activeWorkspaceId } = useAuth()
   const { toggleFavorite, isFavorite } = useUI()
 
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     defaultValues: {
@@ -218,9 +224,19 @@ export default function PlanningPage() {
               ) : null}
 
               <div>
-                <label htmlFor="plan-title" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Título
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="plan-title" className="block text-sm font-semibold text-slate-700">
+                    Título
+                  </label>
+                  <AiFieldAssistButton
+                    workspaceId={activeWorkspaceId}
+                    resourceType="plan"
+                    targetField="title"
+                    getValues={getValues}
+                    setValue={setValue}
+                    onFeedback={setAiFeedback}
+                  />
+                </div>
                 <input
                   id="plan-title"
                   className="input"
@@ -231,9 +247,19 @@ export default function PlanningPage() {
               </div>
 
               <div>
-                <label htmlFor="plan-description" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Descrição
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="plan-description" className="block text-sm font-semibold text-slate-700">
+                    Descrição
+                  </label>
+                  <AiFieldAssistButton
+                    workspaceId={activeWorkspaceId}
+                    resourceType="plan"
+                    targetField="description"
+                    getValues={getValues}
+                    setValue={setValue}
+                    onFeedback={setAiFeedback}
+                  />
+                </div>
                 <textarea
                   id="plan-description"
                   rows={3}
@@ -242,6 +268,12 @@ export default function PlanningPage() {
                   {...register('description')}
                 />
               </div>
+
+              {aiFeedback ? (
+                <div className={`rounded-lg border px-3 py-2 text-sm ${aiFeedback.includes('Não foi') || aiFeedback.includes('Selecione') || aiFeedback.includes('Preencha') ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-teal-200 bg-teal-50 text-teal-800'}`}>
+                  {aiFeedback}
+                </div>
+              ) : null}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>

@@ -43,6 +43,7 @@ class BoardColumn(Base):
     name = Column(String(100), nullable=False)
     position = Column(Integer, nullable=False, default=0)
     color = Column(String(20), default="#6B7280")
+    status = Column(String(20), nullable=True)
     wip_limit = Column(Integer)
     created_at = Column(DateTime, server_default=func.now())
 

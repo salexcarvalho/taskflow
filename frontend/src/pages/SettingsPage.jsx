@@ -4,13 +4,16 @@ import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
+import * as aiApi from '../api/ai'
 import * as workspacesApi from '../api/workspaces'
 import * as notificationsApi from '../api/notifications'
 import { Button, Card } from '../components/ui'
+import { parseSecurityPreferences, serializeSecurityPreferences } from '../lib/securityPreferences'
 
 const TABS = [
   { id: 'branding', label: 'Branding' },
   { id: 'preferences', label: 'Preferências' },
+  { id: 'ai', label: 'IA' },
   { id: 'security', label: 'Segurança' },
 ]
 
@@ -218,10 +221,229 @@ function PreferencesTab({ activeWorkspaceId }) {
   )
 }
 
-function SecurityTab() {
+function AITab({ user }) {
+  const [saveMessage, setSaveMessage] = useState('')
+  const canManageAi = ['super_admin', 'admin'].includes(user?.role)
+
+  const { data: config, error, refetch, isFetching } = useQuery({
+    queryKey: ['ai', 'config'],
+    queryFn: aiApi.getAiConfig,
+    retry: false,
+    enabled: canManageAi,
+  })
+
+  const { data: health, refetch: refetchHealth, isFetching: isCheckingHealth } = useQuery({
+    queryKey: ['ai', 'health'],
+    queryFn: aiApi.getAiHealth,
+    enabled: false,
+  })
+
+  const form = useForm({
+    defaultValues: {
+      provider: 'openrouter',
+      base_url: 'https://openrouter.ai/api/v1',
+      default_model: 'google/gemini-2.0-flash-exp-1219',
+      api_key: '',
+      enabled: true,
+    },
+  })
+
+  useEffect(() => {
+    if (!config) return
+    form.reset({
+      provider: config.provider || 'openrouter',
+      base_url: config.base_url || 'https://openrouter.ai/api/v1',
+      default_model: config.default_model || '',
+      api_key: '',
+      enabled: Boolean(config.enabled),
+    })
+  }, [config, form])
+
+  const saveMutation = useMutation({
+    mutationFn: aiApi.updateAiConfig,
+    onSuccess: async () => {
+      await refetch()
+      await refetchHealth()
+      setSaveMessage('Configuração de IA salva.')
+      form.setValue('api_key', '')
+      setTimeout(() => setSaveMessage(''), 3000)
+    },
+  })
+
+  const provider = form.watch('provider')
+  const isOllama = provider === 'ollama'
+
+  const onSave = form.handleSubmit((values) => {
+    saveMutation.mutate({
+      provider: values.provider,
+      base_url: values.base_url,
+      default_model: values.default_model,
+      enabled: Boolean(values.enabled),
+      ...(values.api_key ? { api_key: values.api_key } : {}),
+    })
+  })
+
+  if (!canManageAi) {
+    return (
+      <Card>
+        <h2 className="mb-4 text-xl font-heading font-semibold text-slate-900">IA</h2>
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Configuração global de provider disponível apenas para administradores.
+        </p>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-heading font-semibold text-slate-900">IA</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Configure provider global para insights, próxima ação e quebra de tarefas.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className={`rounded-full px-2.5 py-1 ${health?.status === 'ok' ? 'bg-emerald-100 text-emerald-700' : health?.status === 'error' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+            {health?.status === 'ok' ? 'Provider saudável' : health?.status === 'error' ? 'Falha na validação' : 'Sem validação ativa'}
+          </span>
+          <button
+            type="button"
+            onClick={() => refetchHealth()}
+            className="rounded-lg border border-[color:var(--border)] px-3 py-1.5 text-sm text-slate-700 hover:bg-[color:var(--bg-soft)]"
+            disabled={isCheckingHealth}
+          >
+            {isCheckingHealth ? 'Testando...' : 'Testar conexão'}
+          </button>
+        </div>
+      </div>
+
+      {saveMessage ? (
+        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{saveMessage}</div>
+      ) : null}
+
+      {error ? (
+        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error?.response?.data?.detail || error?.message || 'Não foi possível carregar a configuração de IA.'}
+        </div>
+      ) : null}
+
+      {health?.status === 'error' && health?.error ? (
+        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {health.error}
+        </div>
+      ) : null}
+
+      <form onSubmit={onSave} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ai-provider">Provider</label>
+            <select id="ai-provider" className="input" {...form.register('provider')}>
+              <option value="openrouter">OpenRouter</option>
+              <option value="ollama">Ollama local</option>
+            </select>
+          </div>
+          <label className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-2.5 sm:mt-6">
+            <span className="text-sm font-semibold text-slate-700">Provider habilitado</span>
+            <input type="checkbox" className="h-4 w-4 rounded accent-[color:var(--color-primary-dark)]" {...form.register('enabled')} />
+          </label>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ai-base-url">Base URL</label>
+          <input
+            id="ai-base-url"
+            className="input"
+            placeholder={isOllama ? 'http://localhost:11434' : 'https://openrouter.ai/api/v1'}
+            {...form.register('base_url', { required: true })}
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ai-model">Modelo padrão</label>
+          <input
+            id="ai-model"
+            className="input"
+            placeholder={isOllama ? 'llama3.2' : 'google/gemini-2.0-flash-exp-1219'}
+            {...form.register('default_model', { required: true })}
+          />
+        </div>
+
+        {isOllama ? (
+          <p className="rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-3 py-2 text-sm text-slate-600">
+            Ollama local não exige API key. Garanta que o servidor esteja rodando no host informado.
+          </p>
+        ) : (
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ai-api-key">API key</label>
+            <input
+              id="ai-api-key"
+              type="password"
+              className="input"
+              placeholder={config?.masked_api_key ? `Atual: ${config.masked_api_key}` : 'sk-or-v1-...'}
+              {...form.register('api_key')}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Deixe em branco para preservar a chave atual. Provider atual {config?.configured ? 'configurado' : 'não configurado'}.
+            </p>
+          </div>
+        )}
+
+        <div className="rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-4 py-3 text-sm text-slate-600">
+          <p><span className="font-semibold text-slate-900">Provider ativo:</span> {config?.provider || provider}</p>
+          <p><span className="font-semibold text-slate-900">Modelo:</span> {health?.model || config?.default_model || '-'}</p>
+          <p><span className="font-semibold text-slate-900">Saúde:</span> {health?.status || 'desconhecida'}</p>
+        </div>
+
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => refetch()} disabled={isFetching}>
+            Recarregar
+          </Button>
+          <Button type="submit" disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? 'Salvando...' : 'Salvar configuração'}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+function SecurityTab({ activeWorkspaceId }) {
+  const [saveMessage, setSaveMessage] = useState('')
+  const [securityPrefs, setSecurityPrefs] = useState(() => parseSecurityPreferences(null))
+
+  const { data: workspaceSettings } = useQuery({
+    queryKey: ['workspace', activeWorkspaceId, 'settings', 'security'],
+    queryFn: () => workspacesApi.getWorkspaceSettings(activeWorkspaceId),
+    enabled: Boolean(activeWorkspaceId),
+  })
+
+  useEffect(() => {
+    setSecurityPrefs(parseSecurityPreferences(workspaceSettings?.security_preferences))
+  }, [workspaceSettings?.security_preferences])
+
+  const saveMutation = useMutation({
+    mutationFn: (nextPrefs) => workspacesApi.updateWorkspaceSettings(activeWorkspaceId, {
+      security_preferences: serializeSecurityPreferences(nextPrefs),
+    }),
+    onSuccess: () => {
+      setSaveMessage('Preferências de segurança salvas.')
+      setTimeout(() => setSaveMessage(''), 2500)
+    },
+  })
+
+  const updatePreference = (field, value) => {
+    const nextPrefs = { ...securityPrefs, [field]: value }
+    setSecurityPrefs(nextPrefs)
+    saveMutation.mutate(nextPrefs)
+  }
+
   return (
     <Card>
       <h2 className="mb-4 text-xl font-heading font-semibold text-slate-900">Segurança</h2>
+      {saveMessage ? (
+        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{saveMessage}</div>
+      ) : null}
       <div className="space-y-3">
         <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
           <div>
@@ -233,16 +455,42 @@ function SecurityTab() {
         <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
           <div>
             <p className="text-sm font-semibold text-slate-900">Autenticação de Dois Fatores (2FA)</p>
-            <p className="text-xs text-slate-500">Em breve — camada extra de segurança</p>
+            <p className="text-xs text-slate-500">Exigir 2FA para owners e admins do workspace</p>
           </div>
-          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">Em breve</span>
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded accent-[color:var(--color-primary-dark)]"
+            checked={Boolean(securityPrefs.require_admin_2fa)}
+            onChange={(event) => updatePreference('require_admin_2fa', event.target.checked)}
+          />
         </div>
         <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
           <div>
             <p className="text-sm font-semibold text-slate-900">Sessões ativas</p>
-            <p className="text-xs text-slate-500">Visualize e encerre sessões em outros dispositivos</p>
+            <p className="text-xs text-slate-500">Defina timeout padrão para encerrar sessões inativas</p>
           </div>
-          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">Em breve</span>
+          <select
+            className="input max-w-[160px]"
+            value={String(securityPrefs.session_timeout_minutes || 60)}
+            onChange={(event) => updatePreference('session_timeout_minutes', Number(event.target.value))}
+          >
+            <option value="30">30 minutos</option>
+            <option value="60">1 hora</option>
+            <option value="240">4 horas</option>
+            <option value="480">8 horas</option>
+          </select>
+        </div>
+        <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Acesso à API externa</p>
+            <p className="text-xs text-slate-500">Controla se integrações externas podem ser habilitadas no workspace</p>
+          </div>
+          <input
+            type="checkbox"
+            className="h-4 w-4 rounded accent-[color:var(--color-primary-dark)]"
+            checked={Boolean(securityPrefs.external_api_enabled)}
+            onChange={(event) => updatePreference('external_api_enabled', event.target.checked)}
+          />
         </div>
       </div>
     </Card>
@@ -251,12 +499,12 @@ function SecurityTab() {
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('branding')
-  const { workspaces, activeWorkspaceId, refreshWorkspaces } = useAuth()
+  const { user, workspaces, activeWorkspaceId, refreshWorkspaces } = useAuth()
 
   const workspace = workspaces.find((w) => w.id === activeWorkspaceId) || null
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
+    const params = new URLSearchParams(globalThis.location.search)
     const tab = params.get('tab')
     if (tab && TABS.some((t) => t.id === tab)) setActiveTab(tab)
   }, [])
@@ -294,7 +542,8 @@ export default function SettingsPage() {
             <BrandingTab workspace={workspace} activeWorkspaceId={activeWorkspaceId} refreshWorkspaces={refreshWorkspaces} />
           )}
           {activeTab === 'preferences' && <PreferencesTab activeWorkspaceId={activeWorkspaceId} />}
-          {activeTab === 'security' && <SecurityTab />}
+          {activeTab === 'ai' && <AITab user={user} />}
+          {activeTab === 'security' && <SecurityTab activeWorkspaceId={activeWorkspaceId} />}
         </div>
       </div>
     </div>

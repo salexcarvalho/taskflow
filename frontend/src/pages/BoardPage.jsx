@@ -5,7 +5,7 @@ import * as boardsApi from '../api/boards'
 import * as tasksApi from '../api/tasks'
 import { useUI } from '../context/UIContext'
 import { Badge, Card, StarIcon, ArrowLeftIcon } from '../components/ui'
-import { priorityTone, statusLabels } from '../constants/taskMeta'
+import { priorityTone, statusLabels, taskStatusOptions } from '../constants/taskMeta'
 
 function sortColumns(columns = []) {
   return [...columns]
@@ -38,7 +38,11 @@ function applyTaskMove(columns, meta, targetColumnId, targetIndex) {
   const [task] = source.tasks.splice(sourceIndex, 1)
   if (!task) return null
 
-  destination.tasks.splice(insertIndex, 0, task)
+  destination.tasks.splice(insertIndex, 0, {
+    ...task,
+    column_id: targetColumnId,
+    status: destination.status || task.status,
+  })
 
   return {
     columns: next,
@@ -54,6 +58,12 @@ export default function BoardPage() {
   const [localColumns, setLocalColumns] = useState([])
   const [dragMeta, setDragMeta] = useState(null)
   const [dropHint, setDropHint] = useState(null)
+  const [columnDraft, setColumnDraft] = useState({
+    name: '',
+    status: 'open',
+    color: '#6B7280',
+  })
+  const [columnFeedback, setColumnFeedback] = useState('')
 
   const { data: board, isLoading } = useQuery({
     queryKey: ['board', id],
@@ -79,6 +89,19 @@ export default function BoardPage() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['board', id] })
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+
+  const addColumnMutation = useMutation({
+    mutationFn: (payload) => boardsApi.addColumn(id, payload),
+    onSuccess: () => {
+      setColumnFeedback('Coluna adicionada ao board.')
+      setColumnDraft({ name: '', status: 'open', color: '#6B7280' })
+      queryClient.invalidateQueries({ queryKey: ['board', id] })
+    },
+    onError: (error) => {
+      setColumnFeedback(error?.response?.data?.detail || error?.message || 'Não foi possível adicionar a coluna.')
     },
   })
 
@@ -114,6 +137,20 @@ export default function BoardPage() {
       columnId: targetColumnId,
       position: result.insertIndex,
       previousColumns,
+    })
+  }
+
+  const handleCreateColumn = (event) => {
+    event.preventDefault()
+    const trimmedName = columnDraft.name.trim()
+    if (!trimmedName) return
+
+    setColumnFeedback('')
+    addColumnMutation.mutate({
+      name: trimmedName,
+      status: columnDraft.status,
+      color: columnDraft.color,
+      position: localColumns.length,
     })
   }
 
@@ -182,6 +219,53 @@ export default function BoardPage() {
         </div>
       </Card>
 
+      <Card>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h2 className="text-lg font-heading font-semibold text-slate-900">Adicionar coluna</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Crie quantas colunas precisar e vincule cada uma ao status que a tarefa deve assumir quando for movida.
+            </p>
+          </div>
+
+          <form className="grid w-full gap-3 md:grid-cols-[1.6fr_1fr_auto_auto] lg:max-w-4xl" onSubmit={handleCreateColumn}>
+            <input
+              className="input"
+              placeholder="Nome da nova coluna"
+              value={columnDraft.name}
+              onChange={(event) => setColumnDraft((current) => ({ ...current, name: event.target.value }))}
+            />
+            <select
+              className="input"
+              value={columnDraft.status}
+              onChange={(event) => setColumnDraft((current) => ({ ...current, status: event.target.value }))}
+            >
+              {taskStatusOptions
+                .filter((option) => option.value !== 'cancelled')
+                .map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+            </select>
+            <input
+              type="color"
+              className="h-11 w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-2"
+              value={columnDraft.color}
+              onChange={(event) => setColumnDraft((current) => ({ ...current, color: event.target.value }))}
+              aria-label="Cor da coluna"
+            />
+            <button className="btn btn-primary h-11" type="submit" disabled={addColumnMutation.isPending || !columnDraft.name.trim()}>
+              {addColumnMutation.isPending ? 'Adicionando...' : 'Adicionar'}
+            </button>
+          </form>
+        </div>
+
+        {columnFeedback ? (
+          <p className={`mt-3 text-sm ${columnFeedback.includes('adicionada') ? 'text-emerald-700' : 'text-rose-700'}`}>
+            {columnFeedback}
+          </p>
+        ) : null}
+      </Card>
+
       <section className="overflow-x-auto" aria-label="Colunas do board">
         <div className="flex min-w-full gap-4 pb-2">
           {localColumns.map((column) => (
@@ -206,7 +290,14 @@ export default function BoardPage() {
                     style={{ backgroundColor: column.color || '#0f766e' }}
                     aria-hidden="true"
                   />
-                  <h2 className="font-heading font-semibold text-slate-900">{column.name}</h2>
+                  <div>
+                    <h2 className="font-heading font-semibold text-slate-900">{column.name}</h2>
+                    {column.status ? (
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                        Status: {statusLabels[column.status] || column.status}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
                 <span className="tabular-nums rounded-full bg-[color:var(--bg-surface)] px-2 py-1 text-xs font-semibold text-slate-600">
                   {column.tasks?.length || 0}
@@ -288,7 +379,7 @@ export default function BoardPage() {
                   </div>
                 ) : null}
 
-                {!column.tasks?.length ? (
+                {column.tasks?.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
                     Nenhuma tarefa nesta coluna.
                   </p>

@@ -4,14 +4,21 @@ import * as workspacesApi from '../api/workspaces'
 
 const AuthContext = createContext(null)
 
+function getSeedOnboardingStorageKey(userId) {
+  return `seed_onboarding_seen:${userId}`
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [workspaces, setWorkspaces] = useState([])
+  const [seedOnboardingSeen, setSeedOnboardingSeen] = useState(false)
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState(() => {
     const stored = localStorage.getItem('active_workspace_id')
     return stored ? Number(stored) : null
   })
+
+  const bootstrap = user?.bootstrap || null
 
   const setActiveWorkspaceId = useCallback((workspaceId) => {
     if (workspaceId == null) {
@@ -25,7 +32,13 @@ export function AuthProvider({ children }) {
     setActiveWorkspaceIdState(normalized)
   }, [])
 
-  const refreshWorkspaces = useCallback(async () => {
+  const completeBootstrapOnboarding = useCallback(() => {
+    if (!user?.id) return
+    localStorage.setItem(getSeedOnboardingStorageKey(user.id), '1')
+    setSeedOnboardingSeen(true)
+  }, [user?.id])
+
+  const refreshWorkspaces = useCallback(async (preferredWorkspaceId = null) => {
     const list = await workspacesApi.getWorkspaces()
     const normalized = Array.isArray(list) ? list : []
     setWorkspaces(normalized)
@@ -36,10 +49,14 @@ export function AuthProvider({ children }) {
     }
 
     const currentId = Number(localStorage.getItem('active_workspace_id'))
+    const preferredId = Number(preferredWorkspaceId)
+    const hasPreferred = Number.isFinite(preferredId) && normalized.some((workspace) => workspace.id === preferredId)
     const hasCurrent = normalized.some((workspace) => workspace.id === currentId)
 
     if (hasCurrent) {
       setActiveWorkspaceId(currentId)
+    } else if (hasPreferred) {
+      setActiveWorkspaceId(preferredId)
     } else {
       setActiveWorkspaceId(normalized[0].id)
     }
@@ -58,7 +75,7 @@ export function AuthProvider({ children }) {
       .then(async (me) => {
         setUser(me)
         try {
-          await refreshWorkspaces()
+          await refreshWorkspaces(me?.bootstrap?.default_workspace_id)
         } catch {
           // workspace fetch failure should not log user out
         }
@@ -74,13 +91,22 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false))
   }, [refreshWorkspaces])
 
+  useEffect(() => {
+    if (!user?.id || !bootstrap?.should_complete_onboarding) {
+      setSeedOnboardingSeen(false)
+      return
+    }
+
+    setSeedOnboardingSeen(localStorage.getItem(getSeedOnboardingStorageKey(user.id)) === '1')
+  }, [bootstrap?.should_complete_onboarding, user?.id])
+
   const login = useCallback(async (email, password) => {
     const data = await authApi.login(email, password)
     localStorage.setItem('access_token', data.access_token)
     localStorage.setItem('refresh_token', data.refresh_token)
     setUser(data.user)
     try {
-      await refreshWorkspaces()
+      await refreshWorkspaces(data?.user?.bootstrap?.default_workspace_id)
     } catch {
       // workspace fetch failure should not block login
     }
@@ -99,8 +125,11 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('active_workspace_id')
     setUser(null)
     setWorkspaces([])
+    setSeedOnboardingSeen(false)
     setActiveWorkspaceIdState(null)
   }, [])
+
+  const requiresBootstrapOnboarding = Boolean(bootstrap?.should_complete_onboarding) && !seedOnboardingSeen
 
   const value = useMemo(() => ({
     user,
@@ -112,6 +141,9 @@ export function AuthProvider({ children }) {
     activeWorkspaceId,
     setActiveWorkspaceId,
     refreshWorkspaces,
+    bootstrap,
+    requiresBootstrapOnboarding,
+    completeBootstrapOnboarding,
   }), [
     user,
     setUser,
@@ -122,6 +154,9 @@ export function AuthProvider({ children }) {
     activeWorkspaceId,
     setActiveWorkspaceId,
     refreshWorkspaces,
+    bootstrap,
+    requiresBootstrapOnboarding,
+    completeBootstrapOnboarding,
   ])
 
   return (

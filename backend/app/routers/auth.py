@@ -27,8 +27,41 @@ from app.services.auth_service import (
     create_refresh_token,
 )
 from app.services.authorization_service import get_current_user_dep
+from app.services.bootstrap_service import build_bootstrap_context
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _build_user_response(user: User, db: Session) -> UserResponse:
+    return UserResponse(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+        bootstrap=build_bootstrap_context(db, user),
+    )
+
+
+def _build_user_profile_response(user: User, db: Session) -> UserProfileResponse:
+    return UserProfileResponse(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+        cpf=user.cpf,
+        phone_primary=user.phone_primary,
+        phone_secondary=user.phone_secondary,
+        address_zipcode=user.address_zipcode,
+        address_street=user.address_street,
+        address_number=user.address_number,
+        address_complement=user.address_complement,
+        address_district=user.address_district,
+        address_city=user.address_city,
+        address_state=user.address_state,
+        bootstrap=build_bootstrap_context(db, user),
+    )
 
 
 def _now_utc_naive() -> datetime:
@@ -43,13 +76,7 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciais inválidas"
         )
     user = db.query(User).filter(User.email == login_data.email).first()
-    user_response = UserResponse(
-        id=user.id,
-        name=user.name,
-        email=user.email,
-        role=user.role,
-        is_active=user.is_active,
-    )
+    user_response = _build_user_response(user, db)
     result.user = user_response
     return result
 
@@ -80,8 +107,11 @@ def logout(
 
 
 @router.get("/me", response_model=UserProfileResponse)
-def get_me(current_user: User = Depends(get_current_user_dep)):
-    return UserProfileResponse.model_validate(current_user)
+def get_me(
+    current_user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return _build_user_profile_response(current_user, db)
 
 
 @router.patch("/me", response_model=UserProfileResponse)
@@ -96,7 +126,7 @@ def update_me(
     current_user.updated_at = _now_utc_naive()
     db.commit()
     db.refresh(current_user)
-    return UserProfileResponse.model_validate(current_user)
+    return _build_user_profile_response(current_user, db)
 
 
 @router.post("/change-password")
@@ -214,5 +244,6 @@ def register(
             email=user.email,
             role=user.role,
             is_active=user.is_active,
+            bootstrap=build_bootstrap_context(db, user),
         ),
     )

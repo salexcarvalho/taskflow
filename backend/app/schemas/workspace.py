@@ -235,6 +235,7 @@ class WorkspaceSettingsResponse(BaseModel):
     branding_primary_color: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
+    security_preferences: Optional[str] = None
 
 
 class WorkspaceSettingsUpdate(BaseModel):
@@ -243,6 +244,7 @@ class WorkspaceSettingsUpdate(BaseModel):
     branding_primary_color: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
+    security_preferences: Optional[str] = None
 
 
 class WorkspaceFavoriteCreate(BaseModel):

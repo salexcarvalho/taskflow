@@ -57,15 +57,16 @@ def create_checkout_session(
     success_url: str,
     cancel_url: str,
     customer_id: Optional[str] = None,
+    price_id: Optional[str] = None,
 ) -> dict[str, Any]:
     client = _get_stripe_client()
-    price_id = resolve_price_id(plan_code)
+    resolved_price_id = price_id or resolve_price_id(plan_code)
 
     session = client.checkout.Session.create(
         mode="subscription",
         customer=customer_id,
         customer_email=None if customer_id else customer_email,
-        line_items=[{"price": price_id, "quantity": 1}],
+        line_items=[{"price": resolved_price_id, "quantity": 1}],
         success_url=success_url,
         cancel_url=cancel_url,
         allow_promotion_codes=True,
@@ -79,7 +80,7 @@ def create_checkout_session(
         "session_id": session.id,
         "customer_id": session.customer,
         "subscription_id": session.subscription,
-        "price_id": price_id,
+        "price_id": resolved_price_id,
     }
 
 

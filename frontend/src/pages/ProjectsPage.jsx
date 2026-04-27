@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
+import AiFieldAssistButton from '../components/ai/AiFieldAssistButton'
+import * as clientsApi from '../api/clients'
 import * as projectsApi from '../api/projects'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
@@ -40,6 +42,7 @@ const statusLabel = {
 export default function ProjectsPage() {
   const [showModal, setShowModal] = useState(false)
   const [editingProject, setEditingProject] = useState(null)
+  const [aiFeedback, setAiFeedback] = useState('')
   const queryClient = useQueryClient()
   const { activeWorkspaceId } = useAuth()
   const { toggleFavorite, isFavorite } = useUI()
@@ -47,7 +50,9 @@ export default function ProjectsPage() {
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     defaultValues: {
@@ -68,6 +73,12 @@ export default function ProjectsPage() {
   const { data: projects = [], isLoading } = useQuery({
     queryKey: ['projects', activeWorkspaceId],
     queryFn: () => projectsApi.getProjects(activeWorkspaceId),
+    enabled: Boolean(activeWorkspaceId),
+  })
+
+  const { data: clients = [] } = useQuery({
+    queryKey: ['clients', activeWorkspaceId, 'project-select'],
+    queryFn: () => clientsApi.getClients(activeWorkspaceId),
     enabled: Boolean(activeWorkspaceId),
   })
 
@@ -150,6 +161,7 @@ export default function ProjectsPage() {
 
   const openCreateModal = () => {
     setEditingProject(null)
+    setAiFeedback('')
     reset({
       title: '',
       description: '',
@@ -168,6 +180,7 @@ export default function ProjectsPage() {
 
   const openEditModal = (project) => {
     setEditingProject(project)
+    setAiFeedback('')
     reset({
       title: project.title || '',
       description: project.description || '',
@@ -190,6 +203,10 @@ export default function ProjectsPage() {
       deleteMutation.mutate(planId)
     }
   }
+
+  const selectedClientName = editingProject?.client_name || ''
+  const clientOptions = clients.slice().sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+  const hasLegacyClient = selectedClientName && !clientOptions.some((client) => client.name === selectedClientName)
 
   return (
     <div className="space-y-6">
@@ -338,9 +355,19 @@ export default function ProjectsPage() {
               ) : null}
 
               <div>
-                <label htmlFor="project-title" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Título
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="project-title" className="block text-sm font-semibold text-slate-700">
+                    Título
+                  </label>
+                  <AiFieldAssistButton
+                    workspaceId={activeWorkspaceId}
+                    resourceType="project"
+                    targetField="title"
+                    getValues={getValues}
+                    setValue={setValue}
+                    onFeedback={setAiFeedback}
+                  />
+                </div>
                 <input
                   id="project-title"
                   className="input"
@@ -351,9 +378,19 @@ export default function ProjectsPage() {
               </div>
 
               <div>
-                <label htmlFor="project-description" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Descrição
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="project-description" className="block text-sm font-semibold text-slate-700">
+                    Descrição
+                  </label>
+                  <AiFieldAssistButton
+                    workspaceId={activeWorkspaceId}
+                    resourceType="project"
+                    targetField="description"
+                    getValues={getValues}
+                    setValue={setValue}
+                    onFeedback={setAiFeedback}
+                  />
+                </div>
                 <textarea
                   id="project-description"
                   rows={3}
@@ -362,6 +399,12 @@ export default function ProjectsPage() {
                   {...register('description')}
                 />
               </div>
+
+              {aiFeedback ? (
+                <div className={`rounded-lg border px-3 py-2 text-sm ${aiFeedback.includes('Não foi') || aiFeedback.includes('Selecione') || aiFeedback.includes('Preencha') ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-teal-200 bg-teal-50 text-teal-800'}`}>
+                  {aiFeedback}
+                </div>
+              ) : null}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -408,7 +451,16 @@ export default function ProjectsPage() {
                   <label htmlFor="project-client" className="mb-1.5 block text-sm font-semibold text-slate-700">
                     Cliente
                   </label>
-                  <input id="project-client" className="input" placeholder="Nome do cliente" {...register('client_name')} />
+                  <select id="project-client" className="input" {...register('client_name')}>
+                    <option value="">Sem cliente</option>
+                    {hasLegacyClient ? <option value={selectedClientName}>{selectedClientName}</option> : null}
+                    {clientOptions.map((client) => (
+                      <option key={client.id} value={client.name}>{client.name}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Use um cliente cadastrado na área de Clientes para manter o projeto vinculado ao cadastro oficial.
+                  </p>
                 </div>
 
                 <div>

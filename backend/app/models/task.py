@@ -79,6 +79,10 @@ class Task(Base):
         "TaskComment", back_populates="task", cascade="all, delete-orphan"
     )
 
+    @property
+    def assignee_name(self) -> str | None:
+        return self.assignee.name if self.assignee else None
+
 
 class TaskHistory(Base):
     __tablename__ = "task_history"

@@ -32,9 +32,18 @@ class UserResponse(BaseModel):
     email: str
     role: str
     is_active: bool
+    bootstrap: Optional["BootstrapContext"] = None
 
     class Config:
         from_attributes = True
+
+
+class BootstrapContext(BaseModel):
+    active_workspace_id: Optional[int] = None
+    default_workspace_id: Optional[int] = None
+    has_active_workspace: bool = False
+    is_seeded_admin: bool = False
+    should_complete_onboarding: bool = False
 
 
 class UserProfileResponse(BaseModel):
@@ -43,6 +52,7 @@ class UserProfileResponse(BaseModel):
     email: str
     role: str
     is_active: bool
+    bootstrap: Optional[BootstrapContext] = None
     cpf: Optional[str] = None
     phone_primary: Optional[str] = None
     phone_secondary: Optional[str] = None
@@ -264,3 +274,6 @@ class UserProfileUpdateRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=8)
     new_password: str = Field(..., min_length=8)
+
+
+UserResponse.model_rebuild()

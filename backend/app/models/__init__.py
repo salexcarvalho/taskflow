@@ -18,11 +18,13 @@ from app.models.ai import (
     WorkspaceAIUsageDaily,
 )
 from app.models.billing import (
+    BillingCatalogPlan,
     WorkspacePlan,
     PlanEntitlement,
     BillingEvent,
     SubscriptionLimit,
 )
+from app.models.client import Client
 from app.models.favorite import WorkspaceFavorite
 
 __all__ = [
@@ -51,9 +53,11 @@ __all__ = [
     "AIInsight",
     "WorkspaceAIBudget",
     "WorkspaceAIUsageDaily",
+    "BillingCatalogPlan",
     "WorkspacePlan",
     "PlanEntitlement",
     "BillingEvent",
     "SubscriptionLimit",
+    "Client",
     "WorkspaceFavorite",
 ]

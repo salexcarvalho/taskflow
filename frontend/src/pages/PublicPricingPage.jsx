@@ -1,92 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-
-const PLANS = [
-  {
-    code: 'free',
-    name: 'Free',
-    monthly: 0,
-    annual: 0,
-    badge: null,
-    highlight: false,
-    buttonLabel: 'Começar grátis',
-    description: 'Para quem está começando e quer explorar o TaskFlow sem compromisso.',
-    features: [
-      '1 workspace',
-      '5 membros',
-      '1 GB de storage',
-      'Boards básicos',
-      'Até 50 tarefas',
-    ],
-    absent: [
-      'Relatórios avançados',
-      'Integrações',
-      'RBAC avançado',
-    ],
-  },
-  {
-    code: 'pro',
-    name: 'Pro',
-    monthly: 49,
-    annual: 470,
-    badge: 'Mais popular',
-    highlight: true,
-    buttonLabel: 'Assinar Pro',
-    description: 'Para times que precisam de mais poder, colaboração e integrações.',
-    features: [
-      '3 workspaces',
-      '25 membros',
-      '10 GB de storage',
-      'Boards ilimitados',
-      'Relatórios avançados',
-      'Integrações',
-    ],
-    absent: [
-      'RBAC avançado',
-      'Acesso à API',
-    ],
-  },
-  {
-    code: 'business',
-    name: 'Business',
-    monthly: 149,
-    annual: 1430,
-    badge: null,
-    highlight: false,
-    buttonLabel: 'Assinar Business',
-    description: 'Para organizações que precisam de controle granular e escalabilidade.',
-    features: [
-      '10 workspaces',
-      '100 membros',
-      '50 GB de storage',
-      'RBAC avançado',
-      'Acesso à API',
-      'SSO / SAML',
-      'Suporte prioritário',
-    ],
-    absent: [],
-  },
-  {
-    code: 'enterprise',
-    name: 'Enterprise',
-    monthly: null,
-    annual: null,
-    badge: null,
-    highlight: false,
-    buttonLabel: 'Falar com vendas',
-    description: 'Solução sob medida com SLA dedicado, onboarding e suporte 24/7.',
-    features: [
-      'Workspaces ilimitados',
-      'Membros ilimitados',
-      'Storage ilimitado',
-      'SLA dedicado',
-      'Onboarding customizado',
-      'Contrato enterprise',
-      'Suporte 24/7',
-    ],
-    absent: [],
-  },
-]
+import * as billingApi from '../api/billing'
+import { getAnnualDiscount, normalizePlanCatalog } from '../lib/planCatalog'
 
 const FAQ = [
   {
@@ -128,14 +44,14 @@ function CrossIcon() {
 }
 
 function PriceDisplay({ plan, annual }) {
-  if (plan.monthly === null) {
+  if (plan.monthly_price_brl === null) {
     return (
       <div className="mt-3 mb-1">
         <span className="font-heading text-3xl font-extrabold" style={{ color: '#2a3434' }}>Sob consulta</span>
       </div>
     )
   }
-  if (plan.monthly === 0) {
+  if (plan.monthly_price_brl === 0) {
     return (
       <div className="mt-3 mb-1">
         <span className="font-heading text-3xl font-extrabold" style={{ color: '#2a3434' }}>Grátis</span>
@@ -144,8 +60,8 @@ function PriceDisplay({ plan, annual }) {
     )
   }
   if (annual) {
-    const monthlyFromAnnual = Math.round(plan.annual / 12)
-    const discount = Math.round(100 - (plan.annual / (plan.monthly * 12)) * 100)
+    const monthlyFromAnnual = Math.round(plan.annual_price_brl / 12)
+    const discount = getAnnualDiscount(plan)
     return (
       <div className="mt-3 mb-1">
         <span className="font-heading text-3xl font-extrabold" style={{ color: '#2a3434' }}>
@@ -153,7 +69,7 @@ function PriceDisplay({ plan, annual }) {
         </span>
         <span className="text-sm ml-1" style={{ color: '#566161' }}>/mês</span>
         <p className="mt-1 text-xs" style={{ color: '#566161' }}>
-          Cobrado R$ {plan.annual}/ano —{' '}
+          Cobrado R$ {plan.annual_price_brl}/ano —{' '}
           <span className="font-bold" style={{ color: '#1b6969' }}>{discount}% off</span>
         </p>
       </div>
@@ -162,7 +78,7 @@ function PriceDisplay({ plan, annual }) {
   return (
     <div className="mt-3 mb-1">
       <span className="font-heading text-3xl font-extrabold" style={{ color: '#2a3434' }}>
-        R$ {plan.monthly}
+        R$ {plan.monthly_price_brl}
       </span>
       <span className="text-sm ml-1" style={{ color: '#566161' }}>/mês</span>
       <p className="mt-1 text-xs" style={{ color: '#566161' }}>Cobrado mensalmente</p>
@@ -173,10 +89,12 @@ function PriceDisplay({ plan, annual }) {
 function FaqItem({ q, a }) {
   const [open, setOpen] = useState(false)
   return (
-    <div
+    <button
+      type="button"
       className="rounded-xl p-5 cursor-pointer transition-all"
       style={{ background: open ? '#ffffff' : '#f6faf9', border: '1px solid #d9e5e4' }}
-      onClick={() => setOpen(v => !v)}
+      onClick={() => setOpen((value) => !value)}
+      aria-expanded={open}
     >
       <div className="flex items-center justify-between gap-4">
         <p className="font-semibold text-sm" style={{ color: '#2a3434' }}>{q}</p>
@@ -192,16 +110,32 @@ function FaqItem({ q, a }) {
       {open && (
         <p className="mt-3 text-sm leading-relaxed" style={{ color: '#566161' }}>{a}</p>
       )}
-    </div>
+    </button>
   )
 }
 
 export default function PublicPricingPage() {
   const [annual, setAnnual] = useState(false)
   const navigate = useNavigate()
+  const plansQuery = useQuery({
+    queryKey: ['billing', 'public-plans'],
+    queryFn: billingApi.getPlans,
+  })
+
+  const plans = useMemo(() => normalizePlanCatalog(plansQuery.data), [plansQuery.data])
+  const monthlyToggleStyle = annual
+    ? { background: 'transparent', color: '#566161' }
+    : { background: '#1b6969', color: '#e0fffe', boxShadow: '0 4px 12px rgba(27,105,105,0.3)' }
+  const annualToggleStyle = annual
+    ? { background: '#1b6969', color: '#e0fffe', boxShadow: '0 4px 12px rgba(27,105,105,0.3)' }
+    : { background: 'transparent', color: '#566161' }
+  const annualBadgeStyle = {
+    background: annual ? 'rgba(168,239,238,0.3)' : '#1b6969',
+    color: '#e0fffe',
+  }
 
   const handleSelect = (plan) => {
-    if (plan.code === 'enterprise') {
+    if (plan.contact_sales || plan.monthly_price_brl == null) {
       window.open('mailto:vendas@taskflow.com?subject=Enterprise%20Plan', '_blank', 'noopener,noreferrer')
       return
     }
@@ -271,24 +205,20 @@ export default function PublicPricingPage() {
               type="button"
               onClick={() => setAnnual(false)}
               className="px-5 py-2 rounded-full text-sm font-bold transition-all"
-              style={!annual
-                ? { background: '#1b6969', color: '#e0fffe', boxShadow: '0 4px 12px rgba(27,105,105,0.3)' }
-                : { background: 'transparent', color: '#566161' }}
+              style={monthlyToggleStyle}
             >
               Mensal
             </button>
             <button
               type="button"
               onClick={() => setAnnual(true)}
-              className="px-5 py-2 rounded-full text-sm font-bold transition-all flex items-center gap-2"
-              style={annual
-                ? { background: '#1b6969', color: '#e0fffe', boxShadow: '0 4px 12px rgba(27,105,105,0.3)' }
-                : { background: 'transparent', color: '#566161' }}
+              className="px-5 py-2 rounded-full text-sm font-bold transition-all flex items-center"
+              style={annualToggleStyle}
             >
               Anual
               <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase"
-                style={{ background: annual ? 'rgba(168,239,238,0.3)' : '#1b6969', color: annual ? '#e0fffe' : '#e0fffe' }}
+                className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase"
+                style={annualBadgeStyle}
               >
                 -20%
               </span>
@@ -298,8 +228,18 @@ export default function PublicPricingPage() {
 
         {/* ── Cards de planos ── */}
         <section id="planos" className="px-6 lg:px-16 pb-16">
+          {plansQuery.isError ? (
+            <div className="mx-auto mb-5 max-w-6xl rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: '#fecaca', background: '#fff1f2', color: '#be123c' }}>
+              Não foi possível carregar o catálogo de planos agora. {plansQuery.error?.response?.data?.detail || plansQuery.error?.message || 'Erro inesperado.'}
+            </div>
+          ) : null}
+
+          {plansQuery.isLoading ? (
+            <p className="mx-auto mb-5 max-w-6xl text-sm" style={{ color: '#566161' }}>Carregando catálogo de planos...</p>
+          ) : null}
+
           <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-            {PLANS.map((plan) => (
+            {plans.map((plan) => (
               <div
                 key={plan.code}
                 className="relative flex flex-col rounded-2xl p-7 transition-all"
@@ -354,7 +294,7 @@ export default function PublicPricingPage() {
                     ? { background: '#a8efee', color: '#025d5d' }
                     : { background: 'linear-gradient(90deg,#1b6969,#025d5d)', color: '#e0fffe', boxShadow: '0 6px 18px rgba(27,105,105,0.25)' }}
                 >
-                  {plan.buttonLabel}
+                  {plan.button_label}
                 </button>
 
                 <div
@@ -371,7 +311,7 @@ export default function PublicPricingPage() {
                       <span style={{ color: plan.highlight ? 'rgba(224,255,254,0.9)' : '#2a3434' }}>{f}</span>
                     </li>
                   ))}
-                  {plan.absent.map((f) => (
+                  {plan.absent_features.map((f) => (
                     <li key={f} className="flex items-start gap-2.5 text-sm">
                       <span style={{ color: plan.highlight ? 'rgba(168,239,238,0.35)' : '#d9e5e4', marginTop: '1px' }}>
                         <CrossIcon />
@@ -383,6 +323,12 @@ export default function PublicPricingPage() {
               </div>
             ))}
           </div>
+
+          {!plansQuery.isLoading && !plansQuery.isError && plans.length === 0 ? (
+            <div className="mx-auto mt-5 max-w-6xl rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: '#d9e5e4', background: '#ffffff', color: '#566161' }}>
+              Nenhum plano ativo disponível no catálogo atual.
+            </div>
+          ) : null}
         </section>
 
         {/* ── Social proof ── */}

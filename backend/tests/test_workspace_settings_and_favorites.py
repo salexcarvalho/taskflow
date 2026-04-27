@@ -75,6 +75,7 @@ def test_workspace_settings_get_and_update(db_session):
             branding_primary_color="#2563eb",
             theme_preference="dark",
             focus_timer_preferences='{"alert30": true, "alert60": true, "autoStart": false}',
+            security_preferences='{"require_admin_2fa": true, "session_timeout_minutes": 60}',
         ),
         db_session,
         owner,
@@ -84,6 +85,7 @@ def test_workspace_settings_get_and_update(db_session):
     assert updated.branding_logo_url == "data:image/png;base64,abc"
     assert updated.branding_primary_color == "#2563eb"
     assert updated.theme_preference == "dark"
+    assert updated.security_preferences == '{"require_admin_2fa": true, "session_timeout_minutes": 60}'
 
 
 def test_workspace_favorites_crud(db_session):

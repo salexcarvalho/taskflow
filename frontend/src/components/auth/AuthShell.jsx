@@ -12,6 +12,7 @@ function BrandMark() {
 export default function AuthShell({
   eyebrow,
   title,
+  titleClassName,
   description,
   quote,
   quoteAuthor,
@@ -59,7 +60,7 @@ export default function AuthShell({
                       {eyebrow}
                     </p>
                   ) : null}
-                  <h2 className="text-balance text-3xl font-heading font-bold text-[color:var(--text-primary)] sm:text-4xl">
+                  <h2 className={clsx('text-balance text-3xl font-heading font-bold text-[color:var(--text-primary)] sm:text-4xl', titleClassName)}>
                     {title}
                   </h2>
                   {description ? (

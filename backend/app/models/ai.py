@@ -13,6 +13,7 @@ class AIProvider(Base):
     base_url = Column(String(255), nullable=False)
     enabled = Column(Integer, default=1)
     default_model = Column(String(100))
+    api_key = Column(Text)
     created_at = Column(DateTime, server_default=func.now())
 
 

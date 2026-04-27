@@ -17,13 +17,12 @@ from app.routers import (
     focus,
     ai,
     billing,
+    clients,
     rbac,
     audit,
     notifications,
 )
-from app.models.user import User
-from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
-from app.services.auth_service import get_password_hash
+from app.services.bootstrap_service import ensure_default_admin
 from app.services.notification_service import process_outbox_batch
 
 
@@ -105,6 +104,7 @@ app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(focus.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")
 app.include_router(billing.router, prefix="/api/v1")
+app.include_router(clients.router, prefix="/api/v1")
 app.include_router(rbac.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
@@ -118,68 +118,7 @@ def seed_admin():
 
     db = SessionLocal()
     try:
-        admin_user = None
-        existing = (
-            db.query(User).filter(User.email == settings.DEFAULT_ADMIN_EMAIL).first()
-        )
-        if not existing:
-            admin = User(
-                name="Administrador",
-                email=settings.DEFAULT_ADMIN_EMAIL,
-                password_hash=get_password_hash(settings.DEFAULT_ADMIN_PASSWORD),
-                role="super_admin",
-            )
-            db.add(admin)
-            db.commit()
-            db.refresh(admin)
-            admin_user = admin
-        elif existing.role == "admin":
-            # Migração suave de ambiente legado para perfil SaaS com super_admin de plataforma.
-            existing.role = "super_admin"
-            db.commit()
-            db.refresh(existing)
-            admin_user = existing
-        else:
-            admin_user = existing
-
-        # Garante workspace/membership operacional para não quebrar UX do usuário seed.
-        has_membership = (
-            db.query(WorkspaceMember)
-            .filter(
-                WorkspaceMember.user_id == admin_user.id,
-                WorkspaceMember.status == MemberStatus.ACTIVE.value,
-            )
-            .count()
-            > 0
-        )
-        if not has_membership:
-            base_slug = f"default-{admin_user.id}"
-            slug = base_slug
-            suffix = 1
-            while db.query(Workspace).filter(Workspace.slug == slug).first():
-                suffix += 1
-                slug = f"{base_slug}-{suffix}"
-
-            workspace = Workspace(
-                name="Default Workspace",
-                slug=slug,
-                description="Workspace inicial criado automaticamente para o usuário seed.",
-                owner_id=admin_user.id,
-                is_active=1,
-            )
-            db.add(workspace)
-            db.commit()
-            db.refresh(workspace)
-
-            membership = WorkspaceMember(
-                workspace_id=workspace.id,
-                user_id=admin_user.id,
-                role=MemberRole.OWNER.value,
-                status=MemberStatus.ACTIVE.value,
-                invited_by=admin_user.id,
-            )
-            db.add(membership)
-            db.commit()
+        ensure_default_admin(db)
     finally:
         db.close()
 

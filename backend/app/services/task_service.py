@@ -1,10 +1,16 @@
 from datetime import datetime
 from typing import Optional, List
+import unicodedata
 from sqlalchemy.orm import Session
 
 from app.models.task import Task, TaskHistory
 from app.models.board import BoardColumn
-from app.schemas.task import TaskCreate, TaskUpdate, TaskMove
+from app.schemas.task import TaskCreate, TaskStatus, TaskUpdate, TaskMove
+
+
+ACTIVE_OPEN_STATUSES = {"backlog", "planned", "open"}
+CANCELED_STATUSES = {"canceled", "cancelled"}
+VALID_TASK_STATUSES = {status.value for status in TaskStatus}
 
 
 def _normalize_status(value: Optional[str]) -> Optional[str]:
@@ -13,6 +19,110 @@ def _normalize_status(value: Optional[str]) -> Optional[str]:
     if value == "cancelled":
         return "canceled"
     return value
+
+
+def _normalize_text_token(value: Optional[str]) -> str:
+    normalized = unicodedata.normalize("NFKD", str(value or ""))
+    return normalized.encode("ascii", "ignore").decode("ascii").strip().lower()
+
+
+def infer_status_from_column_name(name: Optional[str]) -> Optional[str]:
+    normalized_name = _normalize_text_token(name)
+    if not normalized_name:
+        return None
+
+    if "backlog" in normalized_name:
+        return "backlog"
+    if any(token in normalized_name for token in ("planejad", "planned")):
+        return "planned"
+    if any(token in normalized_name for token in ("a fazer", "todo", "to do", "open", "aberta", "fila")):
+        return "open"
+    if any(token in normalized_name for token in ("progresso", "andamento", "progress", "doing", "wip", "exec")):
+        return "in_progress"
+    if any(token in normalized_name for token in ("revis", "review", "qa", "homolog")):
+        return "review"
+    if any(token in normalized_name for token in ("bloque", "block", "imped")):
+        return "blocked"
+    if any(token in normalized_name for token in ("concl", "done", "final", "entreg", "dom")):
+        return "done"
+    if "cancel" in normalized_name:
+        return "canceled"
+    return None
+
+
+def resolve_board_column_status(column: Optional[BoardColumn]) -> Optional[str]:
+    if not column:
+        return None
+
+    explicit_status = _normalize_status(getattr(column, "status", None))
+    if explicit_status in VALID_TASK_STATUSES:
+        return explicit_status
+
+    inferred_status = infer_status_from_column_name(getattr(column, "name", None))
+    if inferred_status in VALID_TASK_STATUSES:
+        return inferred_status
+
+    return None
+
+
+def _get_board_column(db: Session, column_id: Optional[int]) -> Optional[BoardColumn]:
+    if not column_id:
+        return None
+    return db.query(BoardColumn).filter(BoardColumn.id == column_id).first()
+
+
+def _add_task_history(
+    db: Session,
+    task_id: int,
+    user_id: int,
+    field: str,
+    old_value: Optional[str],
+    new_value: Optional[str],
+) -> None:
+    db.add(
+        TaskHistory(
+            task_id=task_id,
+            user_id=user_id,
+            field=field,
+            old_value=old_value,
+            new_value=new_value,
+        )
+    )
+
+
+def _sync_task_status_from_column(
+    db: Session,
+    task: Task,
+    column_id: Optional[int],
+    user_id: int,
+) -> Optional[str]:
+    target_column = _get_board_column(db, column_id)
+    resolved_status = resolve_board_column_status(target_column)
+    if resolved_status and task.status != resolved_status:
+        previous_status = task.status
+        task.status = resolved_status
+        _add_task_history(
+            db,
+            task.id,
+            user_id,
+            "status",
+            str(previous_status) if previous_status else None,
+            resolved_status,
+        )
+    return resolved_status
+
+
+def _collect_task_changes(task: Task, update_payload: dict) -> list[tuple[str, Optional[str], Optional[str]]]:
+    changes = []
+    for field, new_value in update_payload.items():
+        normalized_value = _enum_value(new_value)
+        if field == "status":
+            normalized_value = _normalize_status(normalized_value)
+        old_value = getattr(task, field)
+        if old_value != normalized_value:
+            changes.append((field, old_value, normalized_value))
+            setattr(task, field, normalized_value)
+    return changes
 
 
 def _enum_value(value):
@@ -28,14 +138,17 @@ def create_task(
     workspace_id: int,
 ) -> Task:
     column_id = task_data.column_id
+    target_column = None
     if not column_id:
-        first_col = (
+        target_column = (
             db.query(BoardColumn)
             .filter(BoardColumn.board_id == task_data.board_id)
             .order_by(BoardColumn.position)
             .first()
         )
-        column_id = first_col.id if first_col else None
+        column_id = target_column.id if target_column else None
+    else:
+        target_column = _get_board_column(db, column_id)
 
     max_position = (
         db.query(Task)
@@ -53,7 +166,7 @@ def create_task(
         reporter_id=reporter_id,
         parent_task_id=task_data.parent_task_id,
         priority=_enum_value(task_data.priority) or "medium",
-        status=_normalize_status(task_data.status) or "open",
+        status=_normalize_status(task_data.status) or resolve_board_column_status(target_column) or "open",
         position=max_position,
         start_date=task_data.start_date,
         due_date=task_data.due_date,
@@ -132,28 +245,25 @@ def get_task_by_id(db: Session, task_id: int) -> Optional[Task]:
 
 
 def update_task(db: Session, task: Task, task_data: TaskUpdate, user_id: int) -> Task:
-    changes = []
-
-    for field, new_value in task_data.model_dump(exclude_unset=True).items():
-        new_value = _enum_value(new_value)
-        if field == "status":
-            new_value = _normalize_status(new_value)
-        old_value = getattr(task, field)
-        if old_value != new_value:
-            changes.append((field, old_value, new_value))
-            setattr(task, field, new_value)
+    update_payload = task_data.model_dump(exclude_unset=True)
+    has_explicit_status = "status" in update_payload
+    has_column_change = "column_id" in update_payload
+    changes = _collect_task_changes(task, update_payload)
 
     if changes:
-        task.updated_at = datetime.utcnow()
+        task.updated_at = datetime.now()
         for field, old_val, new_val in changes:
-            history = TaskHistory(
-                task_id=task.id,
-                user_id=user_id,
-                field=field,
-                old_value=str(old_val) if old_val else None,
-                new_value=str(new_val) if new_val else None,
+            _add_task_history(
+                db,
+                task.id,
+                user_id,
+                field,
+                str(old_val) if old_val else None,
+                str(new_val) if new_val else None,
             )
-            db.add(history)
+
+    if has_column_change and not has_explicit_status:
+        _sync_task_status_from_column(db, task, task.column_id, user_id)
 
     db.commit()
     db.refresh(task)
@@ -177,16 +287,17 @@ def move_task(db: Session, task: Task, move_data: TaskMove, user_id: int) -> Tas
 
     task.column_id = move_data.column_id
     task.position = move_data.position
-    task.updated_at = datetime.utcnow()
+    task.updated_at = datetime.now()
 
-    history = TaskHistory(
-        task_id=task.id,
-        user_id=user_id,
-        field="move",
-        old_value=f"col:{old_column_id},pos:{old_position}",
-        new_value=f"col:{move_data.column_id},pos:{move_data.position}",
+    _add_task_history(
+        db,
+        task.id,
+        user_id,
+        "move",
+        f"col:{old_column_id},pos:{old_position}",
+        f"col:{move_data.column_id},pos:{move_data.position}",
     )
-    db.add(history)
+    _sync_task_status_from_column(db, task, move_data.column_id, user_id)
 
     db.commit()
     db.refresh(task)
@@ -197,7 +308,7 @@ def delete_task(db: Session, task: Task, hard: bool = False) -> None:
     if hard:
         db.delete(task)
     else:
-        task.deleted_at = datetime.utcnow()
+        task.deleted_at = datetime.now()
     db.commit()
 
 

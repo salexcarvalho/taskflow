@@ -9,6 +9,7 @@ from app.models.ai import AIInsight, AIUsageLog, WorkspaceAIBudget, WorkspaceAIU
 from app.models.audit import AuditLog, Notification
 from app.models.billing import BillingEvent, SubscriptionLimit, WorkspacePlan
 from app.models.board import Board, BoardColumn
+from app.models.client import Client
 from app.models.focus import FocusSession, FocusSessionEvent
 from app.models.plan import Plan, PlanObjective, PlanTask
 from app.models.task import Task
@@ -210,6 +211,7 @@ def upsert_board_column(
     name: str,
     position: int,
     color: str,
+    status: str | None = None,
 ) -> BoardColumn:
     column = (
         db.query(BoardColumn)
@@ -225,6 +227,7 @@ def upsert_board_column(
             name=name,
             position=position,
             color=color,
+            status=status,
         )
         db.add(column)
         db.flush()
@@ -232,61 +235,113 @@ def upsert_board_column(
 
     column.position = position
     column.color = color
+    column.status = status
     db.flush()
     return column
+
+
+def get_or_create_client(
+    db: Session,
+    *,
+    workspace_id: int,
+    name: str,
+    company_name: str | None = None,
+    email: str | None = None,
+    phone: str | None = None,
+    document: str | None = None,
+    notes: str | None = None,
+    is_active: bool = True,
+) -> Client:
+    client = (
+        db.query(Client)
+        .filter(
+            Client.workspace_id == workspace_id,
+            Client.name == name,
+        )
+        .first()
+    )
+    if not client:
+        client = Client(
+            workspace_id=workspace_id,
+            name=name,
+            company_name=company_name,
+            email=email,
+            phone=phone,
+            document=document,
+            notes=notes,
+            is_active=is_active,
+        )
+        db.add(client)
+        db.flush()
+        return client
+
+    client.company_name = company_name
+    client.email = email
+    client.phone = phone
+    client.document = document
+    client.notes = notes
+    client.is_active = is_active
+    db.flush()
+    return client
+
+
+def _resolve_task_project_id(
+    db: Session,
+    *,
+    workspace_id: int,
+    reporter_id: int,
+    project_id: int | None,
+) -> int:
+    if project_id is not None:
+        return project_id
+
+    default_plan = (
+        db.query(Plan)
+        .filter(
+            Plan.workspace_id == workspace_id,
+            Plan.is_default == 1,
+        )
+        .order_by(Plan.id.asc())
+        .first()
+    )
+    if default_plan is None:
+        default_plan = (
+            db.query(Plan)
+            .filter(Plan.workspace_id == workspace_id)
+            .order_by(Plan.id.asc())
+            .first()
+        )
+    if default_plan is None:
+        default_plan = Plan(
+            workspace_id=workspace_id,
+            owner_id=reporter_id,
+            title="Backlog",
+            description="Projeto padrão para seeds",
+            status="active",
+            is_default=1,
+        )
+        db.add(default_plan)
+        db.flush()
+
+    return default_plan.id
 
 
 def get_or_create_task(
     db: Session,
     *,
     workspace_id: int,
-    board_id: int,
-    column_id: int,
-    title: str,
-    description: str | None,
     reporter_id: int,
-    assignee_id: int | None,
-    status: str,
-    priority: str,
-    position: int = 0,
-    due_date=None,
-    tags=None,
+    task_payload: dict,
     project_id: int | None = None,
 ) -> Task:
-    if project_id is None:
-        default_plan = (
-            db.query(Plan)
-            .filter(
-                Plan.workspace_id == workspace_id,
-                Plan.is_default == 1,
-            )
-            .order_by(Plan.id.asc())
-            .first()
-        )
-        if default_plan is None:
-            default_plan = (
-                db.query(Plan)
-                .filter(Plan.workspace_id == workspace_id)
-                .order_by(Plan.id.asc())
-                .first()
-            )
-        if default_plan is None:
-            default_plan = Plan(
-                workspace_id=workspace_id,
-                owner_id=reporter_id,
-                title="Backlog",
-                description="Projeto padrão para seeds",
-                status="active",
-                is_default=1,
-            )
-            db.add(default_plan)
-            db.flush()
-        project_id = default_plan.id if default_plan else None
-
-    if project_id is None:
-        raise RuntimeError(
-            f"Não foi possível resolver project_id para workspace_id={workspace_id}"
-        )
+    title = task_payload["title"]
+    details = task_payload.get("details") or {}
+    resolved_project_id = _resolve_task_project_id(
+        db,
+        workspace_id=workspace_id,
+        reporter_id=reporter_id,
+        project_id=project_id,
+    )
 
     task = (
         db.query(Task)
@@ -300,34 +355,48 @@ def get_or_create_task(
     if not task:
         task = Task(
             workspace_id=workspace_id,
-            board_id=board_id,
-            column_id=column_id,
+            board_id=task_payload["board_id"],
+            column_id=task_payload["column_id"],
             title=title,
-            description=description,
+            description=task_payload.get("description"),
             reporter_id=reporter_id,
-            assignee_id=assignee_id,
-            status=status,
-            priority=priority,
-            position=position,
-            due_date=due_date,
-            tags=tags or [],
-            project_id=project_id,
+            assignee_id=task_payload.get("assignee_id"),
+            status=task_payload["status"],
+            priority=task_payload["priority"],
+            position=task_payload.get("position", 0),
+            start_date=details.get("start_date"),
+            due_date=task_payload.get("due_date"),
+            tags=task_payload.get("tags") or [],
+            checklist=details.get("checklist") or [],
+            watcher_user_ids=details.get("watcher_user_ids") or [],
+            estimated_time_minutes=details.get("estimated_time_minutes"),
+            actual_time_minutes=details.get("actual_time_minutes"),
+            is_blocked=details.get("is_blocked", 0),
+            parent_task_id=details.get("parent_task_id"),
+            project_id=resolved_project_id,
         )
         db.add(task)
         db.flush()
         return task
 
-    task.board_id = board_id
-    task.column_id = column_id
-    task.description = description
+    task.board_id = task_payload["board_id"]
+    task.column_id = task_payload["column_id"]
+    task.description = task_payload.get("description")
     task.reporter_id = reporter_id
-    task.assignee_id = assignee_id
-    task.status = status
-    task.priority = priority
-    task.position = position
-    task.due_date = due_date
-    task.tags = tags or []
-    task.project_id = project_id
+    task.assignee_id = task_payload.get("assignee_id")
+    task.status = task_payload["status"]
+    task.priority = task_payload["priority"]
+    task.position = task_payload.get("position", 0)
+    task.start_date = details.get("start_date")
+    task.due_date = task_payload.get("due_date")
+    task.tags = task_payload.get("tags") or []
+    task.checklist = details.get("checklist") or []
+    task.watcher_user_ids = details.get("watcher_user_ids") or []
+    task.estimated_time_minutes = details.get("estimated_time_minutes")
+    task.actual_time_minutes = details.get("actual_time_minutes")
+    task.is_blocked = details.get("is_blocked", 0)
+    task.parent_task_id = details.get("parent_task_id")
+    task.project_id = resolved_project_id
     task.deleted_at = None
     db.flush()
     return task
@@ -868,6 +937,7 @@ def reset_seed_data(
     task_ids: list[int] = []
     plan_ids: list[int] = []
     focus_ids: list[int] = []
+    client_ids: list[int] = []
 
     if workspace_ids:
         board_ids = [row.id for row in db.query(Board.id).filter(Board.workspace_id.in_(workspace_ids)).all()]
@@ -876,6 +946,9 @@ def reset_seed_data(
         focus_ids = [
             row.id
             for row in db.query(FocusSession.id).filter(FocusSession.workspace_id.in_(workspace_ids)).all()
+        ]
+        client_ids = [
+            row.id for row in db.query(Client.id).filter(Client.workspace_id.in_(workspace_ids)).all()
         ]
 
         if focus_ids:
@@ -935,6 +1008,8 @@ def reset_seed_data(
         db.query(WorkspacePlan).filter(WorkspacePlan.workspace_id.in_(workspace_ids)).delete(
             synchronize_session=False
         )
+        if client_ids:
+            db.query(Client).filter(Client.id.in_(client_ids)).delete(synchronize_session=False)
         db.query(BillingEvent).filter(BillingEvent.workspace_id.in_(workspace_ids)).delete(
             synchronize_session=False
         )

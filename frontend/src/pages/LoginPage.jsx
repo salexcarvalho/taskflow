@@ -43,7 +43,11 @@ export default function LoginPage() {
   const onSubmit = async (data) => {
     try {
       setError('')
-      await login(data.email, data.password)
+      const result = await login(data.email, data.password)
+      if (result?.user?.bootstrap?.should_complete_onboarding) {
+        navigate('/onboarding/plans?new=1&source=bootstrap')
+        return
+      }
       navigate('/dashboard')
     } catch (err) {
       setError(err.response?.data?.detail || 'Não foi possível fazer login.')
@@ -54,7 +58,8 @@ export default function LoginPage() {
     <AuthShell
       eyebrow="Acesso seguro"
       title="Entrar no TaskFlow"
-      description="Use suas credenciais para abrir seu workspace e continuar o fluxo de execução."
+      titleClassName="text-slate-700"
+      description="Acesse seu workspace e retome o fluxo com contexto, sem precisar recomeçar sua organização."
       quote="Menos troca de contexto, mais entregas. Entre e continue de onde parou."
       quoteAuthor="Produtividade orientada por foco"
       maxWidth="max-w-md"
@@ -142,8 +147,7 @@ export default function LoginPage() {
           </Link>
         </p>
         <p className="text-xs text-[color:var(--text-muted)]">
-          Demo: <span className="font-semibold text-[color:var(--text-primary)]">salexcarvalho@gmail.com</span> /{' '}
-          <span className="font-semibold text-[color:var(--text-primary)]">admin123</span>
+          Em ambientes com bootstrap habilitado, as credenciais iniciais do admin seed são definidas no env da API.
         </p>
       </div>
     </AuthShell>

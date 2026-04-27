@@ -1,9 +1,12 @@
+import json
+import re
 from typing import Any, Optional
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.board import Board
 from app.models.plan import Plan
@@ -16,6 +19,16 @@ security = HTTPBearer(auto_error=False)
 
 # Em SaaS multi-tenant, apenas super_admin é papel de plataforma.
 PLATFORM_ADMIN_ROLES = {"super_admin"}
+WORKSPACE_ROLE_ORDER = ("owner", "admin", "manager", "member", "guest")
+WORKSPACE_SCOPED_ROLES = set(WORKSPACE_ROLE_ORDER)
+DEFAULT_ROLE_LABELS = {
+    "owner": "Proprietário",
+    "admin": "Administrador",
+    "manager": "Gestor",
+    "member": "Editor",
+    "guest": "Visualizador",
+}
+WORKSPACE_ROLE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 
 PERMISSIONS: dict[str, dict[str, set[str]]] = {
     "board": {
@@ -54,14 +67,157 @@ PERMISSIONS: dict[str, dict[str, set[str]]] = {
         "read": {"owner", "admin", "manager", "member", "guest"},
         "write": {"owner", "admin", "manager", "member", "guest"},
     },
+    "client": {
+        "read": {"owner", "admin", "manager", "member", "guest"},
+        "create": {"owner", "admin", "manager", "member"},
+        "write": {"owner", "admin", "manager", "member"},
+        "delete": {"owner", "admin", "manager"},
+    },
     "rbac": {
         "read": {"owner", "admin", "manager", "member", "guest"},
     },
 }
 
 
+def build_default_permission_matrix() -> dict[str, dict[str, set[str]]]:
+    return {
+        resource: {
+            action: set(allowed_roles)
+            for action, allowed_roles in actions.items()
+        }
+        for resource, actions in PERMISSIONS.items()
+    }
+
+
+def is_valid_workspace_role(role: Any) -> bool:
+    return isinstance(role, str) and bool(WORKSPACE_ROLE_PATTERN.match(role)) and role not in PLATFORM_ADMIN_ROLES
+
+
+def normalize_role_labels(raw_labels: Any) -> dict[str, str]:
+    labels = dict(DEFAULT_ROLE_LABELS)
+    if not isinstance(raw_labels, dict):
+        return labels
+
+    for role, label in raw_labels.items():
+        if not is_valid_workspace_role(role):
+            continue
+        normalized_label = str(label).strip()
+        labels[role] = normalized_label or role.replace("_", " ").title()
+
+    return labels
+
+
+def _extract_rbac_payload(raw_matrix: Any) -> tuple[Any, Any]:
+    if not isinstance(raw_matrix, dict):
+        return raw_matrix, None
+
+    if isinstance(raw_matrix.get("permissions"), dict):
+        return raw_matrix.get("permissions"), raw_matrix.get("role_labels")
+
+    return raw_matrix, raw_matrix.get("role_labels")
+
+
+def normalize_permission_matrix(raw_matrix: Any) -> dict[str, dict[str, set[str]]]:
+    normalized = build_default_permission_matrix()
+    permissions_payload, _ = _extract_rbac_payload(raw_matrix)
+    if not isinstance(permissions_payload, dict):
+        return normalized
+
+    for resource, actions in permissions_payload.items():
+        if resource not in normalized or not isinstance(actions, dict):
+            continue
+
+        for action, allowed_roles in actions.items():
+            if action not in normalized[resource] or not isinstance(allowed_roles, list):
+                continue
+
+            normalized[resource][action] = {
+                role for role in allowed_roles if is_valid_workspace_role(role)
+            }
+
+    return normalized
+
+
+def load_workspace_rbac_state(
+    workspace: Optional[Workspace],
+) -> tuple[dict[str, dict[str, set[str]]], dict[str, str]]:
+    if not workspace or not workspace.rbac_matrix:
+        return build_default_permission_matrix(), dict(DEFAULT_ROLE_LABELS)
+
+    try:
+        raw_matrix = json.loads(workspace.rbac_matrix)
+    except (TypeError, ValueError):
+        return build_default_permission_matrix(), dict(DEFAULT_ROLE_LABELS)
+
+    _, raw_labels = _extract_rbac_payload(raw_matrix)
+    return normalize_permission_matrix(raw_matrix), normalize_role_labels(raw_labels)
+
+
+def load_workspace_permission_matrix(workspace: Optional[Workspace]) -> dict[str, dict[str, set[str]]]:
+    permission_matrix, _ = load_workspace_rbac_state(workspace)
+    return permission_matrix
+
+
+def dump_workspace_permission_matrix(
+    permission_matrix: dict[str, dict[str, set[str]]],
+    role_labels: dict[str, str] | None = None,
+) -> str:
+    return json.dumps(
+        {
+            "permissions": serialize_permission_matrix(permission_matrix),
+            "role_labels": normalize_role_labels(role_labels or {}),
+        }
+    )
+
+
+def serialize_permission_matrix(
+    permission_matrix: dict[str, dict[str, set[str]]],
+) -> dict[str, dict[str, list[str]]]:
+    serializable = {
+        resource: {
+            action: sorted(allowed_roles)
+            for action, allowed_roles in actions.items()
+        }
+        for resource, actions in permission_matrix.items()
+    }
+    return serializable
+
+
+def get_workspace_permission_matrix(
+    db: Session,
+    workspace_id: int,
+) -> dict[str, dict[str, set[str]]]:
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    return load_workspace_permission_matrix(workspace)
+
+
+def get_workspace_role_labels(db: Session, workspace_id: int) -> dict[str, str]:
+    workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    _, role_labels = load_workspace_rbac_state(workspace)
+    return role_labels
+
+
+def list_workspace_roles(
+    permission_matrix: dict[str, dict[str, set[str]]],
+    role_labels: dict[str, str] | None = None,
+) -> list[str]:
+    known_roles = set(role_labels or DEFAULT_ROLE_LABELS)
+    known_roles.update(WORKSPACE_SCOPED_ROLES)
+    known_roles.update(
+        role
+        for actions in permission_matrix.values()
+        for allowed_roles in actions.values()
+        for role in allowed_roles
+    )
+
+    custom_roles = sorted(role for role in known_roles if role not in WORKSPACE_SCOPED_ROLES)
+    return [*WORKSPACE_ROLE_ORDER, *custom_roles]
+
+
 def is_platform_admin(user: User) -> bool:
-    return user.role in PLATFORM_ADMIN_ROLES
+    return user.role in PLATFORM_ADMIN_ROLES or (
+        settings.ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS and user.role == "admin"
+    )
 
 
 def get_current_user_dep(
@@ -175,7 +331,8 @@ def require_permission(
         return None
 
     member = require_workspace_membership(db, current_user, workspace_id)
-    allowed_roles = PERMISSIONS.get(resource, {}).get(action, set())
+    permission_matrix = get_workspace_permission_matrix(db, workspace_id)
+    allowed_roles = permission_matrix.get(resource, {}).get(action, set())
     if member.role not in allowed_roles:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -184,13 +341,18 @@ def require_permission(
     return member
 
 
-def build_workspace_capabilities(role: str, include_matrix: bool = False) -> dict[str, Any]:
+def build_workspace_capabilities(
+    role: str,
+    permission_matrix: Optional[dict[str, dict[str, set[str]]]] = None,
+    include_matrix: bool = False,
+) -> dict[str, Any]:
+    effective_matrix = permission_matrix or build_default_permission_matrix()
     permissions = {
         resource: {
             action: role in allowed_roles
             for action, allowed_roles in actions.items()
         }
-        for resource, actions in PERMISSIONS.items()
+        for resource, actions in effective_matrix.items()
     }
     if not include_matrix:
         return permissions
@@ -199,10 +361,10 @@ def build_workspace_capabilities(role: str, include_matrix: bool = False) -> dic
         "permissions": permissions,
         "matrix": {
             resource: {
-                action: sorted(list(allowed_roles))
+                action: sorted(allowed_roles)
                 for action, allowed_roles in actions.items()
             }
-            for resource, actions in PERMISSIONS.items()
+            for resource, actions in effective_matrix.items()
         },
     }
 

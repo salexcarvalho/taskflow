@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
+from typing import Annotated
 
 from app.database import get_db
 from app.schemas.report import DashboardResponse, DashboardMetrics, RecentTask, UserPlan
@@ -10,15 +11,20 @@ from app.models.plan import Plan, PlanTask
 from app.models.focus import FocusSession
 from app.services.authorization_service import get_current_user_dep
 from app.services.authorization_service import require_permission, resolve_workspace_id
+from app.services.task_service import ACTIVE_OPEN_STATUSES, CANCELED_STATUSES
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+WorkspaceIdParam = Annotated[int | None, Query(ge=1)]
+DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[User, Depends(get_current_user_dep)]
 
 
 @router.get("", response_model=DashboardResponse)
 def get_dashboard(
-    workspace_id: int | None = Query(default=None, ge=1),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
+    workspace_id: WorkspaceIdParam = None,
 ):
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "task", "read")
@@ -28,7 +34,7 @@ def get_dashboard(
         .filter(
             Task.workspace_id == resolved_workspace_id,
             Task.assignee_id == current_user.id,
-            Task.status == "open",
+            Task.status.in_(sorted(ACTIVE_OPEN_STATUSES)),
             Task.deleted_at.is_(None),
         )
         .count()
@@ -52,7 +58,7 @@ def get_dashboard(
             Task.workspace_id == resolved_workspace_id,
             Task.assignee_id == current_user.id,
             Task.due_date < today,
-            Task.status.notin_(["done", "cancelled"]),
+            Task.status.notin_(["done", *sorted(CANCELED_STATUSES)]),
             Task.deleted_at.is_(None),
         )
         .count()
@@ -102,7 +108,7 @@ def get_dashboard(
             Task.workspace_id == resolved_workspace_id,
             Task.assignee_id == current_user.id,
             Task.due_date < today,
-            Task.status.notin_(["done", "cancelled"]),
+            Task.status.notin_(["done", *sorted(CANCELED_STATUSES)]),
             Task.deleted_at.is_(None),
         )
         .order_by(Task.due_date.asc())

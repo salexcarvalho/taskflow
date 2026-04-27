@@ -65,6 +65,8 @@ class Workspace(Base):
     branding_primary_color = Column(String(20), nullable=True)
     theme_preference = Column(String(20), nullable=True)
     focus_timer_preferences = Column(Text, nullable=True)
+    security_preferences = Column(Text, nullable=True)
+    rbac_matrix = Column(Text, nullable=True)
 
     owner = relationship("User", foreign_keys=[owner_id])
     members = relationship(
@@ -81,6 +83,9 @@ class Workspace(Base):
     )
     plans = relationship(
         "Plan", back_populates="workspace", cascade="all, delete-orphan"
+    )
+    clients = relationship(
+        "Client", back_populates="workspace", cascade="all, delete-orphan"
     )
     favorites = relationship(
         "WorkspaceFavorite", back_populates="workspace", cascade="all, delete-orphan"

@@ -5,7 +5,11 @@ from datetime import datetime
 
 from app.database import get_db
 from app.schemas.ai import (
+    AIConfigResponse,
+    AIConfigUpdate,
     AIHealthResponse,
+    AITextRefineRequest,
+    AITextRefineResponse,
     PriorityTaskResponse,
     StuckTaskResponse,
     NextActionResponse,
@@ -17,7 +21,7 @@ from app.schemas.ai import (
 )
 from app.models.user import User
 from app.models.workspace import WorkspaceMember, MemberStatus
-from app.services.authorization_service import get_current_user_dep
+from app.services.authorization_service import get_current_user_dep, is_platform_admin
 from app.services import ai_service
 from app.services.plan_limit_service import enforce_limit_or_raise
 
@@ -39,37 +43,71 @@ def _get_workspace_member(
 
 
 @router.get("/health", response_model=AIHealthResponse)
-def health_check():
-    result = ai_service.check_ai_health()
+def health_check(db: Session = Depends(get_db)):
+    result = ai_service.check_ai_health(db)
     return AIHealthResponse(
         status=result.get("status", "error"),
         provider=result.get("provider", "openrouter"),
         model=result.get("model"),
         latency_ms=result.get("latency_ms"),
+        error=result.get("error"),
     )
 
 
-@router.get("/config")
-def get_config(current_user: User = Depends(get_current_user_dep)):
+@router.get("/config", response_model=AIConfigResponse)
+def get_config(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
     if not _is_admin(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Acesso restrito a administradores",
         )
-    return {
-        "provider": "openrouter",
-        "default_model": "google/gemini-2.0-flash-exp-1219",
-        "configured": bool(ai_service.OPENROUTER_API_KEY),
-    }
+    config = ai_service.get_ai_provider_config(db)
+    return AIConfigResponse(**config)
+
+
+@router.put("/config", response_model=AIConfigResponse)
+def update_config(
+    payload: AIConfigUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    if not _is_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso restrito a administradores",
+        )
+
+    update_payload = payload.model_dump(exclude_unset=True)
+    config = ai_service.update_ai_provider_config(
+        db,
+        provider=payload.provider,
+        base_url=payload.base_url,
+        default_model=payload.default_model,
+        enabled=payload.enabled,
+        api_key=update_payload.get("api_key"),
+        api_key_was_provided="api_key" in update_payload,
+    )
+    return AIConfigResponse(**config)
 
 
 def _is_admin(user: User) -> bool:
-    return user.role == "super_admin"
+    return is_platform_admin(user)
 
 
 def _require_workspace_member(
     db: Session, workspace_id: int, current_user: User
 ) -> WorkspaceMember:
+    if is_platform_admin(current_user):
+        return WorkspaceMember(
+            workspace_id=workspace_id,
+            user_id=current_user.id,
+            role="admin",
+            status=MemberStatus.ACTIVE.value,
+        )
+
     member = _get_workspace_member(db, workspace_id, current_user.id)
     if not member:
         raise HTTPException(
@@ -156,6 +194,33 @@ def generate_task_breakdown(
             detail=result["error"],
         )
     return TaskBreakdownResponse(**result)
+
+
+@router.post("/refine-text", response_model=AITextRefineResponse)
+def refine_text(
+    payload: AITextRefineRequest,
+    workspace_id: int = Query(..., ge=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_workspace_member(db, workspace_id, current_user)
+    enforce_limit_or_raise(
+        db,
+        workspace_id=workspace_id,
+        resource_type="ai_requests_per_day",
+        detail="Limite diário de requisições de IA atingido. Faça upgrade do plano.",
+    )
+
+    result = ai_service.refine_text_field(
+        db,
+        workspace_id,
+        payload.resource_type,
+        payload.target_field,
+        payload.title or "",
+        payload.description or "",
+        current_user.id,
+    )
+    return AITextRefineResponse(**result)
 
 
 @router.get("/budget", response_model=AIBudgetResponse)

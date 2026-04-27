@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
 
@@ -15,6 +15,48 @@ class BillingPlanResponse(BaseModel):
     trial_ends_at: Optional[datetime] = None
     current_period_start: Optional[datetime] = None
     current_period_end: Optional[datetime] = None
+
+
+class BillingCatalogPlanResponse(BaseModel):
+    code: str
+    name: str
+    description: Optional[str] = None
+    monthly_price_brl: Optional[float] = None
+    annual_price_brl: Optional[float] = None
+    max_workspaces: Optional[int] = None
+    max_members: Optional[int] = None
+    storage_gb: Optional[int] = None
+    badge: Optional[str] = None
+    button_label: Optional[str] = None
+    highlight: bool = False
+    contact_sales: bool = False
+    is_active: bool = True
+    sort_order: int = 0
+    features: list[str] = Field(default_factory=list)
+    absent_features: list[str] = Field(default_factory=list)
+
+
+class BillingCatalogAdminPlanResponse(BillingCatalogPlanResponse):
+    stripe_price_id: Optional[str] = None
+
+
+class BillingCatalogPlanUpdateRequest(BaseModel):
+    name: str
+    description: Optional[str] = None
+    monthly_price_brl: Optional[float] = None
+    annual_price_brl: Optional[float] = None
+    max_workspaces: Optional[int] = None
+    max_members: Optional[int] = None
+    storage_gb: Optional[int] = None
+    badge: Optional[str] = None
+    button_label: Optional[str] = None
+    stripe_price_id: Optional[str] = None
+    highlight: bool = False
+    contact_sales: bool = False
+    is_active: bool = True
+    sort_order: int = 0
+    features: list[str] = Field(default_factory=list)
+    absent_features: list[str] = Field(default_factory=list)
 
 
 class CheckoutSessionResponse(BaseModel):

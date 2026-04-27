@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     APP_BASE_URL: str = "http://localhost:3200"
     APP_ENV: str = "development"
+    ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS: bool = False
 
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""

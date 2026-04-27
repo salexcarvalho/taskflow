@@ -54,3 +54,13 @@ export const getPlans = async () => {
   return response.data
 }
 
+export const getAdminPlans = async () => {
+  const response = await api.get('/billing/plans/catalog')
+  return response.data
+}
+
+export const updatePlan = async (planCode, payload) => {
+  const response = await api.put(`/billing/plans/catalog/${planCode}`, payload)
+  return response.data
+}
+
