@@ -144,6 +144,10 @@ export default function UsersPage() {
       setMsg('Membro atualizado com sucesso.')
       setTimeout(() => setMsg(''), 3000)
     },
+    onError: () => {
+      setMsg('Erro ao atualizar membro.')
+      setTimeout(() => setMsg(''), 3000)
+    },
   })
 
   const inviteForm = useForm({ defaultValues: { email: '', role: 'member' } })
@@ -424,7 +428,7 @@ export default function UsersPage() {
       {editingMember ? (
         <UserModal
           user={editingMember}
-          roles={assignableRoles}
+          roles={Array.from(new Set([editingMember.role, ...assignableRoles]))}
           onClose={() => setEditingMember(null)}
           onSave={(values) =>
             updateMemberMutation.mutate({
