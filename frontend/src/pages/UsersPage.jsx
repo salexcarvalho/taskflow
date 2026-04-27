@@ -45,7 +45,7 @@ function getAvatarColor(str) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length]
 }
 
-function UserModal({ user, roles, onClose, onSave }) {
+function UserModal({ user, roles, canEditRole, onClose, onSave }) {
   const { register, handleSubmit } = useForm({
     defaultValues: {
       role: user?.role || 'member',
@@ -75,9 +75,12 @@ function UserModal({ user, roles, onClose, onSave }) {
         <form onSubmit={handleSubmit(onSave)} className="flex flex-col gap-4 p-6">
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Papel no workspace</label>
-            <select className="input" {...register('role')}>
+            <select className="input" disabled={!canEditRole} {...register('role')}>
               {roles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
             </select>
+            {!canEditRole && (
+              <p className="mt-1 text-xs text-slate-400">Não é possível alterar o papel deste membro.</p>
+            )}
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Status</label>
@@ -144,7 +147,8 @@ export default function UsersPage() {
       setMsg('Membro atualizado com sucesso.')
       setTimeout(() => setMsg(''), 3000)
     },
-    onError: () => {
+    onError: (error) => {
+      console.error('updateMember error:', error)
       setMsg('Erro ao atualizar membro.')
       setTimeout(() => setMsg(''), 3000)
     },
@@ -425,19 +429,23 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {editingMember ? (
-        <UserModal
-          user={editingMember}
-          roles={Array.from(new Set([editingMember.role, ...assignableRoles]))}
-          onClose={() => setEditingMember(null)}
-          onSave={(values) =>
-            updateMemberMutation.mutate({
-              userId: editingMember.user_id,
-              payload: { role: values.role, status: values.status },
-            })
-          }
-        />
-      ) : null}
+      {editingMember ? (() => {
+        const canEditRole = assignableRoles.includes(editingMember.role)
+        return (
+          <UserModal
+            user={editingMember}
+            roles={canEditRole ? assignableRoles : [editingMember.role]}
+            canEditRole={canEditRole}
+            onClose={() => setEditingMember(null)}
+            onSave={(values) =>
+              updateMemberMutation.mutate({
+                userId: editingMember.user_id,
+                payload: { role: values.role, status: values.status },
+              })
+            }
+          />
+        )
+      })() : null}
     </div>
   )
 }
