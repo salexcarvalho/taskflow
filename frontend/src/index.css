@@ -43,10 +43,10 @@
   --shadow-md: 0 20px 40px -26px rgba(14, 34, 34, 0.46);
   --shadow-lg: 0 28px 56px -30px rgba(12, 29, 29, 0.55);
 
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-full: 9999px;
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-full: 8px;
 
   --spacing-xs: 4px;
   --spacing-sm: 8px;
@@ -171,7 +171,7 @@ h6,
   left: 1rem;
   transform: translateY(-140%);
   z-index: 100;
-  border-radius: 0 0 0.75rem 0.75rem;
+  border-radius: 8px;
   background: var(--color-primary-dark);
   color: #fff;
   padding: 0.55rem 0.9rem;
@@ -357,7 +357,7 @@ input[type='number'].input {
   flex: 0 0 9.5rem;
   width: 9.5rem;
   min-height: 2.35rem;
-  border-radius: 0.75rem;
+  border-radius: 8px;
   padding-block: 0.45rem;
   font-size: 0.78rem;
   font-weight: 700;
@@ -450,7 +450,7 @@ input[type='number'].input {
   align-items: center;
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--border) 74%, transparent 26%);
-  border-radius: 9999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--bg-soft) 78%, #ffffff 22%);
   padding: 0.32rem 0.55rem;
   color: var(--text-secondary);
@@ -466,7 +466,7 @@ input[type='number'].input {
   align-items: center;
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent 14%);
-  border-radius: 0.75rem;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--bg-surface) 78%, var(--bg-soft) 22%);
   color: var(--text-secondary);
   transition-property: background-color, border-color, color, transform;
@@ -593,7 +593,7 @@ input[type='number'].input {
 
 .dialog-panel {
   border: 1px solid color-mix(in srgb, var(--border) 74%, transparent 26%);
-  border-radius: calc(var(--radius-lg) + 2px);
+  border-radius: 8px;
   background: linear-gradient(
     172deg,
     color-mix(in srgb, var(--bg-surface) 95%, #ffffff 5%) 0%,
@@ -634,7 +634,7 @@ input[type='number'].input {
   top: -4rem;
   width: 12rem;
   height: 12rem;
-  border-radius: 9999px;
+  border-radius: 8px;
   background: radial-gradient(circle, color-mix(in srgb, var(--color-primary-light) 78%, #ffffff 22%) 0%, transparent 70%);
   opacity: 0.85;
   z-index: 0;
@@ -686,7 +686,7 @@ input[type='number'].input {
 
 .auth-form-card {
   border: 1px solid color-mix(in srgb, var(--border) 78%, transparent 22%);
-  border-radius: calc(var(--radius-lg) + 2px);
+  border-radius: 8px;
   background: linear-gradient(
     168deg,
     color-mix(in srgb, var(--bg-surface) 95%, #ffffff 5%) 0%,
