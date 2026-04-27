@@ -68,7 +68,7 @@ function UserModal({ user, roles, onClose, onSave }) {
             <p className="truncate font-semibold text-slate-900">{name}</p>
             <p className="truncate text-xs text-slate-500">{user?.user_email}</p>
           </div>
-          <button type="button" onClick={onClose} className="ml-auto rounded-full border border-[color:var(--border)] p-1.5 text-slate-400 transition hover:bg-[color:var(--bg-soft)] hover:text-slate-700" aria-label="Fechar">
+          <button type="button" onClick={onClose} className="ml-auto task-icon-button" aria-label="Fechar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </div>
@@ -245,7 +245,7 @@ export default function UsersPage() {
               ))}
             </select>
             {(search || roleFilter) ? (
-              <button type="button" onClick={() => { setSearch(''); setRoleFilter('') }} className="min-h-11 rounded-xl border border-[color:var(--border)] px-3 text-sm font-semibold text-slate-500 hover:bg-[color:var(--bg-soft)]">Limpar</button>
+              <button type="button" onClick={() => { setSearch(''); setRoleFilter('') }} className="btn btn-ghost btn-sm">Limpar</button>
             ) : null}
           </div>
 

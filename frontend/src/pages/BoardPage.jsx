@@ -170,7 +170,7 @@ export default function BoardPage() {
         <div className="mt-4">
           <Link
             to="/boards"
-            className="btn btn-secondary inline-flex h-10 w-10 items-center justify-center p-0"
+            className="btn btn-secondary btn-icon"
             aria-label="Voltar aos boards"
           >
             <ArrowLeftIcon className="h-4 w-4" />
@@ -253,7 +253,7 @@ export default function BoardPage() {
               onChange={(event) => setColumnDraft((current) => ({ ...current, color: event.target.value }))}
               aria-label="Cor da coluna"
             />
-            <button className="btn btn-primary h-11" type="submit" disabled={addColumnMutation.isPending || !columnDraft.name.trim()}>
+            <button className="btn btn-primary btn-lg" type="submit" disabled={addColumnMutation.isPending || !columnDraft.name.trim()}>
               {addColumnMutation.isPending ? 'Adicionando...' : 'Adicionar'}
             </button>
           </form>

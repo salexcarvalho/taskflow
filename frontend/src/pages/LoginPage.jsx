@@ -133,7 +133,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="btn btn-primary w-full py-3 text-sm disabled:opacity-70"
+          className="btn btn-primary btn-lg w-full disabled:opacity-70"
         >
           {isSubmitting ? 'Entrando...' : 'Entrar no workspace'}
         </button>

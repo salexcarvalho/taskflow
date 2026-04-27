@@ -297,7 +297,7 @@ export default function RegisterPage() {
         )}
 
         <div className="pt-2">
-          <button type="submit" className="btn btn-primary w-full py-3 text-sm">
+          <button type="submit" className="btn btn-primary btn-lg w-full">
             Criar conta
           </button>
         </div>

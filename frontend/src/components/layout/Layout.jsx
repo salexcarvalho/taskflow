@@ -424,7 +424,7 @@ export default function Layout({ children }) {
                           key={item.path}
                           to={item.path}
                           aria-current={active ? 'page' : undefined}
-                          className={`interactive-lift flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                          className={`interactive-lift flex min-h-[2.75rem] items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${
                             active
                               ? 'border border-[color:var(--color-primary)]/35 bg-[color:var(--color-primary-light)]/72 text-[color:var(--color-primary-dark)] shadow-[0_14px_28px_-22px_rgba(12,93,89,0.64)]'
                               : 'border border-transparent text-slate-600 hover:border-[color:var(--border)] hover:bg-[color:var(--bg-soft)] hover:text-slate-900'
@@ -527,7 +527,7 @@ export default function Layout({ children }) {
                     >
                       <BellIcon className="h-5 w-5" />
                       {unreadCount > 0 ? (
-                        <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--color-primary-dark)] text-[10px] font-bold text-white">
+                        <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--color-danger)] text-[10px] font-bold text-white">
                           {unreadCount > 9 ? '9+' : unreadCount}
                         </span>
                       ) : null}

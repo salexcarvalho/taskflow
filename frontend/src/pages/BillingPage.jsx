@@ -265,7 +265,7 @@ function SubscribersTab({ workspaceId }) {
                       {s.renewal_date ? new Date(s.renewal_date).toLocaleDateString('pt-BR') : '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <button type="button" className="rounded-md p-1 text-slate-400 hover:bg-[color:var(--bg-soft)] hover:text-slate-700" aria-label="Ações">
+                      <button type="button" className="task-icon-button" aria-label="Ações">
                         ⋮
                       </button>
                     </td>

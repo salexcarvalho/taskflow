@@ -3,7 +3,8 @@
     "allow": [
       "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
       "mcp__plugin_context-mode_context-mode__ctx_execute",
-      "mcp__plugin_context-mode_context-mode__ctx_execute_file"
+      "mcp__plugin_context-mode_context-mode__ctx_execute_file",
+      "Bash(python3 /home/salexcarvalho/.claude/skills/ui-ux-pro-max/scripts/search.py \"task management SaaS productivity dashboard dark mode\" --design-system -p \"TaskFlow\")"
     ]
   }
 }

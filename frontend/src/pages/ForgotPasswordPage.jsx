@@ -35,10 +35,10 @@ export default function ForgotPasswordPage() {
             </p>
           </div>
 
-          <Link to="/login" className="btn btn-primary w-full py-3 text-sm">
+          <Link to="/login" className="btn btn-primary btn-lg w-full">
             Voltar para o login
           </Link>
-          <button type="button" onClick={() => setSentTo('')} className="btn btn-secondary w-full py-3 text-sm">
+          <button type="button" onClick={() => setSentTo('')} className="btn btn-secondary btn-lg w-full">
             Tentar outro e-mail
           </button>
         </div>
@@ -83,7 +83,7 @@ export default function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="btn btn-primary w-full py-3 text-sm disabled:opacity-70"
+            className="btn btn-primary btn-lg w-full disabled:opacity-70"
           >
             {isSubmitting ? 'Enviando...' : 'Enviar link de recuperação'}
           </button>

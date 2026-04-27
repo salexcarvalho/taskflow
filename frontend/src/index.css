@@ -112,7 +112,7 @@ html[data-theme='dark'] {
   --brand: var(--color-primary);
   --brand-strong: #2aa39b;
   --border: #284142;
-  --focus: #7de2db;
+  --focus: #ffffff;
   --shadow-soft: 0 20px 38px -28px rgba(0, 0, 0, 0.7);
 }
 
@@ -131,11 +131,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font-body);
   line-height: 1.5;
-  background:
-    radial-gradient(circle at 8% 6%, rgba(15, 131, 124, 0.14), transparent 36%),
-    radial-gradient(circle at 88% -8%, rgba(199, 241, 237, 0.72), transparent 34%),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.46) 0%, rgba(234, 244, 242, 0.1) 46%, rgba(210, 231, 227, 0.22) 100%),
-    var(--bg-base);
+  background: var(--bg-base);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
@@ -190,16 +186,34 @@ h6,
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.5rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  padding: 0.76rem 1.32rem;
+  border-radius: var(--radius-sm);
+  padding: 0.5625rem 1rem;
   font-family: var(--font-main);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   cursor: pointer;
   transition: filter 180ms ease, transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
   will-change: transform;
+}
+
+.btn-sm {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.btn-lg {
+  padding: 0.75rem 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.btn-icon {
+  padding: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
 }
 
 .btn:disabled {
@@ -447,8 +461,8 @@ input[type='number'].input {
 
 .task-icon-button {
   display: inline-flex;
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 2.75rem;
+  height: 2.75rem;
   align-items: center;
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent 14%);

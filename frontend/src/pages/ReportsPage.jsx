@@ -296,7 +296,7 @@ export default function ReportsPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="btn btn-secondary px-3 py-2 text-sm"
+              className="btn btn-secondary btn-sm"
               onClick={() => goAuditPage(Math.max(1, (auditLogs?.page || 1) - 1))}
               disabled={!canReadAudit || !auditLogs || (auditLogs.page || 1) <= 1}
             >
@@ -304,7 +304,7 @@ export default function ReportsPage() {
             </button>
             <button
               type="button"
-              className="btn btn-secondary px-3 py-2 text-sm"
+              className="btn btn-secondary btn-sm"
               onClick={() => goAuditPage((auditLogs?.page || 1) + 1)}
               disabled={!canReadAudit || !auditLogs || (auditLogs.page || 1) >= (auditLogs.pages || 1)}
             >

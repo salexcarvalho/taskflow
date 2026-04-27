@@ -133,7 +133,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
               <p className="text-sm font-semibold text-slate-700">Prévia do logo (128×128 px)</p>
               <p className="text-xs text-slate-500">Imagem recortada e centrada automaticamente.</p>
             </div>
-            <button type="button" onClick={() => form.setValue('logoDataUrl', '')} className="rounded-md border border-[color:var(--border)] px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-[color:var(--bg-soft)]">Remover</button>
+            <button type="button" onClick={() => form.setValue('logoDataUrl', '')} className="btn btn-ghost btn-sm">Remover</button>
           </div>
         ) : null}
         <div className="flex justify-end">
