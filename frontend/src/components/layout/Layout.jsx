@@ -288,7 +288,7 @@ const breadcrumbLabels = {
   'logs-auditoria': 'Logs e Auditoria',
 }
 
-function Breadcrumbs({ pathname }) {
+function Breadcrumbs({ pathname, className = '' }) {
   const parts = pathname.split('/').filter(Boolean)
   if (parts.length === 0) return null
   const crumbs = parts.map((part, index) => ({
@@ -297,7 +297,7 @@ function Breadcrumbs({ pathname }) {
     to: `/${parts.slice(0, index + 1).join('/')}`,
   }))
   return (
-    <nav aria-label="Breadcrumbs" className="mb-4 flex flex-wrap items-center gap-1 text-sm text-[color:var(--text-muted)]">
+    <nav aria-label="Breadcrumbs" className={`mb-4 flex flex-wrap items-center gap-1 text-sm text-[color:var(--text-muted)] ${className}`.trim()}>
       <Link to="/dashboard" className="font-semibold hover:text-[color:var(--text-secondary)]">Início</Link>
       {crumbs.map((crumb, index) => (
         <span key={crumb.key} className="inline-flex items-center gap-1">
@@ -544,7 +544,7 @@ export default function Layout({ children }) {
           {!headerHidden ? (
             <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/76 backdrop-blur-xl">
             <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <button
                   type="button"
                   className="rounded-xl border border-[color:var(--border)] px-3 py-2 text-sm font-semibold text-slate-700 md:hidden"
@@ -552,6 +552,11 @@ export default function Layout({ children }) {
                 >
                   Menu
                 </button>
+                {!focusCleanMode ? (
+                  <div className="min-w-0 overflow-hidden">
+                    <Breadcrumbs pathname={location.pathname} className="mb-0 whitespace-nowrap" />
+                  </div>
+                ) : null}
               </div>
 
               <div className="relative hidden w-full max-w-xs flex-none lg:block">
@@ -780,7 +785,6 @@ export default function Layout({ children }) {
           ) : null}
 
           <main id="main-content" className={mainClass}>
-            {!focusCleanMode ? <Breadcrumbs pathname={location.pathname} /> : null}
             {children}
           </main>
         </div>

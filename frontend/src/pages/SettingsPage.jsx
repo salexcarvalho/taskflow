@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
@@ -8,7 +8,7 @@ import * as aiApi from '../api/ai'
 import * as authApi from '../api/auth'
 import * as workspacesApi from '../api/workspaces'
 import * as notificationsApi from '../api/notifications'
-import { Button, Card } from '../components/ui'
+import { Button, Card, Modal } from '../components/ui'
 import { parseSecurityPreferences, serializeSecurityPreferences } from '../lib/securityPreferences'
 
 const TABS = [
@@ -18,10 +18,36 @@ const TABS = [
   { id: 'security', label: 'Segurança' },
 ]
 
+const BRANDING_CROP_PRESETS = {
+  logoLightDataUrl: {
+    title: 'Recortar logotipo light',
+    viewportWidth: 280,
+    viewportHeight: 112,
+    helper: 'Use zoom e posição para enquadrar a versão clara do logotipo.',
+  },
+  logoDarkDataUrl: {
+    title: 'Recortar logotipo dark',
+    viewportWidth: 280,
+    viewportHeight: 112,
+    helper: 'Use zoom e posição para enquadrar a versão escura do logotipo.',
+  },
+  iconDataUrl: {
+    title: 'Recortar ícone do sistema',
+    viewportWidth: 160,
+    viewportHeight: 160,
+    helper: 'O ícone é exportado em formato quadrado para sidebar e atalhos do sistema.',
+  },
+}
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max)
+}
+
 function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
   const { getWorkspaceBranding, updateWorkspaceBranding, theme, preferences } = useUI()
   const [saveMessage, setSaveMessage] = useState('')
   const [saveError, setSaveError] = useState('')
+  const [cropDialog, setCropDialog] = useState(null)
   const canvasRef = useRef(null)
   const branding = getWorkspaceBranding(activeWorkspaceId) || {}
 
@@ -54,6 +80,27 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
     mutationFn: (payload) => workspacesApi.updateWorkspaceSettings(activeWorkspaceId, payload),
   })
 
+  const cropMetrics = useMemo(() => {
+    if (!cropDialog?.imageWidth || !cropDialog?.imageHeight) return null
+
+    const baseScale = Math.max(
+      cropDialog.viewportWidth / cropDialog.imageWidth,
+      cropDialog.viewportHeight / cropDialog.imageHeight
+    )
+    const scale = baseScale * cropDialog.zoom
+    const renderWidth = cropDialog.imageWidth * scale
+    const renderHeight = cropDialog.imageHeight * scale
+    const maxPanX = Math.max(0, (renderWidth - cropDialog.viewportWidth) / 2)
+    const maxPanY = Math.max(0, (renderHeight - cropDialog.viewportHeight) / 2)
+
+    return {
+      renderWidth,
+      renderHeight,
+      panX: maxPanX * (cropDialog.panXPct / 100),
+      panY: maxPanY * (cropDialog.panYPct / 100),
+    }
+  }, [cropDialog])
+
   const onSave = form.handleSubmit(async (values) => {
     setSaveMessage('')
     setSaveError('')
@@ -68,6 +115,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         branding_primary_color: values.primaryColor || null,
         theme_preference: theme,
         focus_timer_preferences: JSON.stringify({
+
           alert30: preferences?.focusAlert30Enabled,
           alert60: preferences?.focusAlert60Enabled,
           autoStart: preferences?.timerAutoStart,
@@ -100,26 +148,58 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
     }
   })
 
-  const onUploadImage = (field, file, cropSquare = false) => {
+  const updateCropDialog = (patch) => {
+    setCropDialog((current) => (current ? { ...current, ...patch } : current))
+  }
+
+  const closeCropDialog = () => setCropDialog(null)
+
+  const applyCrop = () => {
+    if (!cropDialog || !cropMetrics) return
+
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const img = new Image()
+    img.onload = () => {
+      canvas.width = cropDialog.viewportWidth
+      canvas.height = cropDialog.viewportHeight
+      ctx.clearRect(0, 0, cropDialog.viewportWidth, cropDialog.viewportHeight)
+      ctx.drawImage(
+        img,
+        (cropDialog.viewportWidth - cropMetrics.renderWidth) / 2 + cropMetrics.panX,
+        (cropDialog.viewportHeight - cropMetrics.renderHeight) / 2 + cropMetrics.panY,
+        cropMetrics.renderWidth,
+        cropMetrics.renderHeight
+      )
+      form.setValue(cropDialog.field, canvas.toDataURL('image/png'), { shouldDirty: true })
+      closeCropDialog()
+    }
+    img.src = cropDialog.src
+  }
+
+  const onUploadImage = (field, file) => {
     if (!file) return
+    const preset = BRANDING_CROP_PRESETS[field] || BRANDING_CROP_PRESETS.logoLightDataUrl
+
     const reader = new FileReader()
     reader.onload = (e) => {
-      if (!cropSquare) {
-        form.setValue(field, e.target.result)
-        return
-      }
       const src = e.target.result
       const img = new Image()
       img.onload = () => {
-        const canvas = canvasRef.current
-        if (!canvas) return
-        const size = Math.min(img.width, img.height)
-        canvas.width = 128
-        canvas.height = 128
-        const ctx = canvas.getContext('2d')
-        ctx.clearRect(0, 0, 128, 128)
-        ctx.drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 128, 128)
-        form.setValue(field, canvas.toDataURL('image/png'))
+        setCropDialog({
+          ...preset,
+          field,
+          src,
+          imageWidth: img.width,
+          imageHeight: img.height,
+          zoom: 1,
+          panXPct: 0,
+          panYPct: 0,
+        })
       }
       img.src = src
     }
@@ -166,11 +246,11 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-icon">Ícone do sistema</label>
-            <input id="ws-icon" type="file" accept="image/*" className="input text-sm" onChange={(e) => onUploadImage('iconDataUrl', e.target.files?.[0], true)} />
+            <input id="ws-icon" type="file" accept="image/*" className="input text-sm" onChange={(e) => onUploadImage('iconDataUrl', e.target.files?.[0])} />
           </div>
         </div>
         <p className="text-xs text-slate-500">
-          O recorte automático existe apenas para o ícone quadrado. Os logotipos light e dark ainda são enviados sem editor de recorte.
+          Ao selecionar uma imagem, o editor de recorte abre antes de aplicar no branding. O ícone usa quadro quadrado e os logotipos usam quadro horizontal.
         </p>
         {(logoLightDataUrl || logoDarkDataUrl || iconDataUrl) ? (
           <div className="grid grid-cols-1 gap-3 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-4 sm:grid-cols-3">
@@ -203,6 +283,80 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
           <Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Salvando...' : 'Salvar branding'}</Button>
         </div>
       </form>
+
+      <Modal open={Boolean(cropDialog)} title={cropDialog?.title || 'Recortar imagem'} onClose={closeCropDialog}>
+        {cropDialog && cropMetrics ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-4">
+              <div
+                className="mx-auto overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-100"
+                style={{ width: cropDialog.viewportWidth, height: cropDialog.viewportHeight }}
+              >
+                <img
+                  src={cropDialog.src}
+                  alt="Pré-visualização do recorte"
+                  className="pointer-events-none select-none"
+                  style={{
+                    width: cropMetrics.renderWidth,
+                    height: cropMetrics.renderHeight,
+                    maxWidth: 'none',
+                    transform: `translate(${(cropDialog.viewportWidth - cropMetrics.renderWidth) / 2 + cropMetrics.panX}px, ${(cropDialog.viewportHeight - cropMetrics.renderHeight) / 2 + cropMetrics.panY}px)`,
+                    transformOrigin: 'top left',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <label className="space-y-2 text-sm font-semibold text-slate-700">
+                <span>Zoom</span>
+                <input
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="0.05"
+                  value={cropDialog.zoom}
+                  onChange={(event) => updateCropDialog({ zoom: Number(event.target.value) })}
+                  className="w-full"
+                />
+              </label>
+
+              <label className="space-y-2 text-sm font-semibold text-slate-700">
+                <span>Horizontal</span>
+                <input
+                  type="range"
+                  min="-100"
+                  max="100"
+                  step="1"
+                  value={cropDialog.panXPct}
+                  onChange={(event) => updateCropDialog({ panXPct: clamp(Number(event.target.value), -100, 100) })}
+                  className="w-full"
+                />
+              </label>
+
+              <label className="space-y-2 text-sm font-semibold text-slate-700">
+                <span>Vertical</span>
+                <input
+                  type="range"
+                  min="-100"
+                  max="100"
+                  step="1"
+                  value={cropDialog.panYPct}
+                  onChange={(event) => updateCropDialog({ panYPct: clamp(Number(event.target.value), -100, 100) })}
+                  className="w-full"
+                />
+              </label>
+            </div>
+
+            <p className="text-xs text-slate-500">{cropDialog.helper}</p>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={closeCropDialog}>Cancelar</Button>
+              <Button type="button" onClick={applyCrop}>Aplicar recorte</Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </Card>
   )
 }
