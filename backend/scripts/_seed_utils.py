@@ -3,13 +3,15 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.ai import AIInsight, AIUsageLog, WorkspaceAIBudget, WorkspaceAIUsageDaily
-from app.models.audit import AuditLog, Notification
+from app.models.audit import AuditLog, Notification, NotificationOutbox, NotificationPreference
 from app.models.billing import BillingEvent, SubscriptionLimit, WorkspacePlan
 from app.models.board import Board, BoardColumn
 from app.models.client import Client
+from app.models.favorite import WorkspaceFavorite
 from app.models.focus import FocusSession, FocusSessionEvent
 from app.models.plan import Plan, PlanObjective, PlanTask
 from app.models.task import Task
@@ -928,10 +930,18 @@ def reset_seed_data(
     workspace_slugs: list[str],
     user_emails: list[str],
 ) -> dict:
-    workspaces = db.query(Workspace).filter(Workspace.slug.in_(workspace_slugs)).all()
-    workspace_ids = [w.id for w in workspaces]
     users = db.query(User).filter(User.email.in_([email.lower() for email in user_emails])).all()
     user_ids = [u.id for u in users]
+    workspaces = db.query(Workspace).filter(Workspace.slug.in_(workspace_slugs)).all()
+    workspace_ids = {w.id for w in workspaces}
+
+    if user_ids:
+        owned_workspace_ids = {
+            row.id for row in db.query(Workspace.id).filter(Workspace.owner_id.in_(user_ids)).all()
+        }
+        workspace_ids.update(owned_workspace_ids)
+
+    workspace_ids = list(workspace_ids)
 
     board_ids: list[int] = []
     task_ids: list[int] = []
@@ -993,9 +1003,18 @@ def reset_seed_data(
         db.query(AuditLog).filter(AuditLog.workspace_id.in_(workspace_ids)).delete(
             synchronize_session=False
         )
+        db.query(NotificationOutbox).filter(
+            NotificationOutbox.workspace_id.in_(workspace_ids)
+        ).delete(synchronize_session=False)
+        db.query(NotificationPreference).filter(
+            NotificationPreference.workspace_id.in_(workspace_ids)
+        ).delete(synchronize_session=False)
         db.query(Notification).filter(Notification.workspace_id.in_(workspace_ids)).delete(
             synchronize_session=False
         )
+        db.query(WorkspaceFavorite).filter(
+            WorkspaceFavorite.workspace_id.in_(workspace_ids)
+        ).delete(synchronize_session=False)
         db.query(AIUsageLog).filter(AIUsageLog.workspace_id.in_(workspace_ids)).delete(
             synchronize_session=False
         )
@@ -1019,6 +1038,33 @@ def reset_seed_data(
         db.query(Workspace).filter(Workspace.id.in_(workspace_ids)).delete(synchronize_session=False)
 
     if user_ids:
+        db.query(WorkspaceFavorite).filter(WorkspaceFavorite.user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(WorkspaceInvitation).filter(
+            WorkspaceInvitation.invited_by.in_(user_ids)
+        ).delete(synchronize_session=False)
+        db.query(WorkspaceMember).filter(
+            or_(WorkspaceMember.user_id.in_(user_ids), WorkspaceMember.invited_by.in_(user_ids))
+        ).delete(synchronize_session=False)
+        db.query(NotificationOutbox).filter(NotificationOutbox.user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(NotificationPreference).filter(
+            NotificationPreference.user_id.in_(user_ids)
+        ).delete(synchronize_session=False)
+        db.query(Notification).filter(Notification.user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(AuditLog).filter(AuditLog.actor_user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(AIInsight).filter(AIInsight.user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(AIUsageLog).filter(AIUsageLog.user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
         db.query(RefreshToken).filter(RefreshToken.user_id.in_(user_ids)).delete(
             synchronize_session=False
         )
