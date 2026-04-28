@@ -430,8 +430,10 @@ def _tool_create_task(db: Session, user: User, inputs: dict) -> dict:
 
     require_permission(db, user, board.workspace_id, "task", "create")
 
-    # project_id is required by the TaskCreate schema; when not supplied via
-    # MCP, pass 0 which the router treats as "no project" (falsy check).
+    # project_id is required (non-Optional int) by the TaskCreate schema.
+    # When the MCP caller does not supply it, we pass 0. The task router
+    # treats any falsy project_id as "no project" (``if task_data.project_id:``),
+    # so 0 is effectively equivalent to None here.
     project_id_value: int = inputs.get("project_id") or 0
 
     task_data = TaskCreate(

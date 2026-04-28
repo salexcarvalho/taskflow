@@ -18,6 +18,8 @@ jobs:
   backend-lint:
     name: Backend Lint
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: backend
@@ -44,6 +46,8 @@ jobs:
   backend-tests:
     name: Backend Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:16
@@ -91,6 +95,8 @@ jobs:
   frontend-build:
     name: Frontend Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: frontend
@@ -120,6 +126,8 @@ jobs:
   docker-smoke:
     name: Docker Compose Smoke
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     needs:
       - backend-tests
       - frontend-build
