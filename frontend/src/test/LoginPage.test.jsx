@@ -3,14 +3,23 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LoginPage from '../pages/LoginPage'
 import { useAuth } from '../context/AuthContext'
+import { useUI } from '../context/UIContext'
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }))
 
+vi.mock('../context/UIContext', () => ({
+  useUI: vi.fn(),
+}))
+
 describe('LoginPage bootstrap flow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useUI.mockReturnValue({
+      theme: 'light',
+      getWorkspaceLogo: vi.fn(() => ''),
+    })
   })
 
   it('redirects seeded admin login to onboarding when bootstrap is pending', async () => {
