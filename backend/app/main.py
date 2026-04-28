@@ -21,6 +21,7 @@ from app.routers import (
     audit,
     notifications,
 )
+from app.mcp.server import router as mcp_router
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
 from app.services.auth_service import get_password_hash
@@ -108,6 +109,7 @@ app.include_router(billing.router, prefix="/api/v1")
 app.include_router(rbac.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
+app.include_router(mcp_router, prefix="/api/v1/mcp")
 
 
 def seed_admin():

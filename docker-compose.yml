@@ -53,6 +53,23 @@ services:
     networks:
       - taskflow-network
 
+  # Optional MCP stdio server — uncomment to expose TaskFlow to Claude Desktop
+  # or other MCP-compatible LLM clients via an HTTP proxy.
+  # mcp:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   command: python mcp_server.py
+  #   environment:
+  #     - DATABASE_URL=postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
+  #     - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-production}
+  #     - TASKFLOW_MCP_TOKEN=${TASKFLOW_MCP_TOKEN:-}
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   networks:
+  #     - taskflow-network
+
 volumes:
   pgdata:
 

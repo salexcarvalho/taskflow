@@ -78,9 +78,52 @@ Entidades principais:
 - `backend/scripts/seed_test_data.py`: cenário de demo com workspaces, RBAC, board/tasks, foco, IA e billing.
 - `backend/scripts/seed_rbac_scenario.py`: laboratório de permissões por papel e isolamento multi-tenant.
 
-## 8) Alvo de Evolução (Sem Reescrita)
+## 8) MCP Server (Model Context Protocol)
+
+O backend expõe um servidor MCP que permite que agentes LLM (Claude, GPT, etc.) interajam com o TaskFlow.
+
+**Módulo**: `backend/app/mcp/`
+- `server.py`: router FastAPI com endpoints de discovery, chamada de ferramentas e SSE.
+- `auth.py`: autenticação por JWT Bearer ou `?api_key=<token>`.
+
+**Entrypoint stdio**: `backend/mcp_server.py` — para uso com Claude Desktop.
+
+**Ferramentas expostas**: `list_workspaces`, `list_boards`, `list_tasks`, `create_task`, `update_task`, `get_dashboard`, `create_plan`, `list_notifications`.
+
+**Endpoints**:
+- `GET /api/v1/mcp` — discovery (capacidades)
+- `POST /api/v1/mcp/call` — invocação de ferramenta
+- `GET /api/v1/mcp/sse` — Server-Sent Events
+
+Todas as ferramentas respeitam o RBAC por workspace do usuário autenticado.
+Documentação completa: [`MCP.md`](./MCP.md).
+
+## 9) Qualidade de Código (SonarQube / SonarCloud)
+
+**Arquivo de configuração**: `sonar-project.properties` na raiz do repositório.
+
+- Análise de cobertura Python: `pytest --cov=app --cov-report=xml:coverage.xml`
+- Análise de cobertura JS: `vitest run --coverage` (lcov)
+- Workflow dedicado: `.github/workflows/sonarqube.yml`
+  - Jobs: `backend-coverage` → `frontend-coverage` → `sonarcloud-scan`
+  - Secret necessário: `SONAR_TOKEN` (configurado no repositório GitHub)
+
+**Testes backend** (`backend/tests/`):
+- `test_tasks_crud.py` — CRUD e permissões de tarefas
+- `test_boards_crud.py` — CRUD e permissões de boards
+- `test_plans_crud.py` — planos e objetivos
+- `test_focus_sessions.py` — ciclo de vida de sessões de foco
+- `test_dashboard.py` — métricas do dashboard
+
+**Testes frontend** (`frontend/src/__tests__/`):
+- `api.test.js` — testes unitários da camada de API (axios mocks)
+- `components/ui.test.jsx` — Badge e Button
+- `components/TaskCard.test.jsx` — componente TaskCard
+
+## 10) Alvo de Evolução (Sem Reescrita)
 
 - manter monólito modular
 - aumentar separação em application/domain/repository conforme crescimento
 - consolidar observabilidade e trilha de auditoria
 - migrar produção para PostgreSQL como padrão SaaS
+
