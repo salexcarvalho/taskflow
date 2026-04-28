@@ -321,12 +321,14 @@ def test_remove_project_member(db_session):
         db=db_session,
         current_user=owner,
     )
-    projects_router.add_project_member(
+    added = projects_router.add_project_member(
         project_id=created.id,
         member_data=PlanMemberCreate(user_id=member_user.id),
         db=db_session,
         current_user=owner,
     )
+    # Verify default role is "member" when not explicitly provided
+    assert added.role == "member"
 
     result = projects_router.remove_project_member(
         project_id=created.id,

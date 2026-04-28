@@ -62,7 +62,7 @@ def make_workspace(db, owner: User, slug_suffix: str = "") -> Workspace:
         )
     )
     db.commit()
-    # Ensure workspace has a "free" plan so plan-limit checks don't accidentally fire
+    # Use "business" plan so plan-limit checks don't accidentally block tests
     db.add(WorkspacePlan(workspace_id=ws.id, plan_code="business", status="active", monthly_price_usd=0))
     db.commit()
     return ws
@@ -377,7 +377,8 @@ def test_create_task_places_in_first_column_when_no_column_given(db_session):
         board_id=board.id,
         column_id=first_col.id,
         priority="high",
-        project_id=1,  # non-existent project_id raises 400 via router, use task_service directly
+        # task_service doesn't validate project existence; use a placeholder ID
+        project_id=99999,
     )
 
     task = create_task(
@@ -400,7 +401,8 @@ def test_create_task_auto_assigns_first_column_when_column_id_is_none(db_session
     first_col = make_column(db_session, board, "First", position=0)
     make_column(db_session, board, "Second", position=1)
 
-    task_data = TaskCreate(title="Auto Column Task", board_id=board.id, column_id=None, project_id=99)
+    # task_service doesn't validate project existence; use a placeholder ID
+    task_data = TaskCreate(title="Auto Column Task", board_id=board.id, column_id=None, project_id=99999)
     task = create_task(db=db_session, task_data=task_data, reporter_id=owner.id, workspace_id=ws.id)
 
     assert task.column_id == first_col.id
