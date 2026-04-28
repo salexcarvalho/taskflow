@@ -80,7 +80,7 @@ DEFAULT_PLAN_CATALOG = (
         "storage_gb": 10,
         "badge": "Mais popular",
         "button_label": "Assinar Pro",
-        "stripe_price_id": stripe_service.PRICE_BY_PLAN.get("pro") or None,
+        "stripe_price_id": None,
         "highlight": 1,
         "contact_sales": 0,
         "is_active": 1,
@@ -109,7 +109,7 @@ DEFAULT_PLAN_CATALOG = (
         "storage_gb": 50,
         "badge": None,
         "button_label": "Assinar Business",
-        "stripe_price_id": stripe_service.PRICE_BY_PLAN.get("business") or None,
+        "stripe_price_id": None,
         "highlight": 0,
         "contact_sales": 0,
         "is_active": 1,
@@ -293,7 +293,7 @@ def _resolve_plan_code_from_price_id(db: Session, price_id: Optional[str]) -> Op
     if catalog_match:
         return catalog_match.code
 
-    return stripe_service.resolve_plan_code_by_price_id(price_id)
+    return None
 
 
 def _require_catalog_editor(current_user: User) -> None:

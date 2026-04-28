@@ -27,9 +27,6 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_ALLOW_INSECURE_WEBHOOKS: bool = True
-    STRIPE_PRICE_FREE_BRL: str = ""
-    STRIPE_PRICE_PRO_BRL: str = ""
-    STRIPE_PRICE_BUSINESS_BRL: str = ""
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
