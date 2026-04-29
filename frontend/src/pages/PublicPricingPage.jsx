@@ -43,7 +43,7 @@ function CrossIcon() {
   )
 }
 
-function PriceDisplay({ plan, annual }) {
+function PriceDisplay({ plan, annual, inverted }) {
   if (plan.monthly_price_brl === null) {
     return (
       <div className="mt-3 mb-1">
@@ -80,8 +80,8 @@ function PriceDisplay({ plan, annual }) {
       <span className="font-heading text-3xl font-extrabold" style={{ color: '#2a3434' }}>
         R$ {plan.monthly_price_brl}
       </span>
-      <span className="text-sm ml-1" style={{ color: '#566161' }}>/mês</span>
-      <p className="mt-1 text-xs" style={{ color: '#566161' }}>Cobrado mensalmente</p>
+      <span className="text-sm ml-1" style={{ color: inverted ? '#ffffff' : '#566161' }}>/mês</span>
+      <p className="mt-1 text-xs" style={{ color: inverted ? '#ffffff' : '#566161' }}>Cobrado mensalmente</p>
     </div>
   )
 }
@@ -89,28 +89,45 @@ function PriceDisplay({ plan, annual }) {
 function FaqItem({ q, a }) {
   const [open, setOpen] = useState(false)
   return (
-    <button
-      type="button"
-      className="rounded-xl p-5 cursor-pointer transition-all"
-      style={{ background: open ? '#ffffff' : '#f6faf9', border: '1px solid #d9e5e4' }}
-      onClick={() => setOpen((value) => !value)}
-      aria-expanded={open}
+    <div
+      className="rounded-2xl overflow-hidden"
+      style={{
+        background: '#ffffff',
+        border: `1px solid ${open ? '#1b6969' : '#d9e5e4'}`,
+        boxShadow: open ? '0 4px 20px rgba(27,105,105,0.10)' : '0 1px 4px rgba(42,52,52,0.04)',
+        transition: 'border-color 200ms, box-shadow 200ms',
+      }}
     >
-      <div className="flex items-center justify-between gap-4">
-        <p className="font-semibold text-sm" style={{ color: '#2a3434' }}>{q}</p>
+      <button
+        type="button"
+        className="w-full flex items-center justify-between gap-4 px-6 py-5 text-left cursor-pointer hover:bg-[#f6faf9] transition-colors duration-150"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        <span className="font-semibold text-base leading-snug" style={{ color: '#2a3434' }}>{q}</span>
         <span
-          className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center transition-transform"
-          style={{ background: '#d9e5e4', color: '#1b6969', transform: open ? 'rotate(45deg)' : 'none' }}
+          className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200"
+          style={{
+            background: open ? '#1b6969' : '#d9e5e4',
+            color: open ? '#e0fffe' : '#1b6969',
+            transform: open ? 'rotate(45deg)' : 'rotate(0deg)',
+          }}
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
           </svg>
         </span>
+      </button>
+      <div
+        className="overflow-hidden"
+        style={{
+          maxHeight: open ? '20rem' : '0',
+          transition: 'max-height 300ms ease-in-out',
+        }}
+      >
+        <p className="px-6 pb-5 text-sm leading-relaxed" style={{ color: '#566161' }}>{a}</p>
       </div>
-      {open && (
-        <p className="mt-3 text-sm leading-relaxed" style={{ color: '#566161' }}>{a}</p>
-      )}
-    </button>
+    </div>
   )
 }
 
@@ -188,16 +205,32 @@ export default function PublicPricingPage() {
             className="inline-block px-4 py-1 rounded-full border text-xs font-semibold uppercase tracking-widest mb-5"
             style={{ background: 'rgba(27,105,105,0.07)', borderColor: 'rgba(27,105,105,0.2)', color: '#1b6969' }}
           >
-            Preços simples e transparentes
+            Sistema de gestão de tarefas
           </span>
           <h1 className="font-heading text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight mb-4" style={{ color: '#2a3434' }}>
-            Cresça no seu ritmo.
+            Organize melhor.
             <br />
-            <span style={{ color: '#1b6969' }}>Pague pelo que usa.</span>
+            <span style={{ color: '#1b6969' }}>Execute com foco.</span>
           </h1>
           <p className="text-lg max-w-xl mx-auto" style={{ color: '#566161' }}>
-            Comece gratuitamente e faça upgrade quando precisar. Sem surpresas, sem letras miúdas.
+            TaskFlow centraliza tarefas, kanban, modo foco e insights de IA em um único fluxo — para times que entregam mais com menos ruído.
           </p>
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              to="/register"
+              className="px-7 py-3 rounded-full font-bold text-sm transition-all hover:opacity-90 active:scale-[0.98]"
+              style={{ background: 'linear-gradient(90deg,#1b6969,#025d5d)', color: '#e0fffe', boxShadow: '0 6px 20px rgba(27,105,105,0.3)' }}
+            >
+              Começar grátis — sem cartão
+            </Link>
+            <a
+              href="#planos"
+              className="px-7 py-3 rounded-full font-bold text-sm transition-all hover:opacity-80"
+              style={{ border: '1px solid rgba(27,105,105,0.3)', color: '#1b6969' }}
+            >
+              Ver planos e preços
+            </a>
+          </div>
 
           {/* Toggle mensal / anual */}
           <div className="mt-8 inline-flex items-center gap-1 p-1 rounded-full" style={{ background: '#d9e5e4' }}>
@@ -226,8 +259,74 @@ export default function PublicPricingPage() {
           </div>
         </section>
 
+        {/* ── Features ── */}
+        <section className="py-20 px-6 lg:px-16" style={{ background: '#ffffff', borderTop: '1px solid #d9e5e4', borderBottom: '1px solid #d9e5e4' }}>
+          <div className="max-w-5xl mx-auto">
+            <div className="text-center mb-14">
+              <p className="text-sm font-bold uppercase tracking-widest mb-3" style={{ color: '#566161' }}>Tudo em um lugar</p>
+              <h2 className="font-heading text-4xl font-extrabold tracking-tight" style={{ color: '#2a3434' }}>
+                Ferramentas que fazem diferença
+              </h2>
+              <p className="mt-4 text-base max-w-xl mx-auto" style={{ color: '#566161' }}>
+                Do planejamento à entrega, TaskFlow cobre cada etapa do fluxo de trabalho do seu time.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {[
+                {
+                  title: 'Kanban Visual',
+                  desc: 'Arraste tarefas entre colunas personalizadas. Visão clara de tudo que está em andamento.',
+                  icon: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                      <rect x="3" y="4" width="5" height="16" /><rect x="10" y="8" width="5" height="12" /><rect x="17" y="6" width="4" height="14" />
+                    </svg>
+                  ),
+                },
+                {
+                  title: 'Modo Foco',
+                  desc: 'Sessões de deep work com timer. Elimine distrações e entre em estado de flow real.',
+                  icon: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" />
+                    </svg>
+                  ),
+                },
+                {
+                  title: 'IA Integrada',
+                  desc: 'Priorização inteligente, detecção de tarefas travadas e sugestão da próxima ação.',
+                  icon: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                      <path d="M12 2a4 4 0 0 1 4 4c0 1.5-.8 2.8-2 3.5V11h-4V9.5A4 4 0 0 1 8 6a4 4 0 0 1 4-4z" /><path d="M10 11v2l-2 3h8l-2-3v-2" /><path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+                    </svg>
+                  ),
+                },
+                {
+                  title: 'Relatórios',
+                  desc: 'Métricas de time, progresso por projeto e visibilidade total sobre entregas e atrasos.',
+                  icon: (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                      <path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20v-3" />
+                    </svg>
+                  ),
+                },
+              ].map(({ title, desc, icon }) => (
+                <div key={title} className="rounded-2xl p-6" style={{ background: '#f6faf9', border: '1px solid #d9e5e4' }}>
+                  <div
+                    className="w-11 h-11 rounded-xl flex items-center justify-center mb-4"
+                    style={{ background: 'rgba(27,105,105,0.1)', color: '#1b6969' }}
+                  >
+                    {icon}
+                  </div>
+                  <h3 className="font-heading text-base font-extrabold mb-2" style={{ color: '#2a3434' }}>{title}</h3>
+                  <p className="text-sm leading-relaxed" style={{ color: '#566161' }}>{desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* ── Cards de planos ── */}
-        <section id="planos" className="px-6 lg:px-16 pb-16">
+        <section id="planos" className="px-6 py-16 lg:px-16 pb-16">
           {plansQuery.isError ? (
             <div className="mx-auto mb-5 max-w-6xl rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: '#fecaca', background: '#fff1f2', color: '#be123c' }}>
               Não foi possível carregar o catálogo de planos agora. {plansQuery.error?.response?.data?.detail || plansQuery.error?.message || 'Erro inesperado.'}
@@ -272,11 +371,9 @@ export default function PublicPricingPage() {
                 </h2>
 
                 <PriceDisplay
-                  plan={{
-                    ...plan,
-                    // override colors for highlight card
-                  }}
+                  plan={plan}
                   annual={annual}
+                  inverted={plan.highlight}
                 />
 
                 <p
@@ -373,6 +470,22 @@ export default function PublicPricingPage() {
                 <FaqItem key={item.q} q={item.q} a={item.a} />
               ))}
             </div>
+
+            <div className="mt-10 rounded-2xl px-8 py-6 text-center" style={{ background: '#f0fafa', border: '1px solid #d9e5e4' }}>
+              <p className="text-sm font-semibold mb-1" style={{ color: '#2a3434' }}>Ainda tem dúvidas?</p>
+              <p className="text-sm mb-4" style={{ color: '#566161' }}>Nossa equipe responde em até 24h úteis.</p>
+              <a
+                href="mailto:suporte@taskflow.io"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold transition-all hover:opacity-80 cursor-pointer"
+                style={{ background: '#1b6969', color: '#e0fffe' }}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
+                  <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
+                </svg>
+                Falar com suporte
+              </a>
+            </div>
           </div>
         </section>
 
@@ -422,8 +535,8 @@ export default function PublicPricingPage() {
         </div>
         <div className="flex items-center gap-6">
           <Link to="/privacy" className="hover:underline" style={{ color: 'inherit' }}>Privacidade</Link>
-          <Link to="/terms" className="hover:underline" style={{ color: 'inherit' }}>Termos</Link>
-          <a href="mailto:suporte@taskflow.com" className="hover:underline" style={{ color: 'inherit' }}>Suporte</a>
+          <Link to="/terms" className="hover:underline" style={{ color: 'inherit' }}>Termos de Uso</Link>
+          <a href="mailto:suporte@taskflow.io" className="hover:underline" style={{ color: 'inherit' }}>Suporte</a>
         </div>
       </footer>
 

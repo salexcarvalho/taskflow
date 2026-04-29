@@ -121,6 +121,7 @@ class WorkspaceUpdate(BaseModel):
     branding_logo_dark_url: Optional[str] = None
     branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
+    branding_system_name: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
 
@@ -237,6 +238,7 @@ class WorkspaceSettingsResponse(BaseModel):
     branding_logo_dark_url: Optional[str] = None
     branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
+    branding_system_name: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
     security_preferences: Optional[str] = None
@@ -249,6 +251,7 @@ class WorkspaceSettingsUpdate(BaseModel):
     branding_logo_dark_url: Optional[str] = None
     branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
+    branding_system_name: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
     security_preferences: Optional[str] = None

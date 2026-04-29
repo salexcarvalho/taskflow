@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../context/AuthContext'
 import { useUI } from '../../context/UIContext'
 import { Avatar } from '../ui'
+import SupportWidget from '../ui/SupportWidget'
+import TaskFlowIcon from '../ui/TaskFlowIcon'
 import * as notificationsApi from '../../api/notifications'
 
 function isInQuietHours(start, end) {
@@ -220,6 +222,16 @@ function PlansIcon({ className }) {
   )
 }
 
+function DocumentIcon({ className }) {
+  return (
+    <IconBase className={className}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <path d="M9 13h6M9 17h4" />
+    </IconBase>
+  )
+}
+
 const navGroups = [
   {
     label: null,
@@ -240,6 +252,7 @@ const navGroups = [
       { path: '/permissions', label: 'Permissões', icon: ShieldIcon },
       { path: '/billing', label: 'Financeiro', icon: CreditCardIcon },
       { path: '/admin/plans', label: 'Planos', icon: PlansIcon },
+      { path: '/admin/content', label: 'Conteúdo', icon: DocumentIcon },
     ],
   },
   {
@@ -286,6 +299,7 @@ const breadcrumbLabels = {
   plans: 'Planos',
   account: 'Minha conta',
   'logs-auditoria': 'Logs e Auditoria',
+  content: 'Conteúdo',
 }
 
 function Breadcrumbs({ pathname, className = '' }) {
@@ -345,10 +359,10 @@ export default function Layout({ children }) {
   )
 
   const workspaceBranding = getWorkspaceBranding(activeWorkspaceId)
-  const brandName = workspaceBranding?.name || activeWorkspace?.name || 'TaskFlow'
+  const systemName = workspaceBranding?.systemName || 'TaskFlow'
+  const brandName = workspaceBranding?.systemName || workspaceBranding?.name || activeWorkspace?.name || systemName
   const brandColor = workspaceBranding?.primaryColor || '#0f766e'
   const brandLogo = getWorkspaceLogo(activeWorkspaceId, theme)
-  const brandIcon = workspaceBranding?.iconDataUrl || brandLogo
 
   const { data: notifPrefs } = useQuery({
     queryKey: ['notifications', 'prefs', activeWorkspaceId],
@@ -436,17 +450,12 @@ export default function Layout({ children }) {
           >
             <div className="flex h-16 items-center justify-between border-b border-[color:var(--border)] px-3">
               <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
-                {brandIcon ? (
-                  <img src={brandIcon} alt="Logo" className="h-9 w-9 rounded-xl object-contain" />
+                {brandLogo ? (
+                  <img src={brandLogo} alt="Logo" className="h-14 rounded-lg object-contain" />
                 ) : (
-                  <span
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white shadow-sm"
-                    style={{ backgroundColor: brandColor }}
-                  >
-                    TF
-                  </span>
+                  <TaskFlowIcon size={36} />
                 )}
-                {!collapsed && !brandIcon ? (
+                {!collapsed && !brandLogo ? (
                   <span className="truncate font-heading text-sm font-semibold text-slate-900">{brandName}</span>
                 ) : null}
               </Link>
@@ -789,6 +798,7 @@ export default function Layout({ children }) {
           </main>
         </div>
       </div>
+      {!focusCleanMode && <SupportWidget />}
     </div>
   )
 }

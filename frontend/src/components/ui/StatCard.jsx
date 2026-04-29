@@ -25,9 +25,9 @@ export default function StatCard({ label, value, hint, tone = 'default', classNa
         className={clsx('pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full blur-2xl', glowByTone[tone] || glowByTone.default)}
         aria-hidden="true"
       />
-      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
-      <p className="tabular-nums text-4xl font-heading font-bold leading-none text-slate-900">{value}</p>
-      {hint ? <p className="text-xs font-medium text-slate-500">{hint}</p> : null}
+      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[color:var(--text-muted)]">{label}</p>
+      <p className="tabular-nums text-4xl font-heading font-bold leading-none text-[color:var(--text-primary)]">{value}</p>
+      {hint ? <p className="text-xs font-medium text-[color:var(--text-muted)]">{hint}</p> : null}
     </Card>
   )
 }

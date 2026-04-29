@@ -2,16 +2,13 @@ import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { useAuth } from '../../context/AuthContext'
 import { useUI } from '../../context/UIContext'
+import TaskFlowIcon from '../ui/TaskFlowIcon'
 
 function BrandMark({ src }) {
   if (src) {
     return <img src={src} alt="Logo" className="h-10 max-w-[9rem] rounded-lg object-contain" />
   }
-  return (
-    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[color:var(--color-primary-dark)] to-[color:var(--color-primary)] text-sm font-heading font-bold text-[#ebfffd] shadow-md">
-      TF
-    </span>
-  )
+  return <TaskFlowIcon size={40} />
 }
 
 export default function AuthShell({
@@ -25,8 +22,10 @@ export default function AuthShell({
   maxWidth = 'max-w-lg',
 }) {
   const { activeWorkspaceId } = useAuth()
-  const { theme, getWorkspaceLogo } = useUI()
+  const { theme, getWorkspaceLogo, getWorkspaceBranding } = useUI()
   const logo = getWorkspaceLogo(activeWorkspaceId, theme)
+  const logoOnDark = getWorkspaceLogo(activeWorkspaceId, 'light')
+  const systemName = getWorkspaceBranding(activeWorkspaceId)?.systemName || 'TaskFlow'
 
   return (
     <div className="auth-shell text-[color:var(--text-primary)]">
@@ -35,7 +34,7 @@ export default function AuthShell({
           <div className="relative z-10">
             <Link to="/" className="inline-flex items-center gap-3 text-[#ebfffd] no-underline">
               <BrandMark src={logo} />
-              {!logo ? <span className="text-2xl font-heading font-bold tracking-tight">TaskFlow</span> : null}
+              {!logo ? <span className="text-2xl font-heading font-bold tracking-tight">{systemName}</span> : null}
             </Link>
           </div>
 
@@ -49,13 +48,20 @@ export default function AuthShell({
             <p className="mt-5 max-w-lg text-lg leading-relaxed text-[#ddf9f5]">
               {quote || 'Concentre tarefas, foco e métricas em um só fluxo para reduzir ruído e acelerar entregas.'}
             </p>
-            <p className="mt-4 text-sm font-semibold uppercase tracking-[0.12em] text-[#b7eeea]">
-              {quoteAuthor || 'TaskFlow'}
-            </p>
+            {!quoteAuthor && logoOnDark ? (
+              <img src={logoOnDark} alt={systemName} className="mt-4 h-7 object-contain opacity-80" />
+            ) : (
+              <p className="mt-4 text-sm font-semibold uppercase tracking-[0.12em] text-[#b7eeea]">
+                {quoteAuthor || systemName}
+              </p>
+            )}
           </div>
 
-          <div className="relative z-10 text-xs uppercase tracking-[0.16em] text-[#d1fbf6a8]">
-            Ecossistema TaskFlow
+          <div className="relative z-10 flex items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#d1fbf6a8]">
+            {logoOnDark
+              ? <><img src={logoOnDark} alt={systemName} className="h-4 object-contain opacity-60" /><span>Ecossistema</span></>
+              : <>Ecossistema {systemName}</>
+            }
           </div>
         </aside>
 

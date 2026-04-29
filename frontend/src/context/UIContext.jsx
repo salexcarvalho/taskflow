@@ -189,6 +189,7 @@ export function UIProvider({ children }) {
             logoDarkDataUrl: settings.branding_logo_dark_url || '',
             iconDataUrl: settings.branding_icon_url || '',
             primaryColor: settings.branding_primary_color || '#0f766e',
+            systemName: settings.branding_system_name || '',
           },
         }))
 

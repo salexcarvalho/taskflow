@@ -19,8 +19,10 @@ import UsersPage from './pages/UsersPage'
 import PermissionsPage from './pages/PermissionsPage'
 import BillingPage from './pages/BillingPage'
 import AdminPlansPage from './pages/AdminPlansPage'
+import AdminContentPage from './pages/AdminContentPage'
 import OnboardingPlansPage from './pages/OnboardingPlansPage'
 import PublicPricingPage from './pages/PublicPricingPage'
+import PublicLegalPage from './pages/PublicLegalPage'
 
 export function ProtectedLayout() {
   const { user, loading, requiresBootstrapOnboarding } = useAuth()
@@ -56,6 +58,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PublicPricingPage />} />
+      <Route path="/privacy" element={<PublicLegalPage />} />
+      <Route path="/terms" element={<PublicLegalPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/register" element={<RegisterPage />} />
@@ -78,6 +82,7 @@ export default function App() {
         <Route path="/permissions" element={<PermissionsPage />} />
         <Route path="/billing" element={<BillingPage />} />
         <Route path="/admin/plans" element={<AdminPlansPage />} />
+        <Route path="/admin/content" element={<AdminContentPage />} />
         <Route path="/onboarding/plans" element={<OnboardingPlansPage />} />
       </Route>
 

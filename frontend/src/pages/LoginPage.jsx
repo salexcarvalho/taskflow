@@ -63,10 +63,10 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      eyebrow="Acesso seguro"
-      title="Entrar no TaskFlow"
+      eyebrow="Acesse sua conta"
+      title="Bem-vindo de volta"
       titleClassName="text-slate-700"
-      description="Acesse seu workspace e retome o fluxo com contexto, sem precisar recomeçar sua organização."
+      description="Entre no seu workspace e continue de onde parou — sem perder contexto."
       quote="Menos troca de contexto, mais entregas. Entre e continue de onde parou."
       quoteAuthor="Produtividade orientada por foco"
       maxWidth="max-w-md"

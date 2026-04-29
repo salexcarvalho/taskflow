@@ -9,7 +9,13 @@
       "Bash(git check-ignore *)",
       "Bash(git add *)",
       "Bash(git commit *)",
-      "Bash(git worktree *)"
+      "Bash(git worktree *)",
+      "Bash(python3 skills/ui-ux-pro-max/scripts/search.py \"SaaS task management productivity dashboard professional\" --design-system -p \"TaskFlow\")",
+      "Bash(python3 /home/salexcarvalho/.claude/skills/ui-ux-pro-max/scripts/search.py \"SaaS task management productivity dashboard professional\" --design-system -p \"TaskFlow\")",
+      "Read(//home/salexcarvalho/.claude/skills/ui-ux-pro-max/**)",
+      "Bash(python3 scripts/search.py \"SaaS task management FAQ accordion landing\" --domain ux -n 5)",
+      "Bash(python3 scripts/search.py \"FAQ accordion landing page\" --domain landing -n 4)",
+      "Bash(grep -n 'export default\\\\|return \\(\\\\|</div>$\\\\|Sobre\\\\|version\\\\|versão' /home/salexcarvalho/Pessoal/taskflow/frontend/src/pages/SettingsPage.jsx)"
     ]
   }
 }

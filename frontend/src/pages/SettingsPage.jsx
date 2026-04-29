@@ -16,6 +16,7 @@ const TABS = [
   { id: 'preferences', label: 'Preferências' },
   { id: 'ai', label: 'IA' },
   { id: 'security', label: 'Segurança' },
+  { id: 'about', label: 'Sobre' },
 ]
 
 const BRANDING_CROP_PRESETS = {
@@ -55,6 +56,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
     defaultValues: {
       workspaceName: workspace?.name || '',
       workspaceDescription: workspace?.description || '',
+      systemName: branding.systemName || '',
       primaryColor: branding.primaryColor || '#0f766e',
       logoDataUrl: branding.logoDataUrl || '',
       logoLightDataUrl: branding.logoLightDataUrl || branding.logoDataUrl || '',
@@ -67,6 +69,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
     form.reset({
       workspaceName: workspace?.name || '',
       workspaceDescription: workspace?.description || '',
+      systemName: branding.systemName || '',
       primaryColor: branding.primaryColor || '#0f766e',
       logoDataUrl: branding.logoDataUrl || '',
       logoLightDataUrl: branding.logoLightDataUrl || branding.logoDataUrl || '',
@@ -113,6 +116,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         branding_logo_dark_url: values.logoDarkDataUrl || null,
         branding_icon_url: values.iconDataUrl || null,
         branding_primary_color: values.primaryColor || null,
+        branding_system_name: values.systemName || null,
         theme_preference: theme,
         focus_timer_preferences: JSON.stringify({
 
@@ -129,6 +133,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         logoDarkDataUrl: values.logoDarkDataUrl,
         iconDataUrl: values.iconDataUrl,
         name: values.workspaceName,
+        systemName: values.systemName,
       })
 
       if (workspace) {
@@ -224,6 +229,11 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         <div>
           <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-name">Nome do workspace</label>
           <input id="ws-name" className="input" {...form.register('workspaceName', { required: true })} />
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-system-name">Nome do sistema</label>
+          <input id="ws-system-name" className="input" placeholder="TaskFlow" {...form.register('systemName')} />
+          <p className="mt-1 text-xs text-slate-500">Substitui "TaskFlow" em toda a interface. Deixe vazio para usar o padrão.</p>
         </div>
         <div>
           <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-desc">Descrição</label>
@@ -764,6 +774,39 @@ function SecurityTab({ activeWorkspaceId, user }) {
   )
 }
 
+const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.0'
+
+function AboutTab() {
+  return (
+    <Card>
+      <h2 className="mb-6 text-lg font-heading font-bold text-slate-900">Sobre o sistema</h2>
+      <div className="space-y-4">
+        <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-soft)] px-5 py-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-700">Versão</span>
+            <span className="rounded-full bg-[color:var(--color-primary-light)] px-3 py-1 text-xs font-bold text-[color:var(--color-primary-dark)]">
+              v{APP_VERSION}
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-soft)] px-5 py-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-700">Plataforma</span>
+            <span className="text-sm text-slate-500">TaskFlow SaaS</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-700">Stack</span>
+            <span className="text-sm text-slate-500">React 18 · FastAPI · PostgreSQL</span>
+          </div>
+        </div>
+        <p className="text-xs text-slate-400 text-center pt-2">
+          Para definir a versão, configure a variável <code className="rounded bg-slate-100 px-1 py-0.5 font-mono">VITE_APP_VERSION</code> no ambiente de build.
+        </p>
+      </div>
+    </Card>
+  )
+}
+
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('branding')
   const { user, workspaces, activeWorkspaceId, refreshWorkspaces } = useAuth()
@@ -811,6 +854,7 @@ export default function SettingsPage() {
           {activeTab === 'preferences' && <PreferencesTab activeWorkspaceId={activeWorkspaceId} />}
           {activeTab === 'ai' && <AITab user={user} />}
           {activeTab === 'security' && <SecurityTab activeWorkspaceId={activeWorkspaceId} user={user} />}
+          {activeTab === 'about' && <AboutTab />}
         </div>
       </div>
     </div>
