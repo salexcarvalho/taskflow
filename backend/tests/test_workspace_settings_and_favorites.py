@@ -73,7 +73,7 @@ def test_workspace_settings_get_and_update(db_session):
     updated = workspace_router.update_workspace_settings(
         workspace.id,
         WorkspaceSettingsUpdate(
-            name="TaskFlow Prime",
+            name="Sistema Prime",
             branding_logo_url="data:image/png;base64,abc",
             branding_logo_light_url="data:image/png;base64,light",
             branding_logo_dark_url="data:image/png;base64,dark",
@@ -87,7 +87,7 @@ def test_workspace_settings_get_and_update(db_session):
         owner,
     )
 
-    assert updated.name == "TaskFlow Prime"
+    assert updated.name == "Sistema Prime"
     assert updated.branding_logo_url == "data:image/png;base64,abc"
     assert updated.branding_logo_light_url == "data:image/png;base64,light"
     assert updated.branding_logo_dark_url == "data:image/png;base64,dark"

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import * as billingApi from '../api/billing'
 import * as rbacApi from '../api/rbac'
@@ -17,6 +18,7 @@ const STATUS_LABELS = {
   'Past Due': 'Em atraso',
   Canceled: 'Cancelado',
   Trialing: 'Em teste',
+  checkout_pending: 'Checkout pendente',
 }
 
 const DISPUTE_STATUS = {
@@ -48,7 +50,9 @@ function StatCard({ label, value, delta }) {
 
 function OverviewTab({ workspaceId, canManageBilling }) {
   const [msg, setMsg] = useState('')
+  const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
+  const checkoutStatus = searchParams.get('checkout')
 
   const { data: subscription } = useQuery({
     queryKey: ['billing', 'subscription', workspaceId],
@@ -99,6 +103,18 @@ function OverviewTab({ workspaceId, canManageBilling }) {
 
   return (
     <div className="space-y-5">
+      {checkoutStatus === 'success' ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
+          Checkout concluído. Aguarde a confirmação do webhook para liberar a assinatura.
+        </div>
+      ) : null}
+
+      {checkoutStatus === 'cancel' ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700">
+          Checkout cancelado. Nenhuma alteração de plano foi aplicada.
+        </div>
+      ) : null}
+
       {msg ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg}</div>
       ) : null}
@@ -406,7 +422,7 @@ const TABS = [
 
 export default function BillingPage() {
   const [activeTab, setActiveTab] = useState('overview')
-  const { workspaces, activeWorkspaceId } = useAuth()
+  const { activeWorkspaceId } = useAuth()
 
   const { data: rbacMe } = useQuery({
     queryKey: ['rbac', 'me', activeWorkspaceId],

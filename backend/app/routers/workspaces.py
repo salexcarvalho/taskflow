@@ -23,6 +23,7 @@ from app.schemas.workspace import (
     InvitationResponse,
     MemberUpdateRequest,
     OwnershipTransferRequest,
+    PublicBrandingResponse,
     WorkspaceCreate,
     WorkspaceMemberResponse,
     WorkspaceResponse,
@@ -266,6 +267,28 @@ def list_workspaces(
     return workspaces
 
 
+@router.get("/public/brand", response_model=PublicBrandingResponse)
+def get_public_branding(db: Session = Depends(get_db)):
+    workspace = (
+        db.query(Workspace)
+        .filter(Workspace.is_active == 1)
+        .order_by(Workspace.id.asc())
+        .first()
+    )
+    if not workspace:
+        return PublicBrandingResponse()
+
+    return PublicBrandingResponse(
+        system_name=workspace.branding_system_name,
+        logo_url=workspace.branding_logo_url,
+        logo_light_url=workspace.branding_logo_light_url,
+        logo_dark_url=workspace.branding_logo_dark_url,
+        favicon_url=workspace.branding_icon_url,
+        primary_color=workspace.branding_primary_color,
+        system_version=workspace.branding_system_version,
+    )
+
+
 @router.get("/{workspace_id}", response_model=WorkspaceResponse)
 def get_workspace(
     workspace_id: int,
@@ -351,6 +374,7 @@ def get_workspace_settings(
         branding_icon_url=workspace.branding_icon_url,
         branding_primary_color=workspace.branding_primary_color,
         branding_system_name=workspace.branding_system_name,
+        branding_system_version=workspace.branding_system_version,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
         security_preferences=workspace.security_preferences,
@@ -381,6 +405,7 @@ def update_workspace_settings(
         "branding_icon_url": workspace.branding_icon_url,
         "branding_primary_color": workspace.branding_primary_color,
         "branding_system_name": workspace.branding_system_name,
+        "branding_system_version": workspace.branding_system_version,
         "theme_preference": workspace.theme_preference,
         "focus_timer_preferences": workspace.focus_timer_preferences,
         "security_preferences": workspace.security_preferences,
@@ -418,6 +443,7 @@ def update_workspace_settings(
                 "branding_icon_url": workspace.branding_icon_url,
                 "branding_primary_color": workspace.branding_primary_color,
                 "branding_system_name": workspace.branding_system_name,
+                "branding_system_version": workspace.branding_system_version,
                 "theme_preference": workspace.theme_preference,
                 "focus_timer_preferences": workspace.focus_timer_preferences,
                 "security_preferences": workspace.security_preferences,
@@ -436,6 +462,7 @@ def update_workspace_settings(
         branding_icon_url=workspace.branding_icon_url,
         branding_primary_color=workspace.branding_primary_color,
         branding_system_name=workspace.branding_system_name,
+        branding_system_version=workspace.branding_system_version,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
         security_preferences=workspace.security_preferences,

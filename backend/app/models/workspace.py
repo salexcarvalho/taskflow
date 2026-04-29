@@ -68,6 +68,7 @@ class Workspace(Base):
     branding_icon_url = Column(Text, nullable=True)
     branding_primary_color = Column(String(20), nullable=True)
     branding_system_name = Column(String(255), nullable=True)
+    branding_system_version = Column(String(80), nullable=True)
     theme_preference = Column(String(20), nullable=True)
     focus_timer_preferences = Column(Text, nullable=True)
     security_preferences = Column(Text, nullable=True)

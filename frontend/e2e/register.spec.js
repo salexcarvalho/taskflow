@@ -14,7 +14,7 @@ test.describe('Register page', () => {
   // ---------------------------------------------------------------------------
 
   test('renders the page heading', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'TaskFlow' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Crie sua conta' })).toBeVisible()
   })
 
   test('renders the account section with required fields', async ({ page }) => {

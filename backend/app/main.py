@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TaskFlow API",
+    title="Sistema API",
     description="Sistema de Gestão de Tarefas e Planejamento",
     version="1.0.0",
     docs_url="/docs",
@@ -129,7 +129,7 @@ def seed_admin():
 
 @app.get("/")
 def root():
-    return {"message": "TaskFlow API", "version": "1.0.0"}
+    return {"message": "Sistema API", "version": "1.0.0"}
 
 
 @app.get("/health")

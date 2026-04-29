@@ -5,8 +5,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useUI } from '../../context/UIContext'
 import { Avatar } from '../ui'
 import SupportWidget from '../ui/SupportWidget'
-import TaskFlowIcon from '../ui/TaskFlowIcon'
 import * as notificationsApi from '../../api/notifications'
+import { useBrand } from '../../context/BrandContext'
 
 function isInQuietHours(start, end) {
   if (!start || !end) return false
@@ -334,6 +334,7 @@ export default function Layout({ children }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const { user, logout, workspaces, activeWorkspaceId, setActiveWorkspaceId, bootstrap, requiresBootstrapOnboarding } = useAuth()
   const { favorites, preferences, theme, toggleTheme, getWorkspaceBranding, getWorkspaceLogo } = useUI()
+  const brand = useBrand()
   const location = useLocation()
   const queryClient = useQueryClient()
   const notificationRef = useRef(null)
@@ -359,10 +360,9 @@ export default function Layout({ children }) {
   )
 
   const workspaceBranding = getWorkspaceBranding(activeWorkspaceId)
-  const systemName = workspaceBranding?.systemName || 'TaskFlow'
+  const systemName = brand.systemName
   const brandName = workspaceBranding?.systemName || workspaceBranding?.name || activeWorkspace?.name || systemName
-  const brandColor = workspaceBranding?.primaryColor || '#0f766e'
-  const brandLogo = getWorkspaceLogo(activeWorkspaceId, theme)
+  const brandLogo = brand.logoUrl || getWorkspaceLogo(activeWorkspaceId, theme)
 
   const { data: notifPrefs } = useQuery({
     queryKey: ['notifications', 'prefs', activeWorkspaceId],
@@ -451,13 +451,10 @@ export default function Layout({ children }) {
             <div className="flex h-16 items-center justify-between border-b border-[color:var(--border)] px-3">
               <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
                 {brandLogo ? (
-                  <img src={brandLogo} alt="Logo" className="h-14 rounded-lg object-contain" />
+                  <img src={brandLogo} alt={systemName} className="h-14 max-w-[11rem] rounded-lg object-contain" />
                 ) : (
-                  <TaskFlowIcon size={36} />
+                  !collapsed ? <span className="block truncate font-heading text-sm font-semibold text-slate-900">{brandName}</span> : null
                 )}
-                {!collapsed && !brandLogo ? (
-                  <span className="truncate font-heading text-sm font-semibold text-slate-900">{brandName}</span>
-                ) : null}
               </Link>
               <button
                 type="button"

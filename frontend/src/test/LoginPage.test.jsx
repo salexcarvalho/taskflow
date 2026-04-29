@@ -1,25 +1,27 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LoginPage from '../pages/LoginPage'
 import { useAuth } from '../context/AuthContext'
-import { useUI } from '../context/UIContext'
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }))
 
-vi.mock('../context/UIContext', () => ({
-  useUI: vi.fn(),
+vi.mock('../context/BrandContext', () => ({
+  useBrand: vi.fn(() => ({
+    systemName: 'Sistema',
+    logoUrl: '',
+    logoLightUrl: '',
+    logoDarkUrl: '',
+    faviconUrl: '',
+  })),
 }))
 
 describe('LoginPage bootstrap flow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useUI.mockReturnValue({
-      theme: 'light',
-      getWorkspaceLogo: vi.fn(() => ''),
-    })
   })
 
   it('redirects seeded admin login to onboarding when bootstrap is pending', async () => {
@@ -45,7 +47,7 @@ describe('LoginPage bootstrap flow', () => {
     )
 
     await user.type(screen.getByLabelText('E-mail'), 'owner@acme.com')
-    await user.type(screen.getByLabelText('Senha'), 'Taskflow123!')
+    await user.type(screen.getByLabelText('Senha'), 'Sistema123!')
     await user.click(screen.getByRole('button', { name: 'Entrar no workspace' }))
 
     expect(await screen.findByText('onboarding-route')).toBeInTheDocument()

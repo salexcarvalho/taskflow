@@ -1,7 +1,7 @@
 """
-TaskFlow MCP Server.
+MCP Server.
 
-Exposes TaskFlow capabilities as MCP tools so that LLM agents (Claude,
+Exposes platform capabilities as MCP tools so that LLM agents (Claude,
 GPT, etc.) can interact with the platform through the Model Context
 Protocol.
 
@@ -16,7 +16,7 @@ Tools available:
   - list_notifications
 
 Authentication:
-  Every call must include a valid TaskFlow JWT either as the
+  Every call must include a valid platform JWT either as the
   ``Authorization: Bearer <token>`` header or the ``api_key`` query
   parameter.
 
@@ -83,9 +83,9 @@ def _err(message: str, status_code: int = 400) -> HTTPException:
 # ---------------------------------------------------------------------------
 
 CAPABILITIES = {
-    "name": "taskflow",
+    "name": "task-management-platform",
     "version": "1.0.0",
-    "description": "TaskFlow — gestão de tarefas e planejamento SaaS",
+    "description": "Gestão de tarefas e planejamento SaaS",
     "tools": [
         {
             "name": "list_workspaces",

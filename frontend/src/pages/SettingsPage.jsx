@@ -10,6 +10,7 @@ import * as workspacesApi from '../api/workspaces'
 import * as notificationsApi from '../api/notifications'
 import { Button, Card, Modal } from '../components/ui'
 import { parseSecurityPreferences, serializeSecurityPreferences } from '../lib/securityPreferences'
+import { DEFAULT_SYSTEM_NAME, DEFAULT_SYSTEM_VERSION, formatSystemVersion, getSystemName, getSystemVersion } from '../lib/branding'
 
 const TABS = [
   { id: 'branding', label: 'Branding' },
@@ -57,6 +58,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
       workspaceName: workspace?.name || '',
       workspaceDescription: workspace?.description || '',
       systemName: branding.systemName || '',
+      systemVersion: branding.systemVersion || '',
       primaryColor: branding.primaryColor || '#0f766e',
       logoDataUrl: branding.logoDataUrl || '',
       logoLightDataUrl: branding.logoLightDataUrl || branding.logoDataUrl || '',
@@ -70,6 +72,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
       workspaceName: workspace?.name || '',
       workspaceDescription: workspace?.description || '',
       systemName: branding.systemName || '',
+      systemVersion: branding.systemVersion || '',
       primaryColor: branding.primaryColor || '#0f766e',
       logoDataUrl: branding.logoDataUrl || '',
       logoLightDataUrl: branding.logoLightDataUrl || branding.logoDataUrl || '',
@@ -77,7 +80,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
       iconDataUrl: branding.iconDataUrl || '',
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace?.name, workspace?.description, branding.primaryColor, branding.logoDataUrl, branding.logoLightDataUrl, branding.logoDarkDataUrl, branding.iconDataUrl])
+  }, [workspace?.name, workspace?.description, branding.systemName, branding.systemVersion, branding.primaryColor, branding.logoDataUrl, branding.logoLightDataUrl, branding.logoDarkDataUrl, branding.iconDataUrl])
 
   const saveMutation = useMutation({
     mutationFn: (payload) => workspacesApi.updateWorkspaceSettings(activeWorkspaceId, payload),
@@ -117,6 +120,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         branding_icon_url: values.iconDataUrl || null,
         branding_primary_color: values.primaryColor || null,
         branding_system_name: values.systemName || null,
+        branding_system_version: values.systemVersion || null,
         theme_preference: theme,
         focus_timer_preferences: JSON.stringify({
 
@@ -134,6 +138,7 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         iconDataUrl: values.iconDataUrl,
         name: values.workspaceName,
         systemName: values.systemName,
+        systemVersion: values.systemVersion,
       })
 
       if (workspace) {
@@ -232,8 +237,13 @@ function BrandingTab({ workspace, activeWorkspaceId, refreshWorkspaces }) {
         </div>
         <div>
           <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-system-name">Nome do sistema</label>
-          <input id="ws-system-name" className="input" placeholder="TaskFlow" {...form.register('systemName')} />
-          <p className="mt-1 text-xs text-slate-500">Substitui "TaskFlow" em toda a interface. Deixe vazio para usar o padrão.</p>
+          <input id="ws-system-name" className="input" placeholder={DEFAULT_SYSTEM_NAME} {...form.register('systemName')} />
+          <p className="mt-1 text-xs text-slate-500">Substitui o nome padrão em toda a interface. Deixe vazio para usar o padrão.</p>
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-system-version">Versão do sistema</label>
+          <input id="ws-system-version" className="input" placeholder={DEFAULT_SYSTEM_VERSION} {...form.register('systemVersion')} />
+          <p className="mt-1 text-xs text-slate-500">Exibida na área Sobre e nos pontos de identificação do sistema.</p>
         </div>
         <div>
           <label className="mb-1 block text-sm font-semibold text-slate-700" htmlFor="ws-desc">Descrição</label>
@@ -774,25 +784,40 @@ function SecurityTab({ activeWorkspaceId, user }) {
   )
 }
 
-const APP_VERSION = import.meta.env.VITE_APP_VERSION || '1.0.0'
+function AboutTab({ activeWorkspaceId }) {
+  const { getWorkspaceBranding, getWorkspaceLogo, theme } = useUI()
+  const branding = getWorkspaceBranding(activeWorkspaceId) || {}
+  const systemName = getSystemName(branding)
+  const version = getSystemVersion(branding)
+  const logo = getWorkspaceLogo(activeWorkspaceId, theme)
 
-function AboutTab() {
   return (
     <Card>
       <h2 className="mb-6 text-lg font-heading font-bold text-slate-900">Sobre o sistema</h2>
       <div className="space-y-4">
         <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-soft)] px-5 py-4">
+          <div className="flex items-center gap-3">
+            {logo ? (
+              <img src={logo} alt={systemName} className="h-10 max-w-[12rem] object-contain" />
+            ) : null}
+            <div>
+              <span className="text-sm font-semibold text-slate-700">Sistema</span>
+              <p className="text-base font-bold text-slate-900">{systemName}</p>
+            </div>
+          </div>
+        </div>
+        <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-soft)] px-5 py-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold text-slate-700">Versão</span>
             <span className="rounded-full bg-[color:var(--color-primary-light)] px-3 py-1 text-xs font-bold text-[color:var(--color-primary-dark)]">
-              v{APP_VERSION}
+              {formatSystemVersion(version)}
             </span>
           </div>
         </div>
         <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-soft)] px-5 py-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold text-slate-700">Plataforma</span>
-            <span className="text-sm text-slate-500">TaskFlow SaaS</span>
+            <span className="text-sm text-slate-500">{systemName} SaaS</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold text-slate-700">Stack</span>
@@ -800,7 +825,7 @@ function AboutTab() {
           </div>
         </div>
         <p className="text-xs text-slate-400 text-center pt-2">
-          Para definir a versão, configure a variável <code className="rounded bg-slate-100 px-1 py-0.5 font-mono">VITE_APP_VERSION</code> no ambiente de build.
+          Configure nome, versão e logotipos na aba Branding.
         </p>
       </div>
     </Card>
@@ -854,7 +879,7 @@ export default function SettingsPage() {
           {activeTab === 'preferences' && <PreferencesTab activeWorkspaceId={activeWorkspaceId} />}
           {activeTab === 'ai' && <AITab user={user} />}
           {activeTab === 'security' && <SecurityTab activeWorkspaceId={activeWorkspaceId} user={user} />}
-          {activeTab === 'about' && <AboutTab />}
+          {activeTab === 'about' && <AboutTab activeWorkspaceId={activeWorkspaceId} />}
         </div>
       </div>
     </div>

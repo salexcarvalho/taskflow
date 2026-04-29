@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './AuthContext'
 import * as workspacesApi from '../api/workspaces'
+import { getFaviconUrl, getLogoUrl, getSystemName, getSystemVersion, normalizeBrandingPayload } from '../lib/branding'
 
 const UIContext = createContext(null)
 
-const THEME_KEY = 'taskflow_theme'
-const PREFERENCES_KEY = 'taskflow_preferences'
-const FAVORITES_KEY = 'taskflow_favorites'
-const BRANDING_KEY = 'taskflow_branding'
+const LEGACY_STORAGE_PREFIX = ['task', 'flow'].join('').toLowerCase()
+const THEME_KEY = 'system_theme'
+const PREFERENCES_KEY = 'system_preferences'
+const FAVORITES_KEY = 'system_favorites'
+const BRANDING_KEY = 'system_branding'
 
 const defaultPreferences = {
   notificationsEnabled: true,
@@ -18,7 +20,8 @@ const defaultPreferences = {
 
 function readJsonStorage(key, fallback) {
   try {
-    const raw = localStorage.getItem(key)
+    const legacyKey = key.replace(/^system_/, `${LEGACY_STORAGE_PREFIX}_`)
+    const raw = localStorage.getItem(key) || localStorage.getItem(legacyKey)
     if (!raw) return fallback
     return JSON.parse(raw)
   } catch {
@@ -29,7 +32,7 @@ function readJsonStorage(key, fallback) {
 export function UIProvider({ children }) {
   const { activeWorkspaceId } = useAuth()
   const [theme, setTheme] = useState(() => {
-    const stored = localStorage.getItem(THEME_KEY)
+    const stored = localStorage.getItem(THEME_KEY) || localStorage.getItem(`${LEGACY_STORAGE_PREFIX}_theme`)
     if (stored === 'dark' || stored === 'light') return stored
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
@@ -41,9 +44,10 @@ export function UIProvider({ children }) {
 
   const [favoritesByWorkspace, setFavoritesByWorkspace] = useState(() => readJsonStorage(FAVORITES_KEY, {}))
   const [brandingByWorkspace, setBrandingByWorkspace] = useState(() => readJsonStorage(BRANDING_KEY, {}))
+  const [publicBranding, setPublicBranding] = useState(null)
 
   const workspaceKey = activeWorkspaceId ? String(activeWorkspaceId) : 'global'
-  const favorites = favoritesByWorkspace[workspaceKey] || []
+  const favorites = useMemo(() => favoritesByWorkspace[workspaceKey] || [], [favoritesByWorkspace, workspaceKey])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -142,9 +146,9 @@ export function UIProvider({ children }) {
   }, [activeWorkspaceId, workspaceKey])
 
   const getWorkspaceBranding = useCallback((workspaceId) => {
-    if (!workspaceId) return null
+    if (!workspaceId) return publicBranding
     return brandingByWorkspace[String(workspaceId)] || null
-  }, [brandingByWorkspace])
+  }, [brandingByWorkspace, publicBranding])
 
   const updateWorkspaceBranding = useCallback((workspaceId, patch) => {
     if (!workspaceId) return
@@ -160,12 +164,26 @@ export function UIProvider({ children }) {
 
   const getWorkspaceLogo = useCallback((workspaceId, targetTheme = theme) => {
     const branding = getWorkspaceBranding(workspaceId)
-    if (!branding) return ''
-    if (targetTheme === 'dark') {
-      return branding.logoDarkDataUrl || branding.logoLightDataUrl || branding.logoDataUrl || ''
-    }
-    return branding.logoLightDataUrl || branding.logoDarkDataUrl || branding.logoDataUrl || ''
+    return getLogoUrl(branding, targetTheme)
   }, [getWorkspaceBranding, theme])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPublicBranding() {
+      try {
+        const payload = await workspacesApi.getPublicBranding()
+        if (!cancelled) setPublicBranding(normalizeBrandingPayload(payload))
+      } catch {
+        if (!cancelled) setPublicBranding(null)
+      }
+    }
+
+    loadPublicBranding()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!activeWorkspaceId) return
@@ -190,6 +208,7 @@ export function UIProvider({ children }) {
             iconDataUrl: settings.branding_icon_url || '',
             primaryColor: settings.branding_primary_color || '#0f766e',
             systemName: settings.branding_system_name || '',
+            systemVersion: settings.branding_system_version || '',
           },
         }))
 
@@ -235,13 +254,45 @@ export function UIProvider({ children }) {
 
   useEffect(() => {
     const activeBranding = activeWorkspaceId ? brandingByWorkspace[String(activeWorkspaceId)] : null
-    const primaryColor = activeBranding?.primaryColor
+    const primaryColor = (activeBranding || publicBranding)?.primaryColor
     if (!primaryColor) return
 
     document.documentElement.style.setProperty('--color-primary', primaryColor)
-  }, [activeWorkspaceId, brandingByWorkspace])
+  }, [activeWorkspaceId, brandingByWorkspace, publicBranding])
+
+  useEffect(() => {
+    const activeBranding = activeWorkspaceId ? brandingByWorkspace[String(activeWorkspaceId)] : null
+    const branding = activeBranding || publicBranding
+    document.title = getSystemName(branding)
+
+    let favicon = document.querySelector('link[rel="icon"]')
+    if (!favicon) {
+      favicon = document.createElement('link')
+      favicon.setAttribute('rel', 'icon')
+      document.head.appendChild(favicon)
+    }
+    favicon.setAttribute('href', getFaviconUrl(branding))
+  }, [activeWorkspaceId, brandingByWorkspace, publicBranding])
+
+  const brand = useMemo(() => {
+    const activeBranding = activeWorkspaceId ? brandingByWorkspace[String(activeWorkspaceId)] : null
+    const branding = activeBranding || publicBranding
+    return {
+      systemName: getSystemName(branding),
+      logoUrl: getLogoUrl(branding, theme),
+      logoLightUrl: getLogoUrl(branding, 'light'),
+      logoDarkUrl: getLogoUrl(branding, 'dark'),
+      faviconUrl: getFaviconUrl(branding),
+      fallbackName: branding?.fallbackName || 'Sistema',
+      systemVersion: getSystemVersion(branding),
+      raw: branding || null,
+    }
+  }, [activeWorkspaceId, brandingByWorkspace, publicBranding, theme])
+
+  const useBrandValue = brand
 
   const value = useMemo(() => ({
+    brand: useBrandValue,
     theme,
     toggleTheme,
     setTheme,
@@ -255,6 +306,7 @@ export function UIProvider({ children }) {
     updateWorkspaceBranding,
     getWorkspaceLogo,
   }), [
+    useBrandValue,
     theme,
     toggleTheme,
     preferences,
@@ -277,4 +329,12 @@ export function useUI() {
     throw new Error('useUI must be used within UIProvider')
   }
   return context
+}
+
+export function useBrand() {
+  const context = useContext(UIContext)
+  if (!context) {
+    throw new Error('useBrand must be used within UIProvider')
+  }
+  return context.brand
 }

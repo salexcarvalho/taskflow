@@ -158,7 +158,7 @@ def test_task_schema_rejects_invalid_priority():
 def test_seed_admin_skips_when_disabled(db_session):
     settings.ENABLE_DEFAULT_ADMIN_SEED = False
     settings.DEFAULT_ADMIN_EMAIL = "owner@acme.com"
-    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+    settings.DEFAULT_ADMIN_PASSWORD = "Sistema123!"
 
     result = ensure_default_admin(db_session)
 
@@ -169,7 +169,7 @@ def test_seed_admin_skips_when_disabled(db_session):
 def test_seed_admin_creates_user_workspace_and_bootstrap_context(db_session):
     settings.ENABLE_DEFAULT_ADMIN_SEED = True
     settings.DEFAULT_ADMIN_EMAIL = "owner@acme.com"
-    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+    settings.DEFAULT_ADMIN_PASSWORD = "Sistema123!"
 
     result = ensure_default_admin(db_session)
 
@@ -194,7 +194,7 @@ def test_seed_admin_creates_user_workspace_and_bootstrap_context(db_session):
 def test_seed_admin_promotes_legacy_admin_and_is_idempotent(db_session):
     settings.ENABLE_DEFAULT_ADMIN_SEED = True
     settings.DEFAULT_ADMIN_EMAIL = "legacy-admin@acme.com"
-    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+    settings.DEFAULT_ADMIN_PASSWORD = "Sistema123!"
 
     legacy_admin = create_user(
         db_session,
@@ -218,7 +218,7 @@ def test_seed_admin_promotes_legacy_admin_and_is_idempotent(db_session):
 def test_seeded_admin_can_authenticate(db_session):
     settings.ENABLE_DEFAULT_ADMIN_SEED = True
     settings.DEFAULT_ADMIN_EMAIL = "seeded@acme.com"
-    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+    settings.DEFAULT_ADMIN_PASSWORD = "Sistema123!"
     ensure_default_admin(db_session)
 
     token_response = authenticate(
@@ -236,7 +236,7 @@ def test_seeded_admin_can_authenticate(db_session):
 def test_seed_admin_updates_password_for_existing_seed_user(db_session):
     settings.ENABLE_DEFAULT_ADMIN_SEED = True
     settings.DEFAULT_ADMIN_EMAIL = "seeded-existing@acme.com"
-    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+    settings.DEFAULT_ADMIN_PASSWORD = "Sistema123!"
 
     create_user(
         db_session,

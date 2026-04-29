@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../context/AuthContext'
+import { useBrand } from '../context/BrandContext'
 import * as billingApi from '../api/billing'
 import { normalizePlanCatalog } from '../lib/planCatalog'
+import { SALES_EMAIL, formatSystemVersion, mailto } from '../lib/branding'
 
 function PriceDisplay({ plan }) {
   if (plan.monthly_price_brl === null) {
@@ -29,9 +31,13 @@ export default function OnboardingPlansPage() {
   const [searchParams] = useSearchParams()
   const isNew = searchParams.get('new') === '1'
   const { activeWorkspaceId, completeBootstrapOnboarding } = useAuth()
+  const brand = useBrand()
   const hasActiveWorkspace = Boolean(activeWorkspaceId)
   const browserLocation = globalThis.location
   const appOrigin = browserLocation?.origin || ''
+  const systemName = brand.systemName
+  const systemVersion = brand.systemVersion
+  const logo = brand.logoUrl
 
   const plansQuery = useQuery({
     queryKey: ['billing', 'onboarding-plans'],
@@ -68,7 +74,7 @@ export default function OnboardingPlansPage() {
 
     if (plan.contact_sales || plan.monthly_price_brl == null) {
       completeBootstrapOnboarding()
-      globalThis.open?.('mailto:vendas@taskflow.com?subject=Plano%20Enterprise%20TaskFlow', '_blank', 'noopener,noreferrer')
+      globalThis.open?.(mailto(SALES_EMAIL, `Plano Enterprise ${systemName}`), '_blank', 'noopener,noreferrer')
       navigate('/dashboard')
       return
     }
@@ -87,8 +93,14 @@ export default function OnboardingPlansPage() {
       {/* Header */}
       <header className="glass flex items-center justify-between border-b border-[color:var(--border)] px-6 py-4">
         <div className="flex items-center gap-2">
-          <span className="text-xl font-heading font-bold text-slate-900">TaskFlow</span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">Ecosystem v2.4</span>
+          {logo ? (
+            <img src={logo} alt={systemName} className="h-9 max-w-[10rem] object-contain" />
+          ) : (
+            <span className="text-xl font-heading font-bold text-slate-900">{systemName}</span>
+          )}
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+            Ecosystem {formatSystemVersion(systemVersion)}
+          </span>
         </div>
         {!isNew && (
           <button type="button" onClick={() => navigate('/dashboard')} className="text-sm font-semibold text-[color:var(--color-primary-dark)] hover:underline">
@@ -101,7 +113,7 @@ export default function OnboardingPlansPage() {
       <div className="mx-auto mt-10 w-full max-w-4xl px-4">
         <div className="page-hero card text-center">
           {isNew && (
-            <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-[color:var(--color-primary-dark)]">Bem-vindo ao TaskFlow!</p>
+            <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-[color:var(--color-primary-dark)]">Bem-vindo ao {systemName}!</p>
           )}
           <h1 className="text-4xl font-heading font-bold text-slate-900">Escolha seu plano</h1>
           <p className="mt-3 text-slate-500">Comece gratuitamente ou escolha um plano para desbloquear tudo.</p>
@@ -224,7 +236,7 @@ export default function OnboardingPlansPage() {
         <span className="mr-4">•</span>
         <span className="mr-4 cursor-pointer hover:underline">TERMOS DE SERVIÇO</span>
         <span className="mr-4">•</span>
-        <span>© {new Date().getFullYear()} TASKFLOW</span>
+        <span>© {new Date().getFullYear()} {systemName.toUpperCase()}</span>
       </footer>
     </div>
   )

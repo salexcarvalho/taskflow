@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import * as billingApi from '../api/billing'
 import { getAnnualDiscount, normalizePlanCatalog } from '../lib/planCatalog'
+import { useBrand } from '../context/BrandContext'
+import { SALES_EMAIL, SUPPORT_EMAIL, mailto, replaceSystemName } from '../lib/branding'
 
 const FAQ = [
   {
@@ -134,6 +136,9 @@ function FaqItem({ q, a }) {
 export default function PublicPricingPage() {
   const [annual, setAnnual] = useState(false)
   const navigate = useNavigate()
+  const brand = useBrand()
+  const systemName = brand.systemName
+  const logo = brand.logoLightUrl || brand.logoUrl
   const plansQuery = useQuery({
     queryKey: ['billing', 'public-plans'],
     queryFn: billingApi.getPlans,
@@ -153,7 +158,7 @@ export default function PublicPricingPage() {
 
   const handleSelect = (plan) => {
     if (plan.contact_sales || plan.monthly_price_brl == null) {
-      window.open('mailto:vendas@taskflow.com?subject=Enterprise%20Plan', '_blank', 'noopener,noreferrer')
+      window.open(mailto(SALES_EMAIL, `Enterprise Plan ${systemName}`), '_blank', 'noopener,noreferrer')
       return
     }
     navigate('/register')
@@ -165,14 +170,11 @@ export default function PublicPricingPage() {
       {/* ── Navbar ── */}
       <header className="sticky top-0 z-50 flex items-center justify-between px-6 lg:px-16 py-4" style={{ background: 'rgba(246,250,249,0.92)', backdropFilter: 'blur(12px)', borderBottom: '1px solid #d9e5e4' }}>
         <Link to="/" className="flex items-center gap-3 no-underline">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: 'linear-gradient(135deg,#1b6969,#025d5d)', color: '#e0fffe' }}>
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.18" />
-              <path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4-1.79 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              <path d="M12 8v1M12 15v1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </div>
-          <span className="font-heading text-xl font-extrabold tracking-tight" style={{ color: '#1b6969' }}>TaskFlow</span>
+          {logo ? (
+            <img src={logo} alt={systemName} className="h-9 max-w-[11rem] object-contain" />
+          ) : (
+            <span className="font-heading text-xl font-extrabold tracking-tight" style={{ color: '#1b6969' }}>{systemName}</span>
+          )}
         </Link>
 
         <nav className="hidden md:flex items-center gap-8">
@@ -213,7 +215,7 @@ export default function PublicPricingPage() {
             <span style={{ color: '#1b6969' }}>Execute com foco.</span>
           </h1>
           <p className="text-lg max-w-xl mx-auto" style={{ color: '#566161' }}>
-            TaskFlow centraliza tarefas, kanban, modo foco e insights de IA em um único fluxo — para times que entregam mais com menos ruído.
+            {systemName} centraliza tarefas, kanban, modo foco e insights de IA em um único fluxo — para times que entregam mais com menos ruído.
           </p>
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
@@ -268,7 +270,7 @@ export default function PublicPricingPage() {
                 Ferramentas que fazem diferença
               </h2>
               <p className="mt-4 text-base max-w-xl mx-auto" style={{ color: '#566161' }}>
-                Do planejamento à entrega, TaskFlow cobre cada etapa do fluxo de trabalho do seu time.
+                Do planejamento à entrega, {systemName} cobre cada etapa do fluxo de trabalho do seu time.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -380,7 +382,7 @@ export default function PublicPricingPage() {
                   className="mt-1 text-xs leading-relaxed mb-5"
                   style={{ color: plan.highlight ? 'rgba(224,255,254,0.7)' : '#566161' }}
                 >
-                  {plan.description}
+                  {replaceSystemName(plan.description, systemName)}
                 </p>
 
                 <button
@@ -431,7 +433,7 @@ export default function PublicPricingPage() {
         {/* ── Social proof ── */}
         <section className="py-16 px-6" style={{ background: '#ffffff', borderTop: '1px solid #d9e5e4', borderBottom: '1px solid #d9e5e4' }}>
           <div className="max-w-4xl mx-auto text-center">
-            <p className="text-sm font-bold uppercase tracking-widest mb-10" style={{ color: '#566161' }}>Quem já usa o TaskFlow</p>
+            <p className="text-sm font-bold uppercase tracking-widest mb-10" style={{ color: '#566161' }}>Quem já usa o {systemName}</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {[
                 { name: 'Ana Lima', role: 'Product Manager', company: 'Startup SaaS', text: 'Mudou completamente como o meu time prioriza e entrega. A visão de kanban com focus mode é incrível.' },
@@ -439,7 +441,7 @@ export default function PublicPricingPage() {
                 { name: 'Beatriz Souza', role: 'Designer UX', company: 'Consultoria', text: 'O modo foco me ajuda a entrar em estado de flow de verdade. Recomendo para qualquer criativo.' },
               ].map(({ name, role, company, text }) => (
                 <div key={name} className="rounded-2xl p-6 text-left" style={{ background: '#f6faf9', border: '1px solid #d9e5e4' }}>
-                  <p className="text-sm leading-relaxed mb-5" style={{ color: '#566161' }}>"{text}"</p>
+                  <p className="text-sm leading-relaxed mb-5" style={{ color: '#566161' }}>&quot;{text}&quot;</p>
                   <div className="flex items-center gap-3">
                     <div
                       className="w-9 h-9 rounded-full flex items-center justify-center font-heading font-extrabold text-sm"
@@ -475,7 +477,7 @@ export default function PublicPricingPage() {
               <p className="text-sm font-semibold mb-1" style={{ color: '#2a3434' }}>Ainda tem dúvidas?</p>
               <p className="text-sm mb-4" style={{ color: '#566161' }}>Nossa equipe responde em até 24h úteis.</p>
               <a
-                href="mailto:suporte@taskflow.io"
+                href={mailto(SUPPORT_EMAIL)}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold transition-all hover:opacity-80 cursor-pointer"
                 style={{ background: '#1b6969', color: '#e0fffe' }}
               >
@@ -496,7 +498,7 @@ export default function PublicPricingPage() {
               Pronto para começar?
             </h2>
             <p className="text-lg mb-10" style={{ color: 'rgba(224,255,254,0.75)' }}>
-              Crie sua conta grátis agora e veja na prática por que times escolhem o TaskFlow.
+              Crie sua conta grátis agora e veja na prática por que times escolhem o {systemName}.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
@@ -507,7 +509,7 @@ export default function PublicPricingPage() {
                 Criar conta grátis
               </Link>
               <a
-                href="mailto:vendas@taskflow.com?subject=Demo%20TaskFlow"
+                href={mailto(SALES_EMAIL, `Demo ${systemName}`)}
                 className="px-8 py-4 rounded-full font-bold text-base transition-all hover:opacity-80"
                 style={{ border: '1px solid rgba(168,239,238,0.4)', color: '#e0fffe' }}
               >
@@ -522,21 +524,18 @@ export default function PublicPricingPage() {
       {/* ── Footer ── */}
       <footer className="px-6 lg:px-16 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style={{ background: '#f6faf9', borderTop: '1px solid #d9e5e4', color: '#566161' }}>
         <div className="flex items-center gap-3">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'linear-gradient(135deg,#1b6969,#025d5d)', color: '#e0fffe' }}>
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.18" />
-              <path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4-1.79 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              <path d="M12 8v1M12 15v1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </div>
-          <span className="font-heading font-bold" style={{ color: '#1b6969' }}>TaskFlow</span>
+          {logo ? (
+            <img src={logo} alt={systemName} className="h-7 max-w-[9rem] object-contain" />
+          ) : (
+            <span className="font-heading font-bold" style={{ color: '#1b6969' }}>{systemName}</span>
+          )}
           <span style={{ color: '#d9e5e4' }}>·</span>
           <span>© {new Date().getFullYear()}</span>
         </div>
         <div className="flex items-center gap-6">
           <Link to="/privacy" className="hover:underline" style={{ color: 'inherit' }}>Privacidade</Link>
           <Link to="/terms" className="hover:underline" style={{ color: 'inherit' }}>Termos de Uso</Link>
-          <a href="mailto:suporte@taskflow.io" className="hover:underline" style={{ color: 'inherit' }}>Suporte</a>
+          <a href={mailto(SUPPORT_EMAIL)} className="hover:underline" style={{ color: 'inherit' }}>Suporte</a>
         </div>
       </footer>
 

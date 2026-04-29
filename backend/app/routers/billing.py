@@ -31,6 +31,7 @@ from app.services.authorization_service import get_current_user_dep, require_per
 from app.services import stripe_service
 from app.services import plan_limit_service
 from app.services.stripe_service import StripeNotConfiguredError
+from app.config import settings
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -43,7 +44,7 @@ DEFAULT_PLAN_CATALOG = (
     {
         "code": "free",
         "name": "Free",
-        "description": "Para quem está começando e quer explorar o TaskFlow sem compromisso.",
+        "description": "Para quem está começando e quer explorar o sistema sem compromisso.",
         "monthly_price_brl": 0.0,
         "annual_price_brl": 0.0,
         "max_workspaces": 1,
@@ -304,6 +305,34 @@ def _require_catalog_editor(current_user: User) -> None:
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Somente admins da plataforma podem editar o catálogo de planos.",
     )
+
+
+@router.get("/stripe/status")
+def get_stripe_status(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_catalog_editor(current_user)
+    catalog = _list_catalog_plans(db, include_inactive=True)
+    paid_plans = [
+        {
+            "code": plan.code,
+            "active": bool(plan.is_active),
+            "self_service_checkout": not bool(plan.contact_sales) and plan.monthly_price_brl is not None and plan.code != "free",
+            "stripe_price_id_configured": bool(plan.stripe_price_id),
+        }
+        for plan in catalog
+        if plan.code != "free"
+    ]
+
+    return {
+        "stripe_secret_key_configured": bool(settings.STRIPE_SECRET_KEY),
+        "stripe_webhook_secret_configured": bool(settings.STRIPE_WEBHOOK_SECRET),
+        "stripe_price_id_env_configured": bool(settings.STRIPE_PRICE_ID),
+        "stripe_publishable_key_configured": bool(settings.STRIPE_PUBLISHABLE_KEY),
+        "webhook_allows_insecure_payloads": bool(settings.STRIPE_ALLOW_INSECURE_WEBHOOKS),
+        "catalog_price_ids": paid_plans,
+    }
 
 
 def _utc_from_timestamp(value: Optional[int]) -> Optional[datetime]:
@@ -572,11 +601,10 @@ def create_checkout_session(
 
     _apply_subscription_snapshot(
         subscription,
-        plan_code=selected_plan.code,
-        monthly_price_brl=float(selected_plan.monthly_price_brl),
         stripe_customer_id=stripe_result.get("customer_id"),
         stripe_subscription_id=stripe_result.get("subscription_id"),
         stripe_price_id=stripe_result.get("price_id"),
+        status="checkout_pending",
     )
 
     db.add(
@@ -664,6 +692,7 @@ async def handle_stripe_webhook(
             monthly_price_brl=_get_catalog_price_brl(db, plan_code),
             stripe_customer_id=event_object.get("customer"),
             stripe_subscription_id=event_object.get("subscription"),
+            stripe_price_id=_get_catalog_stripe_price_id(db, plan_code),
             status="active",
         )
         subscription.is_blocked = 0
@@ -673,18 +702,24 @@ async def handle_stripe_webhook(
         item_data = ((event_object.get("items") or {}).get("data") or [{}])[0]
         price_id = (item_data.get("price") or {}).get("id")
         resolved_plan_code = _resolve_plan_code_from_price_id(db, price_id)
+        if price_id and not resolved_plan_code:
+            _apply_subscription_snapshot(subscription, status="incomplete")
+            subscription.is_blocked = 1
+            subscription.blocked_reason = "unknown_stripe_price_id"
+            resolved_plan_code = None
         mapped_status = event_object.get("status", "active")
-        _apply_subscription_snapshot(
-            subscription,
-            plan_code=resolved_plan_code,
-            monthly_price_brl=_get_catalog_price_brl(db, resolved_plan_code),
-            stripe_customer_id=event_object.get("customer"),
-            stripe_subscription_id=event_object.get("id"),
-            stripe_price_id=price_id,
-            status="cancelled" if mapped_status == "canceled" else mapped_status,
-            current_period_start=_utc_from_timestamp(event_object.get("current_period_start")),
-            current_period_end=_utc_from_timestamp(event_object.get("current_period_end")),
-        )
+        if resolved_plan_code:
+            _apply_subscription_snapshot(
+                subscription,
+                plan_code=resolved_plan_code,
+                monthly_price_brl=_get_catalog_price_brl(db, resolved_plan_code),
+                stripe_customer_id=event_object.get("customer"),
+                stripe_subscription_id=event_object.get("id"),
+                stripe_price_id=price_id,
+                status="cancelled" if mapped_status == "canceled" else mapped_status,
+                current_period_start=_utc_from_timestamp(event_object.get("current_period_start")),
+                current_period_end=_utc_from_timestamp(event_object.get("current_period_end")),
+            )
 
     elif event_type == "customer.subscription.deleted":
         _apply_subscription_snapshot(subscription, status="cancelled")
@@ -752,6 +787,15 @@ def sync_subscription_from_stripe(
     price_id = (item_data.get("price") or {}).get("id")
     plan_code = _resolve_plan_code_from_price_id(db, price_id)
     stripe_status = stripe_subscription.get("status", "active")
+    if price_id and not plan_code:
+        _apply_subscription_snapshot(subscription, status="incomplete")
+        subscription.is_blocked = 1
+        subscription.blocked_reason = "unknown_stripe_price_id"
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Assinatura Stripe usa Price ID não cadastrado no catálogo.",
+        )
 
     _apply_subscription_snapshot(
         subscription,

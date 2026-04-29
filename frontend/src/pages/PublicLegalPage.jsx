@@ -1,15 +1,17 @@
 import { Link, useLocation } from 'react-router-dom'
+import { useBrand } from '../context/BrandContext'
+import { SUPPORT_EMAIL, mailto } from '../lib/branding'
 
 const STORAGE_KEY = 'tf_support_content'
 
 const META = {
   privacy: {
     title: 'Política de Privacidade',
-    fallback: 'A Política de Privacidade ainda não foi configurada pelo administrador do sistema.\n\nPara mais informações, entre em contato via suporte@taskflow.io.',
+    fallback: 'A Política de Privacidade ainda não foi configurada pelo administrador do sistema.\n\nPara mais informações, entre em contato pelo suporte.',
   },
   terms: {
     title: 'Termos de Uso',
-    fallback: 'Os Termos de Uso ainda não foram configurados pelo administrador do sistema.\n\nPara mais informações, entre em contato via suporte@taskflow.io.',
+    fallback: 'Os Termos de Uso ainda não foram configurados pelo administrador do sistema.\n\nPara mais informações, entre em contato pelo suporte.',
   },
 }
 
@@ -24,9 +26,12 @@ function getContent(key) {
 
 export default function PublicLegalPage() {
   const { pathname } = useLocation()
+  const brand = useBrand()
   const type = pathname.includes('terms') ? 'terms' : 'privacy'
   const meta = META[type]
   const content = getContent(type) || meta.fallback
+  const systemName = brand.systemName
+  const logo = brand.logoLightUrl || brand.logoUrl
 
   return (
     <div className="flex flex-col min-h-screen" style={{ background: '#f6faf9', color: '#2a3434' }}>
@@ -35,17 +40,11 @@ export default function PublicLegalPage() {
         style={{ background: 'rgba(246,250,249,0.92)', backdropFilter: 'blur(12px)', borderBottom: '1px solid #d9e5e4' }}
       >
         <Link to="/" className="flex items-center gap-3 no-underline">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center"
-            style={{ background: 'linear-gradient(135deg,#1b6969,#025d5d)', color: '#e0fffe' }}
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden="true">
-              <path d="M5 7h9M5 12h14M5 17h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="19" cy="17" r="3" stroke="currentColor" strokeWidth="1.8" />
-              <path d="M17.8 17l.8 1 1.6-1.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-          <span className="font-heading text-xl font-extrabold tracking-tight" style={{ color: '#1b6969' }}>TaskFlow</span>
+          {logo ? (
+            <img src={logo} alt={systemName} className="h-9 max-w-[11rem] object-contain" />
+          ) : (
+            <span className="font-heading text-xl font-extrabold tracking-tight" style={{ color: '#1b6969' }}>{systemName}</span>
+          )}
         </Link>
         <Link
           to="/login"
@@ -84,7 +83,7 @@ export default function PublicLegalPage() {
             {type !== 'terms' && (
               <Link to="/terms" className="hover:underline" style={{ color: '#1b6969' }}>Termos de Uso</Link>
             )}
-            <a href="mailto:suporte@taskflow.io" className="hover:underline" style={{ color: '#1b6969' }}>Suporte</a>
+            <a href={mailto(SUPPORT_EMAIL)} className="hover:underline" style={{ color: '#1b6969' }}>Suporte</a>
           </div>
         </div>
       </main>
@@ -93,7 +92,7 @@ export default function PublicLegalPage() {
         className="px-6 lg:px-16 py-6 text-center text-sm"
         style={{ borderTop: '1px solid #d9e5e4', color: '#566161' }}
       >
-        © {new Date().getFullYear()} TaskFlow
+        © {new Date().getFullYear()} {systemName}
       </footer>
     </div>
   )

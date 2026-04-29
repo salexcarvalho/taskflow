@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAuth } from '../../context/AuthContext'
-import { useUI } from '../../context/UIContext'
+import { useBrand } from '../../context/BrandContext'
+import { SUPPORT_EMAIL, mailto } from '../../lib/branding'
 
 const STORAGE_KEY = 'tf_support_content'
 
@@ -28,10 +28,9 @@ export default function SupportWidget() {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('help')
   const content = getStoredContent()
-  const { activeWorkspaceId } = useAuth()
-  const { getWorkspaceBranding, getWorkspaceLogo } = useUI()
-  const systemName = getWorkspaceBranding(activeWorkspaceId)?.systemName || 'TaskFlow'
-  const logoLight = getWorkspaceLogo(activeWorkspaceId, 'light')
+  const brand = useBrand()
+  const systemName = brand.systemName
+  const logoLight = brand.logoLightUrl
 
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
@@ -89,7 +88,7 @@ export default function SupportWidget() {
 
           <div className="border-t border-[color:var(--border)] px-4 py-3">
             <a
-              href="mailto:suporte@taskflow.io"
+              href={mailto(SUPPORT_EMAIL)}
               className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-4 py-2 text-sm font-semibold text-[color:var(--text-primary)] transition-colors hover:bg-[color:var(--bg-soft)]"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden="true">

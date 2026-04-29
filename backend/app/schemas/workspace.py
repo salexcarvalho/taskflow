@@ -122,6 +122,7 @@ class WorkspaceUpdate(BaseModel):
     branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
     branding_system_name: Optional[str] = None
+    branding_system_version: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
 
@@ -239,6 +240,7 @@ class WorkspaceSettingsResponse(BaseModel):
     branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
     branding_system_name: Optional[str] = None
+    branding_system_version: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
     security_preferences: Optional[str] = None
@@ -252,9 +254,21 @@ class WorkspaceSettingsUpdate(BaseModel):
     branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
     branding_system_name: Optional[str] = None
+    branding_system_version: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
     security_preferences: Optional[str] = None
+
+
+class PublicBrandingResponse(BaseModel):
+    system_name: Optional[str] = None
+    fallback_name: str = "Sistema"
+    logo_url: Optional[str] = None
+    logo_light_url: Optional[str] = None
+    logo_dark_url: Optional[str] = None
+    favicon_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    system_version: Optional[str] = None
 
 
 class WorkspaceFavoriteCreate(BaseModel):

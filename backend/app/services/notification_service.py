@@ -155,7 +155,7 @@ def _send_email(recipient: str, subject: str, body: str) -> None:
 def _render_email_body(*, event_type: str, title: str, message: str) -> str:
     generated_at = datetime.now(UTC).isoformat()
     return (
-        "TaskFlow Notification\n"
+        "Notificação do sistema\n"
         "=====================\n\n"
         f"Evento: {event_type}\n"
         f"Título: {title}\n"
@@ -185,7 +185,7 @@ def process_outbox_batch(db: Session, *, limit: int = 50, now: Optional[datetime
         row.attempts = (row.attempts or 0) + 1
 
         payload = row.payload_json or {}
-        title = payload.get("title") or "TaskFlow"
+        title = payload.get("title") or "Notificação"
         message = payload.get("message") or ""
         notification_type = payload.get("notification_type") or "info"
 
@@ -275,7 +275,7 @@ def process_outbox_for_workspace(
         row.attempts = (row.attempts or 0) + 1
 
         payload = row.payload_json or {}
-        title = payload.get("title") or "TaskFlow"
+        title = payload.get("title") or "Notificação"
         message = payload.get("message") or ""
         notification_type = payload.get("notification_type") or "info"
 

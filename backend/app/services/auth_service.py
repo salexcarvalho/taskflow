@@ -33,7 +33,7 @@ def generate_totp_secret() -> str:
     return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
 
 
-def build_totp_uri(secret: str, email: str, issuer: str = "TaskFlow") -> str:
+def build_totp_uri(secret: str, email: str, issuer: str = "Sistema") -> str:
     label = quote(f"{issuer}:{email}")
     return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits=6&period=30"
 

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import TaskCard from '../components/tasks/TaskCard'
 
@@ -59,7 +60,7 @@ describe('TaskCard', () => {
   it('dispara callbacks das ações rápidas', () => {
     const { task, onToggleFavorite, onStartFocus, onEdit, onDelete, onQuickStatus } = renderTaskCard({
       boardName: 'Produto',
-      projectName: 'TaskFlow Web',
+      projectName: 'Sistema Web',
       favorite: true,
     })
 

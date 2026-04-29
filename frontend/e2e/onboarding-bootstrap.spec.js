@@ -10,7 +10,7 @@ test('bootstrap onboarding exibe planos e permite seguir para o painel', async (
   await page.goto('/onboarding/plans?new=1&source=bootstrap')
 
   await expect(page).toHaveURL(/onboarding\/plans/)
-  await expect(page.getByText('Bem-vindo ao TaskFlow!')).toBeVisible()
+  await expect(page.getByText(/Bem-vindo ao .+!/)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Escolha seu plano' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continuar e configurar depois' })).toBeVisible()
 

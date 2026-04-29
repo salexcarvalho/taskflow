@@ -1,14 +1,12 @@
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { useAuth } from '../../context/AuthContext'
-import { useUI } from '../../context/UIContext'
-import TaskFlowIcon from '../ui/TaskFlowIcon'
+import { useBrand } from '../../context/BrandContext'
 
-function BrandMark({ src }) {
+function BrandMark({ src, systemName }) {
   if (src) {
-    return <img src={src} alt="Logo" className="h-10 max-w-[9rem] rounded-lg object-contain" />
+    return <img src={src} alt={systemName} className="h-10 max-w-[9rem] rounded-lg object-contain" />
   }
-  return <TaskFlowIcon size={40} />
+  return <span className="text-2xl font-heading font-bold tracking-tight">{systemName}</span>
 }
 
 export default function AuthShell({
@@ -21,11 +19,10 @@ export default function AuthShell({
   children,
   maxWidth = 'max-w-lg',
 }) {
-  const { activeWorkspaceId } = useAuth()
-  const { theme, getWorkspaceLogo, getWorkspaceBranding } = useUI()
-  const logo = getWorkspaceLogo(activeWorkspaceId, theme)
-  const logoOnDark = getWorkspaceLogo(activeWorkspaceId, 'light')
-  const systemName = getWorkspaceBranding(activeWorkspaceId)?.systemName || 'TaskFlow'
+  const brand = useBrand()
+  const logo = brand.logoUrl
+  const logoOnDark = brand.logoLightUrl
+  const systemName = brand.systemName
 
   return (
     <div className="auth-shell text-[color:var(--text-primary)]">
@@ -33,8 +30,7 @@ export default function AuthShell({
         <aside className="auth-side relative hidden px-12 py-14 lg:flex lg:flex-col lg:justify-between xl:px-16">
           <div className="relative z-10">
             <Link to="/" className="inline-flex items-center gap-3 text-[#ebfffd] no-underline">
-              <BrandMark src={logo} />
-              {!logo ? <span className="text-2xl font-heading font-bold tracking-tight">{systemName}</span> : null}
+              <BrandMark src={logo} systemName={systemName} />
             </Link>
           </div>
 

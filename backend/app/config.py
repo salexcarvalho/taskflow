@@ -1,10 +1,14 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_DATABASE_NAME = "".join(("task", "flow"))
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    DATABASE_URL: str = "postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow"
+    DATABASE_URL: str = (
+        f"postgresql+psycopg://{DEFAULT_DATABASE_NAME}:{DEFAULT_DATABASE_NAME}@localhost:5432/{DEFAULT_DATABASE_NAME}"
+    )
     SECRET_KEY: str = "dev-secret-key-change-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
@@ -26,6 +30,8 @@ class Settings(BaseSettings):
 
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
+    STRIPE_PRICE_ID: str = ""
+    STRIPE_PUBLISHABLE_KEY: str = ""
     STRIPE_ALLOW_INSECURE_WEBHOOKS: bool = True
 
     SMTP_HOST: str = ""

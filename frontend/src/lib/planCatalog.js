@@ -4,7 +4,7 @@ const DEFAULT_PLAN_CATALOG = {
   free: {
     code: 'free',
     name: 'Free',
-    description: 'Para quem está começando e quer explorar o TaskFlow sem compromisso.',
+    description: 'Para quem está começando e quer explorar o sistema sem compromisso.',
     monthly_price_brl: 0,
     annual_price_brl: 0,
     max_workspaces: 1,

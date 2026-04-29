@@ -47,6 +47,8 @@ def get_plan_code(db: Session, workspace_id: int) -> str:
     )
     if not subscription:
         return "free"
+    if subscription.status not in {"active", "trialing"} or subscription.is_blocked:
+        return "free"
     return subscription.plan_code or "free"
 
 

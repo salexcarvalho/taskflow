@@ -6,7 +6,7 @@ test.describe('Auth guard', () => {
   // Unauthenticated access should redirect to /login
   // ---------------------------------------------------------------------------
 
-  const protectedPaths = ['/', '/boards', '/tasks', '/projects', '/focus', '/reports', '/settings', '/account']
+  const protectedPaths = ['/boards', '/tasks', '/projects', '/focus', '/reports', '/settings', '/account']
 
   for (const path of protectedPaths) {
     test(`redirects unauthenticated user from ${path} to /login`, async ({ page }) => {
@@ -45,7 +45,7 @@ test.describe('Auth guard', () => {
     })
     await page.goto('/register')
     await expect(page).toHaveURL('/register')
-    await expect(page.getByRole('heading', { name: 'TaskFlow' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Crie sua conta' })).toBeVisible()
   })
 
   test('forgot-password page is accessible without authentication', async ({ page }) => {
