@@ -23,6 +23,7 @@ from app.routers import (
     audit,
     notifications,
 )
+from app.mcp.server import router as mcp_router
 from app.services.bootstrap_service import ensure_default_admin
 from app.services.notification_service import process_outbox_batch
 
@@ -110,6 +111,7 @@ app.include_router(clients.router, prefix="/api/v1")
 app.include_router(rbac.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
+app.include_router(mcp_router, prefix="/api/v1/mcp")
 
 
 def seed_admin():
