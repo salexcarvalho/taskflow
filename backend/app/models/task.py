@@ -26,6 +26,7 @@ class Task(Base):
             "status",
         ),
         Index("ix_tasks_workspace_due_date", "workspace_id", "due_date"),
+        Index("ix_tasks_parent_task_id", "parent_task_id"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -78,6 +79,10 @@ class Task(Base):
     comments = relationship(
         "TaskComment", back_populates="task", cascade="all, delete-orphan"
     )
+
+    @property
+    def assignee_name(self) -> str | None:
+        return self.assignee.name if self.assignee else None
 
 
 class TaskHistory(Base):

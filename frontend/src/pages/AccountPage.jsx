@@ -129,12 +129,13 @@ export default function AccountPage() {
 
   return (
     <div className="space-y-6">
-      <Card soft>
+      <Card soft className="page-hero">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Perfil e segurança</p>
         <h1 className="text-3xl font-heading font-bold text-slate-900">Minha Conta</h1>
         <p className="text-slate-600">Gerencie seu perfil e segurança</p>
       </Card>
 
-      <div className="flex gap-1 border-b border-slate-200" role="tablist" aria-label="Seções da conta">
+      <div className="flex w-fit gap-1 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-1" role="tablist" aria-label="Seções da conta">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -142,9 +143,9 @@ export default function AccountPage() {
             role="tab"
             aria-selected={activeTab === tab.id}
             aria-controls={`panel-${tab.id}`}
-            className={`px-4 py-2 text-sm font-semibold transition-colors ${
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
               activeTab === tab.id
-                ? 'border-b-2 border-slate-900 text-slate-900'
+                ? 'bg-[color:var(--bg-surface)] text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
             onClick={() => setActiveTab(tab.id)}

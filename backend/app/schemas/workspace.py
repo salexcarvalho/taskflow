@@ -6,8 +6,6 @@ import re
 
 
 class WorkspaceRole(str, Enum):
-    super_admin = "super_admin"
-    owner = "owner"
     admin = "admin"
     manager = "manager"
     member = "member"
@@ -119,6 +117,9 @@ class WorkspaceUpdate(BaseModel):
     address_city: Optional[str] = None
     address_state: Optional[str] = None
     branding_logo_url: Optional[str] = None
+    branding_logo_light_url: Optional[str] = None
+    branding_logo_dark_url: Optional[str] = None
+    branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
@@ -232,17 +233,25 @@ class WorkspaceSettingsResponse(BaseModel):
     workspace_id: int
     name: str
     branding_logo_url: Optional[str] = None
+    branding_logo_light_url: Optional[str] = None
+    branding_logo_dark_url: Optional[str] = None
+    branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
+    security_preferences: Optional[str] = None
 
 
 class WorkspaceSettingsUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     branding_logo_url: Optional[str] = None
+    branding_logo_light_url: Optional[str] = None
+    branding_logo_dark_url: Optional[str] = None
+    branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
+    security_preferences: Optional[str] = None
 
 
 class WorkspaceFavoriteCreate(BaseModel):

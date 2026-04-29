@@ -1,48 +1,88 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as rbacApi from '../api/rbac'
+import * as workspacesApi from '../api/workspaces'
 import { useAuth } from '../context/AuthContext'
 import { Button, Card } from '../components/ui'
+import { parseSecurityPreferences, serializeSecurityPreferences } from '../lib/securityPreferences'
 
 const ROLES = [
-  { id: 'owner', label: 'Proprietário', description: 'Controle total do sistema' },
-  { id: 'admin', label: 'Administrador', description: 'Controle total do sistema' },
+  { id: 'admin', label: 'Administrador', description: 'Administra o próprio workspace' },
   { id: 'manager', label: 'Gestor', description: 'Gestão de equipes e projetos' },
-  { id: 'member', label: 'Editor', description: 'Criação e edição de conteúdo' },
-  { id: 'guest', label: 'Visualizador', description: 'Acesso apenas para leitura' },
+  { id: 'member', label: 'Membro', description: 'Criação e edição de conteúdo' },
+  { id: 'guest', label: 'Convidado', description: 'Acesso apenas para leitura' },
 ]
+const BUILTIN_ROLE_IDS = new Set(ROLES.map((role) => role.id))
 
-const MODULES = [
-  { id: 'dashboard', label: 'Dashboard', icon: '⊞' },
-  { id: 'projects', label: 'Projetos', icon: '⊟' },
-  { id: 'billing', label: 'Financeiro', icon: '⊠' },
-  { id: 'team', label: 'Equipe', icon: '⊡' },
-  { id: 'settings', label: 'Configurações', icon: '⚙' },
-]
-
-const ACTIONS = ['read', 'create', 'update', 'delete', 'export']
-const ACTION_LABELS = { read: 'VER', create: 'CRIAR', update: 'EDITAR', delete: 'EXCLUIR', export: 'EXPORTAR' }
-
-// Default permission matrix per role
-const DEFAULT_MATRIX = {
-  owner: { dashboard: ['read','create','update','delete','export'], projects: ['read','create','update','delete','export'], billing: ['read','create','update','delete','export'], team: ['read','create','update','delete','export'], settings: ['read','create','update','delete','export'] },
-  admin: { dashboard: ['read','create','update','export'], projects: ['read','create','update','delete','export'], billing: ['read','create','update','export'], team: ['read','create','update','delete','export'], settings: ['read','create','update','export'] },
-  manager: { dashboard: ['read','create','update'], projects: ['read','create','update','export'], billing: ['read'], team: ['read','create','update','export'], settings: ['read'] },
-  member: { dashboard: ['read'], projects: ['read','create','update'], billing: [], team: ['read'], settings: ['read'] },
-  guest: { dashboard: ['read'], projects: ['read'], billing: [], team: ['read'], settings: [] },
+const RESOURCE_META = {
+  board: { label: 'Quadros' },
+  task: { label: 'Tarefas' },
+  plan: { label: 'Planos' },
+  client: { label: 'Clientes' },
+  focus: { label: 'Foco' },
+  billing: { label: 'Financeiro' },
+  workspace_members: { label: 'Equipe' },
+  audit: { label: 'Auditoria' },
+  notification: { label: 'Notificações' },
+  rbac: { label: 'RBAC' },
 }
 
-function buildMatrix(role, serverPermissions) {
-  const matrix = {}
-  for (const mod of MODULES) {
-    matrix[mod.id] = {}
-    for (const action of ACTIONS) {
-      const defaultVal = DEFAULT_MATRIX[role]?.[mod.id]?.includes(action) ?? false
-      const serverKey = `${mod.id}.${action}`
-      matrix[mod.id][action] = serverPermissions?.[serverKey] ?? defaultVal
-    }
+const ACTION_ORDER = ['read', 'create', 'write', 'write_any', 'delete', 'invite', 'manage', 'use']
+const ACTION_LABELS = {
+  read: 'VER',
+  create: 'CRIAR',
+  write: 'EDITAR',
+  write_any: 'EDITAR TODOS',
+  delete: 'EXCLUIR',
+  invite: 'CONVIDAR',
+  manage: 'GERENCIAR',
+  use: 'USAR',
+}
+
+const DEFAULT_PERMISSION_MATRIX = {
+  board: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager'], write: ['admin', 'manager'], delete: ['admin', 'manager'] },
+  task: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager', 'member'], write_any: ['admin', 'manager'], delete: ['admin', 'manager'] },
+  plan: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager'], write: ['admin', 'manager'], delete: ['admin', 'manager'] },
+  client: { read: ['admin', 'manager', 'member', 'guest'], create: ['admin', 'manager', 'member'], write: ['admin', 'manager', 'member'], delete: ['admin', 'manager'] },
+  focus: { use: ['admin', 'manager', 'member', 'guest'] },
+  billing: { manage: ['admin'] },
+  workspace_members: { read: ['admin', 'manager'], invite: ['admin', 'manager'], manage: ['admin'] },
+  audit: { read: ['admin', 'manager'] },
+  notification: { read: ['admin', 'manager', 'member', 'guest'], write: ['admin', 'manager', 'member', 'guest'] },
+  rbac: { read: ['admin', 'manager', 'member', 'guest'] },
+}
+
+function ResourceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M8 9h8M8 13h5" />
+    </svg>
+  )
+}
+
+function clonePermissionMatrix(matrix) {
+  return Object.fromEntries(
+    Object.entries(matrix).map(([resource, actions]) => [
+      resource,
+      Object.fromEntries(
+        Object.entries(actions).map(([action, allowedRoles]) => [action, [...allowedRoles]]),
+      ),
+    ]),
+  )
+}
+
+function getRoleMeta(roleId, roleLabels = {}) {
+  const builtinRole = ROLES.find((role) => role.id === roleId)
+  if (builtinRole) {
+    return builtinRole
   }
-  return matrix
+
+  return {
+    id: roleId,
+    label: roleLabels[roleId] || roleId,
+    description: 'Papel customizado do workspace.',
+  }
 }
 
 export default function PermissionsPage() {
@@ -50,25 +90,82 @@ export default function PermissionsPage() {
   const [detailTab, setDetailTab] = useState('general')
   const [localMatrix, setLocalMatrix] = useState(null)
   const [msg, setMsg] = useState('')
+  const [newRoleName, setNewRoleName] = useState('')
+  const [showCreateRoleForm, setShowCreateRoleForm] = useState(false)
+  const [editingRoleName, setEditingRoleName] = useState('')
+  const [securityPrefs, setSecurityPrefs] = useState(() => parseSecurityPreferences(null))
   const { activeWorkspaceId } = useAuth()
   const queryClient = useQueryClient()
 
-  const { data: rbacMatrix } = useQuery({
-    queryKey: ['rbac', 'matrix', activeWorkspaceId],
-    queryFn: () => rbacApi.getRbacMatrix ? rbacApi.getRbacMatrix(activeWorkspaceId) : Promise.resolve(null),
+  const { data: workspaceSettings } = useQuery({
+    queryKey: ['workspace', activeWorkspaceId, 'settings', 'permissions'],
+    queryFn: () => workspacesApi.getWorkspaceSettings(activeWorkspaceId),
     enabled: Boolean(activeWorkspaceId),
   })
 
-  const currentMatrix = localMatrix ?? buildMatrix(selectedRole, rbacMatrix?.[selectedRole])
+  useEffect(() => {
+    setSecurityPrefs(parseSecurityPreferences(workspaceSettings?.security_preferences))
+  }, [workspaceSettings?.security_preferences])
 
-  const toggle = (moduleId, action) => {
+  const { data: rbacMatrix } = useQuery({
+    queryKey: ['rbac', 'matrix', activeWorkspaceId],
+    queryFn: () => rbacApi.getRbacMatrix(activeWorkspaceId),
+    enabled: Boolean(activeWorkspaceId),
+  })
+
+  const { data: rbacMe } = useQuery({
+    queryKey: ['rbac', 'me', activeWorkspaceId],
+    queryFn: () => rbacApi.getRbacMe(activeWorkspaceId),
+    enabled: Boolean(activeWorkspaceId),
+  })
+
+  const { data: workspaceMembers = [] } = useQuery({
+    queryKey: ['workspace', activeWorkspaceId, 'members', 'rbac'],
+    queryFn: () => workspacesApi.getWorkspaceMembers(activeWorkspaceId),
+    enabled: Boolean(activeWorkspaceId),
+  })
+
+  const roleLabels = rbacMatrix?.role_labels || Object.fromEntries(ROLES.map((role) => [role.id, role.label]))
+  const availableRoles = (rbacMatrix?.roles || ROLES.map((role) => role.id)).filter(
+    (role) => !['super_admin', 'owner'].includes(role),
+  )
+  const isSuperAdmin = rbacMe?.platform_role === 'super_admin'
+  const currentMatrix = localMatrix ?? rbacMatrix?.permissions ?? DEFAULT_PERMISSION_MATRIX
+  const resourceEntries = Object.entries(currentMatrix)
+  const actionColumns = ACTION_ORDER.filter((action) => resourceEntries.some(([, actions]) => action in actions))
+
+  useEffect(() => {
+    if (availableRoles.length && !availableRoles.includes(selectedRole)) {
+      setSelectedRole(availableRoles[0])
+      setLocalMatrix(null)
+    }
+  }, [availableRoles, selectedRole])
+
+  useEffect(() => {
+    if (!selectedRole) {
+      setEditingRoleName('')
+      return
+    }
+    setEditingRoleName(roleLabels[selectedRole] || getRoleMeta(selectedRole, roleLabels).label)
+  }, [roleLabels, selectedRole])
+
+  const toggle = (resourceId, action) => {
     setLocalMatrix((prev) => {
-      const base = prev ?? buildMatrix(selectedRole, rbacMatrix?.[selectedRole])
+      const base = clonePermissionMatrix(prev ?? currentMatrix)
+      const rolesForAction = new Set(base[resourceId]?.[action] ?? [])
+      if (rolesForAction.has(selectedRole)) {
+        rolesForAction.delete(selectedRole)
+      } else {
+        rolesForAction.add(selectedRole)
+      }
+
       return {
         ...base,
-        [moduleId]: {
-          ...base[moduleId],
-          [action]: !base[moduleId][action],
+        [resourceId]: {
+          ...base[resourceId],
+          [action]: Array.from(rolesForAction).sort(
+            (left, right) => availableRoles.indexOf(left) - availableRoles.indexOf(right),
+          ),
         },
       }
     })
@@ -79,51 +176,113 @@ export default function PermissionsPage() {
     setLocalMatrix(null)
   }
 
+  const showMessage = (value) => {
+    setMsg(value)
+    setTimeout(() => setMsg(''), 3000)
+  }
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       const changes = []
-      for (const mod of MODULES) {
-        for (const action of ACTIONS) {
+      for (const [resource, actions] of Object.entries(currentMatrix)) {
+        for (const [action, allowedRoles] of Object.entries(actions)) {
           changes.push({
             role: selectedRole,
-            resource: mod.id,
+            resource,
             action,
-            allowed: currentMatrix[mod.id][action],
+            allowed: allowedRoles.includes(selectedRole),
           })
         }
       }
       // POST each change — backend endpoint PATCH /rbac/matrix
       for (const change of changes) {
-        await rbacApi.updateRbacMatrix ? rbacApi.updateRbacMatrix(activeWorkspaceId, change) : Promise.resolve()
+        if (rbacApi.updateRbacMatrix) {
+          await rbacApi.updateRbacMatrix(activeWorkspaceId, change)
+        }
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rbac', 'matrix'] })
-      setMsg('Permissões salvas com sucesso.')
-      setTimeout(() => setMsg(''), 3000)
+      showMessage('Permissões salvas com sucesso.')
     },
-    onError: () => setMsg('Salvo localmente — endpoint de matrix não disponível ainda.'),
+    onError: () => showMessage('Não foi possível salvar as permissões do papel.'),
+  })
+
+  const createRoleMutation = useMutation({
+    mutationFn: ({ name }) => rbacApi.createRbacRole(activeWorkspaceId, { name }),
+    onSuccess: (payload) => {
+      queryClient.invalidateQueries({ queryKey: ['rbac', 'matrix'] })
+      setSelectedRole(payload.role)
+      setNewRoleName('')
+      setShowCreateRoleForm(false)
+      showMessage('Novo papel criado com sucesso.')
+    },
+    onError: (error) => {
+      showMessage(error?.response?.data?.detail || 'Não foi possível criar o papel.')
+    },
+  })
+
+  const renameRoleMutation = useMutation({
+    mutationFn: ({ roleId, name }) => rbacApi.renameRbacRole(activeWorkspaceId, roleId, { name }),
+    onSuccess: (payload) => {
+      queryClient.invalidateQueries({ queryKey: ['rbac', 'matrix'] })
+      setEditingRoleName(payload.label)
+      showMessage('Nome do papel atualizado com sucesso.')
+    },
+    onError: (error) => {
+      showMessage(error?.response?.data?.detail || 'Não foi possível renomear o papel.')
+    },
   })
 
   const handleReset = () => {
     setLocalMatrix(null)
-    setMsg('Permissões resetadas para o padrão.')
-    setTimeout(() => setMsg(''), 3000)
+    showMessage('Permissões resetadas para o padrão.')
   }
 
-  const selectedRoleMeta = ROLES.find((r) => r.id === selectedRole)
+  const saveSecurityMutation = useMutation({
+    mutationFn: (nextPrefs) => workspacesApi.updateWorkspaceSettings(activeWorkspaceId, {
+      security_preferences: serializeSecurityPreferences(nextPrefs),
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', activeWorkspaceId, 'settings'] })
+      showMessage('Políticas detalhadas salvas com sucesso.')
+    },
+    onError: () => {
+      showMessage('Não foi possível salvar as políticas detalhadas.')
+    },
+  })
 
-  // Fake user counts for display
-  const userCounts = { owner: 1, admin: 12, manager: 45, member: 128, guest: 512 }
+  const updateSecurityPreference = (field, value) => {
+    const nextPrefs = { ...securityPrefs, [field]: value }
+    setSecurityPrefs(nextPrefs)
+    saveSecurityMutation.mutate(nextPrefs)
+  }
+
+  const selectedRoleMeta = getRoleMeta(selectedRole, roleLabels)
+  const canRenameSelectedRole = Boolean(selectedRole) && !BUILTIN_ROLE_IDS.has(selectedRole)
+  const detailTabLabels = {
+    general: 'Geral',
+    security: 'Segurança',
+    notifications: 'Notificações',
+  }
+
+  const userCounts = workspaceMembers.reduce((acc, member) => {
+    if (!member?.role || member.status !== 'active') {
+      return acc
+    }
+    acc[member.role] = (acc[member.role] || 0) + 1
+    return acc
+  }, {})
 
   return (
     <div className="space-y-6">
-      <div>
+      <Card soft className="page-hero">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Governança de acesso</p>
         <h1 className="text-3xl font-heading font-bold text-slate-900">Permissões e Papéis (RBAC)</h1>
         <p className="mt-1 text-slate-500">
           Gerencie as funções da sua organização e defina níveis de acesso granulares.
         </p>
-      </div>
+      </Card>
 
       {msg ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg}</div>
@@ -134,18 +293,20 @@ export default function PermissionsPage() {
         <div className="space-y-3">
           <Card>
             <h2 className="mb-3 flex items-center justify-between text-sm font-heading font-bold text-slate-900">
-              Papéis Ativos
+              <span>Papéis Ativos</span>
               <span className="rounded-full bg-[color:var(--color-primary-light)] px-2 py-0.5 text-xs font-bold text-[color:var(--color-primary-dark)]">
-                {ROLES.length} Ativos
+                {availableRoles.length} Ativos
               </span>
             </h2>
             <div className="space-y-1.5">
-              {ROLES.map((role) => (
+              {availableRoles.map((roleId) => {
+                const role = getRoleMeta(roleId, roleLabels)
+                return (
                 <button
                   key={role.id}
                   type="button"
                   onClick={() => handleRoleChange(role.id)}
-                  className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                  className={`interactive-lift w-full rounded-xl border p-3 text-left transition-colors ${
                     selectedRole === role.id
                       ? 'border-[color:var(--color-primary-dark)] bg-[color:var(--color-primary-light)]'
                       : 'border-[color:var(--border)] hover:bg-[color:var(--bg-soft)]'
@@ -161,14 +322,47 @@ export default function PermissionsPage() {
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">{role.description}</p>
                 </button>
-              ))}
+                )
+              })}
             </div>
-            <button
-              type="button"
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[color:var(--color-primary-dark)] py-2 text-sm font-semibold text-[color:var(--color-primary-dark)] hover:bg-[color:var(--color-primary-light)]"
-            >
-              + Criar Novo Papel
-            </button>
+            {showCreateRoleForm ? (
+              <div className="mt-3 space-y-2 rounded-xl border border-dashed border-[color:var(--color-primary-dark)] p-3">
+                <input
+                  className="input"
+                  placeholder="Ex.: Observador Plus"
+                  value={newRoleName}
+                  onChange={(event) => setNewRoleName(event.target.value)}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => createRoleMutation.mutate({ name: newRoleName })}
+                    disabled={createRoleMutation.isPending || newRoleName.trim().length < 3}
+                  >
+                    {createRoleMutation.isPending ? 'Criando...' : 'Criar papel'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setShowCreateRoleForm(false)
+                      setNewRoleName('')
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowCreateRoleForm(true)}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[color:var(--color-primary-dark)] py-2 text-sm font-semibold text-[color:var(--color-primary-dark)] hover:bg-[color:var(--color-primary-light)]"
+              >
+                + Criar Novo Papel
+              </button>
+            )}
           </Card>
         </div>
 
@@ -182,6 +376,27 @@ export default function PermissionsPage() {
                 <p className="text-sm text-slate-500">
                   Configurando permissões globais para{' '}
                   <span className="font-semibold text-[color:var(--color-primary-dark)]">{selectedRoleMeta?.label}</span>
+                </p>
+                <div className="mt-3 flex flex-col gap-2 sm:max-w-lg sm:flex-row sm:items-center">
+                  <input
+                    className="input"
+                    value={editingRoleName}
+                    disabled={!canRenameSelectedRole}
+                    onChange={(event) => setEditingRoleName(event.target.value)}
+                    placeholder="Nome do papel"
+                  />
+                  {canRenameSelectedRole ? (
+                    <Button
+                      size="sm"
+                      onClick={() => renameRoleMutation.mutate({ roleId: selectedRole, name: editingRoleName })}
+                      disabled={renameRoleMutation.isPending || editingRoleName.trim().length < 3}
+                    >
+                      {renameRoleMutation.isPending ? 'Salvando nome...' : 'Salvar nome'}
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {canRenameSelectedRole ? 'Papéis customizados podem ser renomeados aqui.' : 'Papéis padrão usam nomenclatura fixa.'}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -197,33 +412,39 @@ export default function PermissionsPage() {
                 <thead>
                   <tr className="border-b border-[color:var(--border)]">
                     <th className="pb-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Módulo</th>
-                    {ACTIONS.map((action) => (
+                    {actionColumns.map((action) => (
                       <th key={action} className="pb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {ACTION_LABELS[action]}
+                        {ACTION_LABELS[action] || action.toUpperCase()}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--border)]">
-                  {MODULES.map((mod) => (
-                    <tr key={mod.id}>
+                  {resourceEntries.map(([resourceId, actions]) => (
+                    <tr key={resourceId}>
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-2">
-                          <span className="text-base">{mod.icon}</span>
-                          <span className="font-semibold text-slate-900">{mod.label}</span>
+                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[color:var(--bg-elevated)] text-[color:var(--text-secondary)]">
+                            <ResourceIcon />
+                          </span>
+                          <span className="font-semibold text-slate-900">{RESOURCE_META[resourceId]?.label || resourceId}</span>
                         </div>
                       </td>
-                      {ACTIONS.map((action) => {
-                        const checked = currentMatrix[mod.id]?.[action] ?? false
+                      {actionColumns.map((action) => {
+                        const checked = (actions[action] || []).includes(selectedRole)
                         return (
                           <td key={action} className="py-3 text-center">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggle(mod.id, action)}
-                              className="h-4 w-4 rounded accent-[color:var(--color-primary-dark)] cursor-pointer"
-                              aria-label={`${mod.label} - ${ACTION_LABELS[action]}`}
-                            />
+                            {action in actions ? (
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggle(resourceId, action)}
+                                className="h-4 w-4 rounded accent-[color:var(--color-primary-dark)] cursor-pointer"
+                                aria-label={`${RESOURCE_META[resourceId]?.label || resourceId} - ${ACTION_LABELS[action] || action}`}
+                              />
+                            ) : (
+                              <span className="text-slate-300">-</span>
+                            )}
                           </td>
                         )
                       })}
@@ -234,7 +455,7 @@ export default function PermissionsPage() {
             </div>
           </Card>
 
-          {/* Ajustes detalhados */}
+          {isSuperAdmin ? (
           <Card>
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -251,7 +472,7 @@ export default function PermissionsPage() {
                       detailTab === tab ? 'bg-[color:var(--bg-elevated)] text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
                     }`}
                   >
-                    {tab === 'general' ? 'Geral' : tab === 'security' ? 'Segurança' : 'Notificações'}
+                    {detailTabLabels[tab]}
                   </button>
                 ))}
               </div>
@@ -260,16 +481,17 @@ export default function PermissionsPage() {
             {detailTab === 'general' && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-semibold text-slate-700">Limite de Gastos p/ Projeto</label>
-                  <input type="text" className="input" defaultValue="R$ 10.000,00" />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-semibold text-slate-700">Expiração de Convite</label>
-                  <select className="input">
-                    <option>24 horas</option>
-                    <option>48 horas</option>
-                    <option>7 dias</option>
-                    <option>30 dias</option>
+                  <label htmlFor="invite-expiration-hours" className="mb-1 block text-sm font-semibold text-slate-700">Expiração de Convite</label>
+                  <select
+                    id="invite-expiration-hours"
+                    className="input"
+                    value={String(securityPrefs.invite_expiration_hours || 168)}
+                    onChange={(event) => updateSecurityPreference('invite_expiration_hours', Number(event.target.value))}
+                  >
+                    <option value="24">24 horas</option>
+                    <option value="48">48 horas</option>
+                    <option value="168">7 dias</option>
+                    <option value="720">30 dias</option>
                   </select>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-3">
@@ -277,20 +499,32 @@ export default function PermissionsPage() {
                     <p className="text-sm font-semibold text-slate-900">Aprovação em Duas Etapas</p>
                     <p className="text-xs text-slate-500">Requer aprovação de outro Admin</p>
                   </div>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input type="checkbox" defaultChecked className="sr-only peer" />
+                  <div className="relative inline-flex cursor-pointer items-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Aprovação em duas etapas"
+                      checked={Boolean(securityPrefs.require_dual_approval)}
+                      onChange={(event) => updateSecurityPreference('require_dual_approval', event.target.checked)}
+                      className="sr-only peer"
+                    />
                     <div className="h-5 w-9 rounded-full bg-slate-200 peer-checked:bg-[color:var(--color-primary-dark)] transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
-                  </label>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-3">
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">Acesso à API Externo</p>
+                    <p className="text-sm font-semibold text-slate-900">Acesso à API Externa</p>
                     <p className="text-xs text-slate-500">Permite geração de tokens</p>
                   </div>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input type="checkbox" className="sr-only peer" />
+                  <div className="relative inline-flex cursor-pointer items-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Acesso à API externo"
+                      checked={Boolean(securityPrefs.external_api_enabled)}
+                      onChange={(event) => updateSecurityPreference('external_api_enabled', event.target.checked)}
+                      className="sr-only peer"
+                    />
                     <div className="h-5 w-9 rounded-full bg-slate-200 peer-checked:bg-[color:var(--color-primary-dark)] transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
-                  </label>
+                  </div>
                 </div>
               </div>
             )}
@@ -302,21 +536,31 @@ export default function PermissionsPage() {
                     <p className="text-sm font-semibold text-slate-900">Autenticação de Dois Fatores</p>
                     <p className="text-xs text-slate-500">Exigir 2FA para todos os membros administrativos</p>
                   </div>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input type="checkbox" className="sr-only peer" />
+                  <div className="relative inline-flex cursor-pointer items-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Autenticação de dois fatores"
+                      checked={Boolean(securityPrefs.require_admin_2fa)}
+                      onChange={(event) => updateSecurityPreference('require_admin_2fa', event.target.checked)}
+                      className="sr-only peer"
+                    />
                     <div className="h-5 w-9 rounded-full bg-slate-200 peer-checked:bg-[color:var(--color-primary-dark)] transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
-                  </label>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">Sessão com timeout</p>
                     <p className="text-xs text-slate-500">Encerrar sessão após inatividade</p>
                   </div>
-                  <select className="input max-w-[140px]">
-                    <option>30 minutos</option>
-                    <option>1 hora</option>
-                    <option>4 horas</option>
-                    <option>8 horas</option>
+                  <select
+                    className="input max-w-[140px]"
+                    value={String(securityPrefs.session_timeout_minutes || 60)}
+                    onChange={(event) => updateSecurityPreference('session_timeout_minutes', Number(event.target.value))}
+                  >
+                    <option value="30">30 minutos</option>
+                    <option value="60">1 hora</option>
+                    <option value="240">4 horas</option>
+                    <option value="480">8 horas</option>
                   </select>
                 </div>
               </div>
@@ -329,24 +573,25 @@ export default function PermissionsPage() {
                     <p className="text-sm font-semibold text-slate-900">Notificar por e-mail</p>
                     <p className="text-xs text-slate-500">Enviar alertas de permissão por e-mail</p>
                   </div>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input type="checkbox" defaultChecked className="sr-only peer" />
+                  <div className="relative inline-flex cursor-pointer items-center">
+                    <input type="checkbox" aria-label="Notificar por e-mail" defaultChecked className="sr-only peer" />
                     <div className="h-5 w-9 rounded-full bg-slate-200 peer-checked:bg-[color:var(--color-primary-dark)] transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
-                  </label>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-[color:var(--border)] px-3 py-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">Notificar admin em mudanças</p>
                     <p className="text-xs text-slate-500">Admin recebe alerta quando role é alterado</p>
                   </div>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input type="checkbox" defaultChecked className="sr-only peer" />
+                  <div className="relative inline-flex cursor-pointer items-center">
+                    <input type="checkbox" aria-label="Notificar admin em mudanças" defaultChecked className="sr-only peer" />
                     <div className="h-5 w-9 rounded-full bg-slate-200 peer-checked:bg-[color:var(--color-primary-dark)] transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-4" />
-                  </label>
+                  </div>
                 </div>
               </div>
             )}
           </Card>
+          ) : null}
         </div>
       </div>
     </div>

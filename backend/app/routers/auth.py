@@ -14,42 +14,121 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserProfileUpdateRequest,
     ChangePasswordRequest,
+    TwoFactorSetupResponse,
+    TwoFactorConfirmRequest,
+    TwoFactorDisableRequest,
 )
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
 from app.services.auth_service import (
     authenticate,
+    authenticate_user,
     refresh_access_token,
     revoke_token,
     get_password_hash,
     verify_password,
     create_access_token,
     create_refresh_token,
+    generate_totp_secret,
+    build_totp_uri,
+    verify_totp_code,
 )
 from app.services.authorization_service import get_current_user_dep
+from app.services.bootstrap_service import build_bootstrap_context
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _build_user_response(user: User, db: Session) -> UserResponse:
+    return UserResponse(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+        two_factor_enabled=bool(user.two_factor_enabled),
+        bootstrap=build_bootstrap_context(db, user),
+    )
+
+
+def _build_user_profile_response(user: User, db: Session) -> UserProfileResponse:
+    return UserProfileResponse(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+        two_factor_enabled=bool(user.two_factor_enabled),
+        cpf=user.cpf,
+        phone_primary=user.phone_primary,
+        phone_secondary=user.phone_secondary,
+        address_zipcode=user.address_zipcode,
+        address_street=user.address_street,
+        address_number=user.address_number,
+        address_complement=user.address_complement,
+        address_district=user.address_district,
+        address_city=user.address_city,
+        address_state=user.address_state,
+        bootstrap=build_bootstrap_context(db, user),
+    )
 
 
 def _now_utc_naive() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def _user_requires_2fa(db: Session, user: User) -> bool:
+    from app.lib.security_preferences import parse_security_preferences
+
+    if user.role == "super_admin":
+        return bool(user.two_factor_enabled)
+
+    memberships = (
+        db.query(WorkspaceMember)
+        .join(Workspace, Workspace.id == WorkspaceMember.workspace_id)
+        .filter(
+            WorkspaceMember.user_id == user.id,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+            WorkspaceMember.role.in_([MemberRole.ADMIN.value, MemberRole.OWNER.value]),
+            Workspace.is_active == 1,
+        )
+        .all()
+    )
+    if any(
+        parse_security_preferences(member.workspace.security_preferences).get("require_admin_2fa")
+        for member in memberships
+    ):
+        return True
+    return bool(user.two_factor_enabled)
+
+
 @router.post("/login", response_model=TokenResponse)
 def login(login_data: LoginRequest, db: Session = Depends(get_db)):
+    user = authenticate_user(db, login_data.email, login_data.password)
+    if user and _user_requires_2fa(db, user):
+        if not user.two_factor_enabled or not user.two_factor_secret:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="2FA obrigatório. Configure a autenticação em dois fatores antes de continuar.",
+            )
+        if not login_data.otp_code:
+            return TokenResponse(
+                expires_in=0,
+                requires_2fa=True,
+                two_factor_token="required",
+            )
+        if not verify_totp_code(user.two_factor_secret, login_data.otp_code):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Código 2FA inválido",
+            )
+
     result = authenticate(db, login_data)
     if not result:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciais inválidas"
         )
-    user = db.query(User).filter(User.email == login_data.email).first()
-    user_response = UserResponse(
-        id=user.id,
-        name=user.name,
-        email=user.email,
-        role=user.role,
-        is_active=user.is_active,
-    )
+    user_response = _build_user_response(user, db)
     result.user = user_response
     return result
 
@@ -80,8 +159,11 @@ def logout(
 
 
 @router.get("/me", response_model=UserProfileResponse)
-def get_me(current_user: User = Depends(get_current_user_dep)):
-    return UserProfileResponse.model_validate(current_user)
+def get_me(
+    current_user: User = Depends(get_current_user_dep),
+    db: Session = Depends(get_db),
+):
+    return _build_user_profile_response(current_user, db)
 
 
 @router.patch("/me", response_model=UserProfileResponse)
@@ -96,7 +178,7 @@ def update_me(
     current_user.updated_at = _now_utc_naive()
     db.commit()
     db.refresh(current_user)
-    return UserProfileResponse.model_validate(current_user)
+    return _build_user_profile_response(current_user, db)
 
 
 @router.post("/change-password")
@@ -114,6 +196,67 @@ def change_password(
     current_user.updated_at = _now_utc_naive()
     db.commit()
     return {"message": "Senha alterada com sucesso"}
+
+
+@router.post("/2fa/setup", response_model=TwoFactorSetupResponse)
+def setup_two_factor(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    secret = current_user.two_factor_secret or generate_totp_secret()
+    current_user.two_factor_secret = secret
+    current_user.updated_at = _now_utc_naive()
+    db.commit()
+    return TwoFactorSetupResponse(
+        secret=secret,
+        otpauth_url=build_totp_uri(secret, current_user.email),
+    )
+
+
+@router.post("/2fa/confirm")
+def confirm_two_factor(
+    payload: TwoFactorConfirmRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    if not current_user.two_factor_secret:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Inicie o setup de 2FA antes de confirmar",
+        )
+    if not verify_totp_code(current_user.two_factor_secret, payload.otp_code):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Código 2FA inválido",
+        )
+    current_user.two_factor_enabled = True
+    current_user.updated_at = _now_utc_naive()
+    db.commit()
+    return {"message": "2FA habilitado com sucesso"}
+
+
+@router.post("/2fa/disable")
+def disable_two_factor(
+    payload: TwoFactorDisableRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Senha inválida",
+        )
+    if current_user.two_factor_enabled and current_user.two_factor_secret:
+        if not payload.otp_code or not verify_totp_code(current_user.two_factor_secret, payload.otp_code):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Código 2FA inválido",
+            )
+    current_user.two_factor_enabled = False
+    current_user.two_factor_secret = None
+    current_user.updated_at = _now_utc_naive()
+    db.commit()
+    return {"message": "2FA desabilitado"}
 
 
 @router.post("/register", response_model=TokenResponse)
@@ -173,7 +316,7 @@ def register(
     membership = WorkspaceMember(
         workspace_id=workspace.id,
         user_id=user.id,
-        role=MemberRole.OWNER.value,
+        role=MemberRole.ADMIN.value,
         status=MemberStatus.ACTIVE.value,
         invited_by=user.id,
     )
@@ -214,5 +357,6 @@ def register(
             email=user.email,
             role=user.role,
             is_active=user.is_active,
+            bootstrap=build_bootstrap_context(db, user),
         ),
     )

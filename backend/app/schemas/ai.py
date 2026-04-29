@@ -8,6 +8,26 @@ class AIHealthResponse(BaseModel):
     provider: str
     model: Optional[str] = None
     latency_ms: Optional[int] = None
+    error: Optional[str] = None
+
+
+class AIConfigResponse(BaseModel):
+    provider: str
+    base_url: str
+    default_model: Optional[str] = None
+    enabled: bool = True
+    configured: bool = False
+    requires_api_key: bool = False
+    has_api_key: bool = False
+    masked_api_key: Optional[str] = None
+
+
+class AIConfigUpdate(BaseModel):
+    provider: str
+    base_url: str
+    default_model: Optional[str] = None
+    enabled: bool = True
+    api_key: Optional[str] = None
 
 
 class PriorityTaskResponse(BaseModel):
@@ -31,6 +51,18 @@ class NextActionResponse(BaseModel):
 
 class TaskBreakdownResponse(BaseModel):
     subtasks: list[dict]
+
+
+class AITextRefineRequest(BaseModel):
+    resource_type: str = Field(..., min_length=1, max_length=50)
+    target_field: str = Field(..., pattern="^(title|description)$")
+    title: Optional[str] = None
+    description: Optional[str] = None
+
+
+class AITextRefineResponse(BaseModel):
+    target_field: str
+    value: str
 
 
 class AIBudgetResponse(BaseModel):

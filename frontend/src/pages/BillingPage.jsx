@@ -12,11 +12,25 @@ const STATUS_COLORS = {
   Trialing: 'bg-blue-100 text-blue-700',
 }
 
+const STATUS_LABELS = {
+  Active: 'Ativo',
+  'Past Due': 'Em atraso',
+  Canceled: 'Cancelado',
+  Trialing: 'Em teste',
+}
+
 const DISPUTE_STATUS = {
   'ACTION REQUIRED': 'bg-rose-100 text-rose-700',
   'UNDER REVIEW': 'bg-amber-100 text-amber-700',
   WON: 'bg-emerald-100 text-emerald-700',
   LOST: 'bg-slate-100 text-slate-500',
+}
+
+const DISPUTE_STATUS_LABELS = {
+  'ACTION REQUIRED': 'Ação necessária',
+  'UNDER REVIEW': 'Em análise',
+  WON: 'Ganha',
+  LOST: 'Perdida',
 }
 
 function StatCard({ label, value, delta }) {
@@ -78,7 +92,7 @@ function OverviewTab({ workspaceId, canManageBilling }) {
   })
 
   if (!canManageBilling) {
-    return <p className="text-sm text-slate-500">Seu papel não possui acesso de billing.</p>
+    return <p className="text-sm text-slate-500">Seu papel não possui acesso ao financeiro.</p>
   }
 
   const isBlocked = subscription?.is_blocked
@@ -97,7 +111,7 @@ function OverviewTab({ workspaceId, canManageBilling }) {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard label="Plano" value={subscription?.plan_code || 'free'} />
-        <StatCard label="Status" value={subscription?.status || 'active'} />
+        <StatCard label="Status" value={STATUS_LABELS[subscription?.status] || subscription?.status || 'Ativo'} />
         <StatCard label="Bloqueado" value={isBlocked ? 'Sim' : 'Não'} />
       </div>
 
@@ -169,10 +183,10 @@ function SubscribersTab({ workspaceId }) {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Total Active" value={stats.total_active?.toLocaleString() || '—'} delta={stats.total_active_delta} />
-        <StatCard label="Monthly MRR" value={stats.mrr ? `R$ ${Number(stats.mrr).toLocaleString('pt-BR')}` : '—'} delta={stats.mrr_delta} />
-        <StatCard label="Churn Rate" value={stats.churn_rate ? `${stats.churn_rate}%` : '—'} delta={stats.churn_rate_delta} />
-        <StatCard label="Pending Renewals" value={stats.pending_renewals ?? '—'} />
+        <StatCard label="Assinaturas ativas" value={stats.total_active?.toLocaleString() || '—'} delta={stats.total_active_delta} />
+        <StatCard label="MRR mensal" value={stats.mrr ? `R$ ${Number(stats.mrr).toLocaleString('pt-BR')}` : '—'} delta={stats.mrr_delta} />
+        <StatCard label="Taxa de churn" value={stats.churn_rate ? `${stats.churn_rate}%` : '—'} delta={stats.churn_rate_delta} />
+        <StatCard label="Renovações pendentes" value={stats.pending_renewals ?? '—'} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -184,19 +198,19 @@ function SubscribersTab({ workspaceId }) {
           onChange={(e) => setSearch(e.target.value)}
         />
         <select className="input h-9 rounded-lg text-sm" value={planFilter} onChange={(e) => setPlanFilter(e.target.value)}>
-          <option value="">All Plans</option>
+          <option value="">Todos os planos</option>
           <option value="free">Free</option>
           <option value="pro">Pro</option>
           <option value="business">Business</option>
           <option value="enterprise">Enterprise</option>
         </select>
         <select className="input h-9 rounded-lg text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All Status</option>
-          <option value="Active">Active</option>
-          <option value="Past Due">Past Due</option>
-          <option value="Canceled">Canceled</option>
+          <option value="">Todos os status</option>
+          <option value="Active">Ativo</option>
+          <option value="Past Due">Em atraso</option>
+          <option value="Canceled">Cancelado</option>
         </select>
-        <Button variant="secondary" size="sm">↓ Export CSV</Button>
+        <Button variant="secondary" size="sm">↓ Exportar CSV</Button>
       </div>
 
       {isLoading ? (
@@ -244,14 +258,14 @@ function SubscribersTab({ workspaceId }) {
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_COLORS[s.status] || 'bg-slate-100 text-slate-500'}`}>
                         <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                        {s.status || 'Active'}
+                        {STATUS_LABELS[s.status] || s.status || 'Ativo'}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       {s.renewal_date ? new Date(s.renewal_date).toLocaleDateString('pt-BR') : '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <button type="button" className="rounded-md p-1 text-slate-400 hover:bg-[color:var(--bg-soft)] hover:text-slate-700" aria-label="Ações">
+                      <button type="button" className="task-icon-button" aria-label="Ações">
                         ⋮
                       </button>
                     </td>
@@ -294,18 +308,18 @@ function ChargebacksTab({ workspaceId }) {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Active Disputes" value={stats.active_disputes ?? disputes.length} delta={stats.disputes_delta} />
-        <StatCard label="Potential Loss" value={stats.potential_loss ? `R$ ${Number(stats.potential_loss).toLocaleString('pt-BR')}` : '—'} />
-        <StatCard label="Win Rate" value={stats.win_rate ? `${stats.win_rate}%` : '—'} />
-        <StatCard label="Avg Response Time" value={stats.avg_response_time || '—'} />
+        <StatCard label="Contestações ativas" value={stats.active_disputes ?? disputes.length} delta={stats.disputes_delta} />
+        <StatCard label="Perda potencial" value={stats.potential_loss ? `R$ ${Number(stats.potential_loss).toLocaleString('pt-BR')}` : '—'} />
+        <StatCard label="Taxa de sucesso" value={stats.win_rate ? `${stats.win_rate}%` : '—'} />
+        <StatCard label="Tempo médio de resposta" value={stats.avg_response_time || '—'} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 rounded-lg border border-[color:var(--border)] p-0.5">
           {[
-            { key: 'all', label: 'All Cases' },
-            { key: 'action_required', label: `Action Required (${actionRequired})` },
-            { key: 'under_review', label: `Under Review (${underReview})` },
+            { key: 'all', label: 'Todos os casos' },
+            { key: 'action_required', label: `Ação necessária (${actionRequired})` },
+            { key: 'under_review', label: `Em análise (${underReview})` },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -322,7 +336,7 @@ function ChargebacksTab({ workspaceId }) {
         <input
           type="search"
           className="input h-9 w-52 rounded-lg text-sm"
-          placeholder="Buscar Transaction ID..."
+          placeholder="Buscar ID da transação..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -355,7 +369,7 @@ function ChargebacksTab({ workspaceId }) {
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-slate-900">{d.transaction_id}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${DISPUTE_STATUS[d.status] || 'bg-slate-100 text-slate-500'}`}>
-                        {d.status}
+                        {DISPUTE_STATUS_LABELS[d.status] || d.status}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500">{d.reason} • Customer ID: {d.customer_id}</p>
@@ -370,16 +384,16 @@ function ChargebacksTab({ workspaceId }) {
                   </p>
                 </div>
                 <Button size="sm" variant={d.status === 'ACTION REQUIRED' ? 'primary' : 'ghost'}>
-                  {d.status === 'ACTION REQUIRED' ? 'Submit Evidence' :
-                   d.status === 'UNDER REVIEW' ? 'View Case' :
-                   d.status === 'LOST' ? 'Audit Trail' : 'Details'}
+                  {d.status === 'ACTION REQUIRED' ? 'Enviar evidências' :
+                   d.status === 'UNDER REVIEW' ? 'Ver caso' :
+                   d.status === 'LOST' ? 'Trilha de auditoria' : 'Detalhes'}
                 </Button>
               </div>
             ))
           )}
         </div>
       )}
-      <p className="text-right text-xs text-slate-400">Mostrando {filtered.length} de {disputes.length} disputas</p>
+      <p className="text-right text-xs text-slate-400">Mostrando {filtered.length} de {disputes.length} contestações</p>
     </div>
   )
 }
@@ -387,7 +401,7 @@ function ChargebacksTab({ workspaceId }) {
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'subscribers', label: 'Assinantes' },
-  { id: 'chargebacks', label: 'Chargebacks' },
+  { id: 'chargebacks', label: 'Contestações' },
 ]
 
 export default function BillingPage() {
@@ -404,10 +418,10 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-heading font-bold text-slate-900">Finance Overview</h1>
+      <Card soft className="page-hero">
+        <h1 className="text-3xl font-heading font-bold text-slate-900">Visão financeira</h1>
         <p className="mt-1 text-slate-500">Gerencie assinaturas, receita recorrente e disputas em tempo real.</p>
-      </div>
+      </Card>
 
       <div className="flex gap-1 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-1 w-fit">
         {TABS.map((tab) => (

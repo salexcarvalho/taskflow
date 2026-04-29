@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload, with_loader_criteria
-from typing import List
+from typing import Annotated, List
 
 from app.database import get_db
 from app.schemas.task import BoardCreate, BoardResponse, ColumnCreate, ColumnUpdate
@@ -13,8 +13,19 @@ from app.services.authorization_service import (
     require_permission,
     resolve_workspace_id,
 )
+from app.services.task_service import resolve_board_column_status
 
 router = APIRouter(prefix="/boards", tags=["boards"])
+
+WorkspaceIdParam = Annotated[int | None, Query(ge=1)]
+DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[User, Depends(get_current_user_dep)]
+
+
+def _enum_value(value):
+    if hasattr(value, "value"):
+        return value.value
+    return value
 
 
 def _query_board_payload(db: Session, board_id: int) -> Board | None:
@@ -31,9 +42,9 @@ def _query_board_payload(db: Session, board_id: int) -> Board | None:
 
 @router.get("", response_model=List[BoardResponse])
 def list_boards(
-    workspace_id: int | None = Query(default=None, ge=1),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
+    workspace_id: WorkspaceIdParam = None,
 ):
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "board", "read")
@@ -53,9 +64,9 @@ def list_boards(
 @router.post("", response_model=BoardResponse)
 def create_board(
     board_data: BoardCreate,
-    workspace_id: int | None = Query(default=None, ge=1),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
+    workspace_id: WorkspaceIdParam = None,
 ):
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "board", "create")
@@ -71,10 +82,10 @@ def create_board(
     db.refresh(board)
 
     default_columns = [
-        {"name": "A Fazer", "position": 0, "color": "#6B7280"},
-        {"name": "Em Progresso", "position": 1, "color": "#3B82F6"},
-        {"name": "Revisão", "position": 2, "color": "#F59E0B"},
-        {"name": "Concluído", "position": 3, "color": "#10B981"},
+        {"name": "A Fazer", "position": 0, "color": "#6B7280", "status": "open"},
+        {"name": "Em Progresso", "position": 1, "color": "#3B82F6", "status": "in_progress"},
+        {"name": "Revisão", "position": 2, "color": "#F59E0B", "status": "review"},
+        {"name": "Concluído", "position": 3, "color": "#10B981", "status": "done"},
     ]
     for col_data in default_columns:
         col = BoardColumn(board_id=board.id, **col_data)
@@ -88,8 +99,8 @@ def create_board(
 @router.get("/{board_id}", response_model=BoardResponse)
 def get_board(
     board_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     require_board_access(db, current_user, board_id, write=False)
     board = _query_board_payload(db, board_id)
@@ -105,8 +116,8 @@ def get_board(
 def update_board(
     board_id: int,
     board_data: BoardCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     board = require_board_access(db, current_user, board_id, write=True)
 
@@ -121,8 +132,8 @@ def update_board(
 @router.delete("/{board_id}")
 def delete_board(
     board_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     board = require_board_access(db, current_user, board_id, write=True)
     if board.workspace_id is not None:
@@ -137,8 +148,8 @@ def delete_board(
 def add_column(
     board_id: int,
     column_data: ColumnCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     board = require_board_access(db, current_user, board_id, write=True)
     if board.workspace_id is not None:
@@ -149,6 +160,7 @@ def add_column(
         name=column_data.name,
         position=column_data.position,
         color=column_data.color,
+        status=_enum_value(column_data.status),
         wip_limit=column_data.wip_limit,
     )
     db.add(col)
@@ -163,8 +175,8 @@ def update_column(
     board_id: int,
     column_id: int,
     column_data: ColumnUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     board = require_board_access(db, current_user, board_id, write=True)
     if board.workspace_id is not None:
@@ -181,7 +193,7 @@ def update_column(
         )
 
     for field, value in column_data.model_dump(exclude_unset=True).items():
-        setattr(col, field, value)
+        setattr(col, field, _enum_value(value))
 
     db.commit()
     db.refresh(col)
@@ -194,8 +206,8 @@ def update_column(
 def delete_column(
     board_id: int,
     column_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_dep),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     board = require_board_access(db, current_user, board_id, write=True)
     if board.workspace_id is not None:
@@ -220,9 +232,11 @@ def delete_column(
             .first()
         )
         if first_col:
-            db.query(Task).filter(Task.column_id == column_id).update(
-                {"column_id": first_col.id}
-            )
+            update_payload = {"column_id": first_col.id}
+            first_col_status = resolve_board_column_status(first_col)
+            if first_col_status:
+                update_payload["status"] = first_col_status
+            db.query(Task).filter(Task.column_id == column_id).update(update_payload)
 
     db.delete(col)
     db.commit()

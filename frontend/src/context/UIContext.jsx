@@ -14,8 +14,6 @@ const defaultPreferences = {
   focusAlert30Enabled: true,
   focusAlert60Enabled: true,
   timerAutoStart: false,
-  hideSidebar: false,
-  hideHeader: false,
 }
 
 function readJsonStorage(key, fallback) {
@@ -160,6 +158,15 @@ export function UIProvider({ children }) {
     }))
   }, [])
 
+  const getWorkspaceLogo = useCallback((workspaceId, targetTheme = theme) => {
+    const branding = getWorkspaceBranding(workspaceId)
+    if (!branding) return ''
+    if (targetTheme === 'dark') {
+      return branding.logoDarkDataUrl || branding.logoLightDataUrl || branding.logoDataUrl || ''
+    }
+    return branding.logoLightDataUrl || branding.logoDarkDataUrl || branding.logoDataUrl || ''
+  }, [getWorkspaceBranding, theme])
+
   useEffect(() => {
     if (!activeWorkspaceId) return
     let cancelled = false
@@ -178,6 +185,9 @@ export function UIProvider({ children }) {
             ...(prev[String(activeWorkspaceId)] || {}),
             name: settings.name,
             logoDataUrl: settings.branding_logo_url || '',
+            logoLightDataUrl: settings.branding_logo_light_url || settings.branding_logo_url || '',
+            logoDarkDataUrl: settings.branding_logo_dark_url || '',
+            iconDataUrl: settings.branding_icon_url || '',
             primaryColor: settings.branding_primary_color || '#0f766e',
           },
         }))
@@ -242,6 +252,7 @@ export function UIProvider({ children }) {
     removeFavorite,
     getWorkspaceBranding,
     updateWorkspaceBranding,
+    getWorkspaceLogo,
   }), [
     theme,
     toggleTheme,
@@ -253,6 +264,7 @@ export function UIProvider({ children }) {
     removeFavorite,
     getWorkspaceBranding,
     updateWorkspaceBranding,
+    getWorkspaceLogo,
   ])
 
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>

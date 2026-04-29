@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float, Text, JSON
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float, Text, JSON, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -13,11 +13,15 @@ class AIProvider(Base):
     base_url = Column(String(255), nullable=False)
     enabled = Column(Integer, default=1)
     default_model = Column(String(100))
+    api_key = Column(Text)
     created_at = Column(DateTime, server_default=func.now())
 
 
 class AIUsageLog(Base):
     __tablename__ = "ai_usage_logs"
+    __table_args__ = (
+        Index("ix_ai_usage_logs_workspace_created", "workspace_id", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)

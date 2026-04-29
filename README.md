@@ -21,7 +21,7 @@ Data de revisão técnica: **2026-04-19**.
 | Audit logs | Implementado (consulta + gravação em ações críticas de workspace) | `/audit/logs` + `audit_service` |
 | Notificações | Parcial | models existem; operação completa pendente |
 | Migrations Alembic | Implementado (inicial) | revisões 0001, 0002, 0003 |
-| Testes automatizados | Parcial | suíte RBAC/políticas com 11 testes |
+| Testes automatizados | Parcial | pytest backend + Vitest frontend + smoke E2E com Playwright |
 
 ## Fases Executadas Neste Ciclo
 
@@ -53,12 +53,19 @@ Data de revisão técnica: **2026-04-19**.
 
 ## Seeders de Teste
 
-Scripts disponíveis em [backend/scripts](/home/salexcarvalho/Pessoal/tasks/taskflow/backend/scripts):
+Scripts disponíveis em [backend/scripts](./backend/scripts):
+
+Se o stack local estiver rodando em Docker, o preparo E2E já atualiza o backend em Postgres. Sem Docker, ele faz fallback para SQLite local com migrations antes do seed. O fluxo mais simples é:
+
+```bash
+./scripts/prepare-e2e.sh
+```
 
 1. Seed completo de demo (RBAC + tarefas + foco + IA + billing):
 ```bash
 cd backend
 source venv/bin/activate
+DATABASE_URL=sqlite:///./taskflow.db alembic upgrade head
 PYTHONPATH=. DATABASE_URL=sqlite:///./taskflow.db python scripts/seed_test_data.py --reset
 ```
 
@@ -66,6 +73,7 @@ PYTHONPATH=. DATABASE_URL=sqlite:///./taskflow.db python scripts/seed_test_data.
 ```bash
 cd backend
 source venv/bin/activate
+DATABASE_URL=sqlite:///./taskflow.db alembic upgrade head
 PYTHONPATH=. DATABASE_URL=sqlite:///./taskflow.db python scripts/seed_rbac_scenario.py --reset
 ```
 
@@ -74,6 +82,26 @@ Logins de exemplo:
 - `owner@acme.com` (owner do `acme-workspace`)
 - `admin@acme.com` (admin)
 - `superadmin@taskflow.io` (super_admin de plataforma)
+
+## E2E Local (Playwright)
+
+Após preparar o ambiente com o script acima:
+
+```bash
+cd frontend
+npm run test:e2e
+```
+
+Credenciais padrão usadas pela suíte E2E:
+- `owner@acme.com` / `Taskflow123!`
+- `salexcarvalho@gmail.com` / `Taskflow123!` para validar o bootstrap onboarding
+
+Overrides úteis:
+- `PLAYWRIGHT_E2E_EMAIL`
+- `PLAYWRIGHT_E2E_PASSWORD`
+- `PLAYWRIGHT_BOOTSTRAP_EMAIL`
+- `PLAYWRIGHT_BOOTSTRAP_PASSWORD`
+- `PLAYWRIGHT_E2E_WORKSPACE`
 
 ## CI/CD (GitHub Actions)
 

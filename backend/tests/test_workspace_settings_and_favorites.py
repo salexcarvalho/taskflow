@@ -1,4 +1,5 @@
 import pytest
+import json
 from fastapi import HTTPException
 
 from app.models.user import User
@@ -60,7 +61,9 @@ def add_member(db_session, workspace: Workspace, user: User, role: str):
 
 def test_workspace_settings_get_and_update(db_session):
     owner = create_user(db_session, "Owner", "owner-settings@test.com", "password123")
+    owner.two_factor_enabled = True
     workspace = create_workspace_with_owner(db_session, owner)
+    db_session.commit()
 
     before = workspace_router.get_workspace_settings(workspace.id, db_session, owner)
     assert before.workspace_id == workspace.id
@@ -72,9 +75,13 @@ def test_workspace_settings_get_and_update(db_session):
         WorkspaceSettingsUpdate(
             name="TaskFlow Prime",
             branding_logo_url="data:image/png;base64,abc",
+            branding_logo_light_url="data:image/png;base64,light",
+            branding_logo_dark_url="data:image/png;base64,dark",
+            branding_icon_url="data:image/png;base64,icon",
             branding_primary_color="#2563eb",
             theme_preference="dark",
             focus_timer_preferences='{"alert30": true, "alert60": true, "autoStart": false}',
+            security_preferences='{"require_admin_2fa": true, "session_timeout_minutes": 60}',
         ),
         db_session,
         owner,
@@ -82,8 +89,15 @@ def test_workspace_settings_get_and_update(db_session):
 
     assert updated.name == "TaskFlow Prime"
     assert updated.branding_logo_url == "data:image/png;base64,abc"
+    assert updated.branding_logo_light_url == "data:image/png;base64,light"
+    assert updated.branding_logo_dark_url == "data:image/png;base64,dark"
+    assert updated.branding_icon_url == "data:image/png;base64,icon"
     assert updated.branding_primary_color == "#2563eb"
     assert updated.theme_preference == "dark"
+    saved_security = json.loads(updated.security_preferences)
+    assert saved_security["require_admin_2fa"] is True
+    assert saved_security["session_timeout_minutes"] == 60
+    assert saved_security["external_api_enabled"] is False
 
 
 def test_workspace_favorites_crud(db_session):

@@ -19,6 +19,31 @@ class SubscriptionStatus(str, enum.Enum):
     TRIALING = "trialing"
 
 
+class BillingCatalogPlan(Base):
+    __tablename__ = "billing_catalog_plans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(20), nullable=False, unique=True, index=True)
+    name = Column(String(80), nullable=False)
+    description = Column(Text, nullable=True)
+    monthly_price_brl = Column(Float, nullable=True)
+    annual_price_brl = Column(Float, nullable=True)
+    max_workspaces = Column(Integer, nullable=True)
+    max_members = Column(Integer, nullable=True)
+    storage_gb = Column(Integer, nullable=True)
+    badge = Column(String(80), nullable=True)
+    button_label = Column(String(80), nullable=True)
+    stripe_price_id = Column(String(255), nullable=True)
+    highlight = Column(Integer, default=0)
+    contact_sales = Column(Integer, default=0)
+    is_active = Column(Integer, default=1)
+    sort_order = Column(Integer, default=0)
+    features = Column(JSON, nullable=False)
+    absent_features = Column(JSON, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class WorkspacePlan(Base):
     __tablename__ = "workspace_plans"
 

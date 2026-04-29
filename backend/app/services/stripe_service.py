@@ -13,13 +13,6 @@ class StripeNotConfiguredError(RuntimeError):
     pass
 
 
-PRICE_BY_PLAN = {
-    "free": settings.STRIPE_PRICE_FREE_BRL,
-    "pro": settings.STRIPE_PRICE_PRO_BRL,
-    "business": settings.STRIPE_PRICE_BUSINESS_BRL,
-}
-
-
 def _get_stripe_client():
     if stripe is None:
         raise StripeNotConfiguredError(
@@ -31,24 +24,6 @@ def _get_stripe_client():
     return stripe
 
 
-def resolve_price_id(plan_code: str) -> str:
-    price_id = PRICE_BY_PLAN.get(plan_code)
-    if not price_id:
-        raise StripeNotConfiguredError(
-            f"Price ID não configurado para o plano '{plan_code}'."
-        )
-    return price_id
-
-
-def resolve_plan_code_by_price_id(price_id: Optional[str]) -> Optional[str]:
-    if not price_id:
-        return None
-    for plan_code, mapped_price_id in PRICE_BY_PLAN.items():
-        if mapped_price_id and mapped_price_id == price_id:
-            return plan_code
-    return None
-
-
 def create_checkout_session(
     *,
     workspace_id: int,
@@ -57,15 +32,20 @@ def create_checkout_session(
     success_url: str,
     cancel_url: str,
     customer_id: Optional[str] = None,
+    price_id: Optional[str] = None,
 ) -> dict[str, Any]:
     client = _get_stripe_client()
-    price_id = resolve_price_id(plan_code)
+    if not price_id:
+        raise StripeNotConfiguredError(
+            f"Price ID não configurado para o plano '{plan_code}'. Configure o stripe_price_id no catálogo de planos."
+        )
+    resolved_price_id = price_id
 
     session = client.checkout.Session.create(
         mode="subscription",
         customer=customer_id,
         customer_email=None if customer_id else customer_email,
-        line_items=[{"price": price_id, "quantity": 1}],
+        line_items=[{"price": resolved_price_id, "quantity": 1}],
         success_url=success_url,
         cancel_url=cancel_url,
         allow_promotion_codes=True,
@@ -79,7 +59,7 @@ def create_checkout_session(
         "session_id": session.id,
         "customer_id": session.customer,
         "subscription_id": session.subscription,
-        "price_id": price_id,
+        "price_id": resolved_price_id,
     }
 
 

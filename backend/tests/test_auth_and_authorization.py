@@ -1,4 +1,6 @@
 import pytest
+import json
+import time
 from fastapi import HTTPException
 from pydantic import ValidationError
 
@@ -10,11 +12,20 @@ from app.schemas.auth import LoginRequest
 from app.schemas.task import TaskCreate
 from app.services.auth_service import (
     authenticate,
+    generate_totp_secret,
     get_password_hash,
     refresh_access_token,
     revoke_token,
+    _totp_code,
+)
+from app.services.bootstrap_service import (
+    DEFAULT_WORKSPACE_NAME,
+    build_bootstrap_context,
+    ensure_default_admin,
 )
 from app.services.authorization_service import require_board_access, require_task_access
+from app.config import settings
+from app.routers import auth as auth_router
 
 
 def create_user(db_session, name: str, email: str, password: str, role: str = "member") -> User:
@@ -142,3 +153,143 @@ def test_require_task_access_blocks_non_owner(db_session):
 def test_task_schema_rejects_invalid_priority():
     with pytest.raises(ValidationError):
         TaskCreate(title="Tarefa", board_id=1, priority="invalid_priority")
+
+
+def test_seed_admin_skips_when_disabled(db_session):
+    settings.ENABLE_DEFAULT_ADMIN_SEED = False
+    settings.DEFAULT_ADMIN_EMAIL = "owner@acme.com"
+    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+
+    result = ensure_default_admin(db_session)
+
+    assert result.skipped is True
+    assert db_session.query(User).count() == 0
+
+
+def test_seed_admin_creates_user_workspace_and_bootstrap_context(db_session):
+    settings.ENABLE_DEFAULT_ADMIN_SEED = True
+    settings.DEFAULT_ADMIN_EMAIL = "owner@acme.com"
+    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+
+    result = ensure_default_admin(db_session)
+
+    assert result.user_created is True
+    assert result.workspace_created is True
+
+    user = db_session.query(User).filter(User.email == settings.DEFAULT_ADMIN_EMAIL).first()
+    assert user is not None
+    assert user.role == "super_admin"
+
+    bootstrap = build_bootstrap_context(db_session, user)
+    assert bootstrap["has_active_workspace"] is True
+    assert bootstrap["is_seeded_admin"] is True
+    assert bootstrap["should_complete_onboarding"] is True
+    assert bootstrap["active_workspace_id"] == result.workspace_id
+
+    workspace = db_session.query(Workspace).filter(Workspace.id == result.workspace_id).first()
+    assert workspace is not None
+    assert workspace.name == DEFAULT_WORKSPACE_NAME
+
+
+def test_seed_admin_promotes_legacy_admin_and_is_idempotent(db_session):
+    settings.ENABLE_DEFAULT_ADMIN_SEED = True
+    settings.DEFAULT_ADMIN_EMAIL = "legacy-admin@acme.com"
+    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+
+    legacy_admin = create_user(
+        db_session,
+        "Legacy Admin",
+        settings.DEFAULT_ADMIN_EMAIL,
+        settings.DEFAULT_ADMIN_PASSWORD,
+        role="admin",
+    )
+
+    first = ensure_default_admin(db_session)
+    second = ensure_default_admin(db_session)
+
+    db_session.refresh(legacy_admin)
+    assert legacy_admin.role == "super_admin"
+    assert first.user_promoted is True
+    assert second.workspace_created is False
+    assert db_session.query(User).filter(User.email == settings.DEFAULT_ADMIN_EMAIL).count() == 1
+    assert db_session.query(WorkspaceMember).filter(WorkspaceMember.user_id == legacy_admin.id).count() == 1
+
+
+def test_seeded_admin_can_authenticate(db_session):
+    settings.ENABLE_DEFAULT_ADMIN_SEED = True
+    settings.DEFAULT_ADMIN_EMAIL = "seeded@acme.com"
+    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+    ensure_default_admin(db_session)
+
+    token_response = authenticate(
+        db_session,
+        LoginRequest(
+            email=settings.DEFAULT_ADMIN_EMAIL,
+            password=settings.DEFAULT_ADMIN_PASSWORD,
+        ),
+    )
+
+    assert token_response is not None
+    assert token_response.access_token
+
+
+def test_seed_admin_updates_password_for_existing_seed_user(db_session):
+    settings.ENABLE_DEFAULT_ADMIN_SEED = True
+    settings.DEFAULT_ADMIN_EMAIL = "seeded-existing@acme.com"
+    settings.DEFAULT_ADMIN_PASSWORD = "Taskflow123!"
+
+    create_user(
+        db_session,
+        "Seed Existing",
+        settings.DEFAULT_ADMIN_EMAIL,
+        "oldpass123",
+        role="super_admin",
+    )
+
+    ensure_default_admin(db_session)
+
+    old_password_login = authenticate(
+        db_session,
+        LoginRequest(
+            email=settings.DEFAULT_ADMIN_EMAIL,
+            password="oldpass123",
+        ),
+    )
+    new_password_login = authenticate(
+        db_session,
+        LoginRequest(
+            email=settings.DEFAULT_ADMIN_EMAIL,
+            password=settings.DEFAULT_ADMIN_PASSWORD,
+        ),
+    )
+
+    assert old_password_login is None
+    assert new_password_login is not None
+    assert new_password_login.access_token
+
+
+def test_workspace_admin_login_requires_2fa_when_policy_enabled(db_session):
+    admin = create_user(db_session, "Admin 2FA", "admin-2fa@test.com", "password123")
+    workspace = create_workspace_with_owner(db_session, admin)
+    workspace.security_preferences = json.dumps({"require_admin_2fa": True})
+    membership = (
+        db_session.query(WorkspaceMember)
+        .filter(WorkspaceMember.workspace_id == workspace.id, WorkspaceMember.user_id == admin.id)
+        .first()
+    )
+    membership.role = MemberRole.ADMIN.value
+    secret = generate_totp_secret()
+    admin.two_factor_secret = secret
+    admin.two_factor_enabled = True
+    db_session.commit()
+
+    challenge = auth_router.login(LoginRequest(email=admin.email, password="password123"), db_session)
+    assert challenge.requires_2fa is True
+    assert challenge.access_token is None
+
+    code = _totp_code(secret, int(time.time() // 30))
+    token_response = auth_router.login(
+        LoginRequest(email=admin.email, password="password123", otp_code=code),
+        db_session,
+    )
+    assert token_response.access_token

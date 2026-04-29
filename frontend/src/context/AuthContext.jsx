@@ -1,17 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import * as authApi from '../api/auth'
 import * as workspacesApi from '../api/workspaces'
+import { parseSecurityPreferences } from '../lib/securityPreferences'
 
 const AuthContext = createContext(null)
+
+function getSeedOnboardingStorageKey(userId) {
+  return `seed_onboarding_seen:${userId}`
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [workspaces, setWorkspaces] = useState([])
+  const [seedOnboardingSeen, setSeedOnboardingSeen] = useState(false)
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState(() => {
     const stored = localStorage.getItem('active_workspace_id')
     return stored ? Number(stored) : null
   })
+
+  const bootstrap = user?.bootstrap || null
 
   const setActiveWorkspaceId = useCallback((workspaceId) => {
     if (workspaceId == null) {
@@ -25,7 +33,13 @@ export function AuthProvider({ children }) {
     setActiveWorkspaceIdState(normalized)
   }, [])
 
-  const refreshWorkspaces = useCallback(async () => {
+  const completeBootstrapOnboarding = useCallback(() => {
+    if (!user?.id) return
+    localStorage.setItem(getSeedOnboardingStorageKey(user.id), '1')
+    setSeedOnboardingSeen(true)
+  }, [user?.id])
+
+  const refreshWorkspaces = useCallback(async (preferredWorkspaceId = null) => {
     const list = await workspacesApi.getWorkspaces()
     const normalized = Array.isArray(list) ? list : []
     setWorkspaces(normalized)
@@ -36,10 +50,14 @@ export function AuthProvider({ children }) {
     }
 
     const currentId = Number(localStorage.getItem('active_workspace_id'))
+    const preferredId = Number(preferredWorkspaceId)
+    const hasPreferred = Number.isFinite(preferredId) && normalized.some((workspace) => workspace.id === preferredId)
     const hasCurrent = normalized.some((workspace) => workspace.id === currentId)
 
     if (hasCurrent) {
       setActiveWorkspaceId(currentId)
+    } else if (hasPreferred) {
+      setActiveWorkspaceId(preferredId)
     } else {
       setActiveWorkspaceId(normalized[0].id)
     }
@@ -57,7 +75,11 @@ export function AuthProvider({ children }) {
     authApi.getMe()
       .then(async (me) => {
         setUser(me)
-        await refreshWorkspaces()
+        try {
+          await refreshWorkspaces(me?.bootstrap?.default_workspace_id)
+        } catch {
+          // workspace fetch failure should not log user out
+        }
       })
       .catch(() => {
         localStorage.removeItem('access_token')
@@ -70,12 +92,28 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false))
   }, [refreshWorkspaces])
 
-  const login = useCallback(async (email, password) => {
-    const data = await authApi.login(email, password)
+  useEffect(() => {
+    if (!user?.id || !bootstrap?.should_complete_onboarding) {
+      setSeedOnboardingSeen(false)
+      return
+    }
+
+    setSeedOnboardingSeen(localStorage.getItem(getSeedOnboardingStorageKey(user.id)) === '1')
+  }, [bootstrap?.should_complete_onboarding, user?.id])
+
+  const login = useCallback(async (email, password, otpCode) => {
+    const data = await authApi.login(email, password, otpCode)
+    if (data.requires_2fa) {
+      return data
+    }
     localStorage.setItem('access_token', data.access_token)
     localStorage.setItem('refresh_token', data.refresh_token)
     setUser(data.user)
-    await refreshWorkspaces()
+    try {
+      await refreshWorkspaces(data?.user?.bootstrap?.default_workspace_id)
+    } catch {
+      // workspace fetch failure should not block login
+    }
     return data
   }, [refreshWorkspaces])
 
@@ -91,8 +129,49 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('active_workspace_id')
     setUser(null)
     setWorkspaces([])
+    setSeedOnboardingSeen(false)
     setActiveWorkspaceIdState(null)
   }, [])
+
+  const requiresBootstrapOnboarding = Boolean(bootstrap?.should_complete_onboarding) && !seedOnboardingSeen
+
+  useEffect(() => {
+    if (!user || !activeWorkspaceId) return undefined
+    let cancelled = false
+    let lastActivity = Date.now()
+    let intervalId = null
+    const updateActivity = () => {
+      lastActivity = Date.now()
+    }
+
+    async function startTimeoutWatcher() {
+      try {
+        const settings = await workspacesApi.getWorkspaceSettings(activeWorkspaceId)
+        if (cancelled) return
+        const prefs = parseSecurityPreferences(settings?.security_preferences)
+        const timeoutMs = Math.max(1, Number(prefs.session_timeout_minutes || 60)) * 60 * 1000
+        ;['click', 'keydown', 'mousemove', 'scroll', 'touchstart'].forEach((eventName) => {
+          window.addEventListener(eventName, updateActivity, { passive: true })
+        })
+        intervalId = window.setInterval(() => {
+          if (Date.now() - lastActivity >= timeoutMs) {
+            logout()
+          }
+        }, 30000)
+      } catch {
+        // Keep the authenticated session when settings cannot be loaded.
+      }
+    }
+
+    startTimeoutWatcher()
+    return () => {
+      cancelled = true
+      if (intervalId) window.clearInterval(intervalId)
+      ;['click', 'keydown', 'mousemove', 'scroll', 'touchstart'].forEach((eventName) => {
+        window.removeEventListener(eventName, updateActivity)
+      })
+    }
+  }, [activeWorkspaceId, logout, user])
 
   const value = useMemo(() => ({
     user,
@@ -104,6 +183,9 @@ export function AuthProvider({ children }) {
     activeWorkspaceId,
     setActiveWorkspaceId,
     refreshWorkspaces,
+    bootstrap,
+    requiresBootstrapOnboarding,
+    completeBootstrapOnboarding,
   }), [
     user,
     setUser,
@@ -114,6 +196,9 @@ export function AuthProvider({ children }) {
     activeWorkspaceId,
     setActiveWorkspaceId,
     refreshWorkspaces,
+    bootstrap,
+    requiresBootstrapOnboarding,
+    completeBootstrapOnboarding,
   ])
 
   return (

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
+import AiFieldAssistButton from '../components/ai/AiFieldAssistButton'
 import * as plansApi from '../api/plans'
+import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { Button, Card, Badge } from '../components/ui'
 
@@ -27,13 +29,17 @@ const statusLabel = {
 
 export default function PlanningPage() {
   const [showModal, setShowModal] = useState(false)
+  const [aiFeedback, setAiFeedback] = useState('')
   const queryClient = useQueryClient()
+  const { activeWorkspaceId } = useAuth()
   const { toggleFavorite, isFavorite } = useUI()
 
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
+    setValue,
     formState: { errors },
   } = useForm({
     defaultValues: {
@@ -97,9 +103,10 @@ export default function PlanningPage() {
 
   return (
     <div className="space-y-6">
-      <Card soft className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <Card soft className="page-hero flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-slate-900">Planning</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Roadmap tático</p>
+          <h1 className="text-3xl font-heading font-bold text-slate-900">Planejamento</h1>
           <p className="text-slate-600">
             <span className="tabular-nums font-semibold">{plans.length}</span> planos estratégicos registrados.
           </p>
@@ -187,29 +194,29 @@ export default function PlanningPage() {
       )}
 
       {showModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm" onClick={() => setShowModal(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md" onClick={() => setShowModal(false)}>
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="plan-modal-title"
-            className="card max-h-[90vh] w-full max-w-xl overflow-y-auto"
+            className="dialog-panel max-h-[92vh] w-full max-w-2xl overflow-y-auto"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="plan-modal-title" className="text-xl font-heading font-semibold text-slate-900">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-6 py-4 backdrop-blur">
+              <h2 id="plan-modal-title" className="text-2xl font-heading font-semibold text-slate-900">
                 Novo plano
               </h2>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
                 aria-label="Fechar modal de novo plano"
-                className="btn btn-ghost px-2 py-1"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--border)] text-lg text-slate-500 transition hover:bg-[color:var(--bg-soft)] hover:text-slate-800"
               >
-                x
+                ×
               </button>
             </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" autoComplete="off">
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5 px-6 py-5" autoComplete="off">
               {createMutation.error ? (
                 <div role="alert" aria-live="polite" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                   Não foi possível criar o plano. Tente novamente.
@@ -217,9 +224,19 @@ export default function PlanningPage() {
               ) : null}
 
               <div>
-                <label htmlFor="plan-title" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Título
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="plan-title" className="block text-sm font-semibold text-slate-700">
+                    Título
+                  </label>
+                  <AiFieldAssistButton
+                    workspaceId={activeWorkspaceId}
+                    resourceType="plan"
+                    targetField="title"
+                    getValues={getValues}
+                    setValue={setValue}
+                    onFeedback={setAiFeedback}
+                  />
+                </div>
                 <input
                   id="plan-title"
                   className="input"
@@ -230,9 +247,19 @@ export default function PlanningPage() {
               </div>
 
               <div>
-                <label htmlFor="plan-description" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Descrição
-                </label>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="plan-description" className="block text-sm font-semibold text-slate-700">
+                    Descrição
+                  </label>
+                  <AiFieldAssistButton
+                    workspaceId={activeWorkspaceId}
+                    resourceType="plan"
+                    targetField="description"
+                    getValues={getValues}
+                    setValue={setValue}
+                    onFeedback={setAiFeedback}
+                  />
+                </div>
                 <textarea
                   id="plan-description"
                   rows={3}
@@ -241,6 +268,12 @@ export default function PlanningPage() {
                   {...register('description')}
                 />
               </div>
+
+              {aiFeedback ? (
+                <div className={`rounded-lg border px-3 py-2 text-sm ${aiFeedback.includes('Não foi') || aiFeedback.includes('Selecione') || aiFeedback.includes('Preencha') ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-teal-200 bg-teal-50 text-teal-800'}`}>
+                  {aiFeedback}
+                </div>
+              ) : null}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -258,7 +291,7 @@ export default function PlanningPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              <div className="mt-2 flex flex-col-reverse gap-2 border-t border-[color:var(--border)] pt-4 sm:flex-row sm:justify-end">
                 <Button type="button" onClick={() => setShowModal(false)} variant="secondary">
                   Cancelar
                 </Button>

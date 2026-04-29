@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import json
 import secrets
 from typing import List, Optional
 
@@ -39,6 +40,7 @@ from app.services.authorization_service import (
     require_permission,
     require_workspace_membership,
 )
+from app.lib.security_preferences import parse_security_preferences
 from app.services.plan_limit_service import enforce_limit_or_raise
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -56,12 +58,12 @@ def _normalize_email(value: str) -> str:
     return value.strip().lower()
 
 
-def _active_owner_count(db: Session, workspace_id: int) -> int:
+def _active_admin_count(db: Session, workspace_id: int) -> int:
     return (
         db.query(WorkspaceMember)
         .filter(
             WorkspaceMember.workspace_id == workspace_id,
-            WorkspaceMember.role == MemberRole.OWNER.value,
+            WorkspaceMember.role.in_([MemberRole.ADMIN.value, MemberRole.OWNER.value]),
             WorkspaceMember.status == MemberStatus.ACTIVE.value,
         )
         .count()
@@ -110,16 +112,9 @@ def _allowed_assignable_roles(actor_member: Optional[WorkspaceMember]) -> set[st
             MemberRole.GUEST.value,
         }
 
-    if actor_member.role == MemberRole.OWNER.value:
+    if actor_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
         return {
             MemberRole.ADMIN.value,
-            MemberRole.MANAGER.value,
-            MemberRole.MEMBER.value,
-            MemberRole.GUEST.value,
-        }
-
-    if actor_member.role == MemberRole.ADMIN.value:
-        return {
             MemberRole.MANAGER.value,
             MemberRole.MEMBER.value,
             MemberRole.GUEST.value,
@@ -159,15 +154,7 @@ def _ensure_actor_can_manage_target(
     if actor_member is None:
         return
 
-    if actor_member.role == MemberRole.OWNER.value:
-        return
-
-    if actor_member.role == MemberRole.ADMIN.value:
-        if target_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Admin não pode gerenciar owner/admin",
-            )
+    if actor_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
         return
 
     raise HTTPException(
@@ -176,24 +163,24 @@ def _ensure_actor_can_manage_target(
     )
 
 
-def _ensure_not_last_owner_change(
+def _ensure_not_last_admin_change(
     db: Session,
     workspace_id: int,
     target_member: WorkspaceMember,
     next_role: Optional[str],
     next_status: Optional[str],
 ):
-    is_owner = target_member.role == MemberRole.OWNER.value
-    owner_will_lose_owner_role = next_role is not None and next_role != MemberRole.OWNER.value
-    owner_will_become_inactive = (
+    is_admin = target_member.role in {MemberRole.ADMIN.value, MemberRole.OWNER.value}
+    admin_will_lose_admin_role = next_role is not None and next_role not in {MemberRole.ADMIN.value, MemberRole.OWNER.value}
+    admin_will_become_inactive = (
         next_status is not None and next_status != MemberStatus.ACTIVE.value
     )
 
-    if is_owner and (owner_will_lose_owner_role or owner_will_become_inactive):
-        if _active_owner_count(db, workspace_id) <= 1:
+    if is_admin and (admin_will_lose_admin_role or admin_will_become_inactive):
+        if _active_admin_count(db, workspace_id) <= 1:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Não é permitido remover/desativar o último owner ativo",
+                detail="Não é permitido remover/desativar o último admin ativo",
             )
 
 
@@ -229,7 +216,7 @@ def create_workspace(
     member = WorkspaceMember(
         workspace_id=workspace.id,
         user_id=current_user.id,
-        role=MemberRole.OWNER.value,
+        role=MemberRole.ADMIN.value,
         status=MemberStatus.ACTIVE.value,
         invited_by=current_user.id,
         joined_at=_now_utc_naive(),
@@ -346,7 +333,7 @@ def get_workspace_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_reader(db, workspace_id, current_user)
+    _require_workspace_writer(db, workspace_id, current_user)
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
@@ -359,9 +346,13 @@ def get_workspace_settings(
         workspace_id=workspace.id,
         name=workspace.name,
         branding_logo_url=workspace.branding_logo_url,
+        branding_logo_light_url=workspace.branding_logo_light_url,
+        branding_logo_dark_url=workspace.branding_logo_dark_url,
+        branding_icon_url=workspace.branding_icon_url,
         branding_primary_color=workspace.branding_primary_color,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
+        security_preferences=workspace.security_preferences,
     )
 
 
@@ -372,7 +363,7 @@ def update_workspace_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    actor_member = _require_workspace_writer(db, workspace_id, current_user)
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
@@ -384,12 +375,27 @@ def update_workspace_settings(
     before = {
         "name": workspace.name,
         "branding_logo_url": workspace.branding_logo_url,
+        "branding_logo_light_url": workspace.branding_logo_light_url,
+        "branding_logo_dark_url": workspace.branding_logo_dark_url,
+        "branding_icon_url": workspace.branding_icon_url,
         "branding_primary_color": workspace.branding_primary_color,
         "theme_preference": workspace.theme_preference,
         "focus_timer_preferences": workspace.focus_timer_preferences,
+        "security_preferences": workspace.security_preferences,
     }
 
     payload = settings_data.model_dump(exclude_unset=True)
+    if "security_preferences" in payload and not is_platform_admin(current_user):
+        current_security = parse_security_preferences(workspace.security_preferences)
+        requested_security = parse_security_preferences(payload.get("security_preferences"))
+        if requested_security.get("require_admin_2fa") and not current_user.two_factor_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ative o 2FA da sua conta antes de exigir 2FA para administradores.",
+            )
+        requested_security["external_api_enabled"] = current_security.get("external_api_enabled", False)
+        requested_security["require_dual_approval"] = current_security.get("require_dual_approval", False)
+        payload["security_preferences"] = json.dumps(requested_security)
     for field, value in payload.items():
         setattr(workspace, field, value)
 
@@ -405,9 +411,13 @@ def update_workspace_settings(
             "after": {
                 "name": workspace.name,
                 "branding_logo_url": workspace.branding_logo_url,
+                "branding_logo_light_url": workspace.branding_logo_light_url,
+                "branding_logo_dark_url": workspace.branding_logo_dark_url,
+                "branding_icon_url": workspace.branding_icon_url,
                 "branding_primary_color": workspace.branding_primary_color,
                 "theme_preference": workspace.theme_preference,
                 "focus_timer_preferences": workspace.focus_timer_preferences,
+                "security_preferences": workspace.security_preferences,
             },
             "actor_role": actor_member.role if actor_member else "super_admin",
         },
@@ -418,9 +428,13 @@ def update_workspace_settings(
         workspace_id=workspace.id,
         name=workspace.name,
         branding_logo_url=workspace.branding_logo_url,
+        branding_logo_light_url=workspace.branding_logo_light_url,
+        branding_logo_dark_url=workspace.branding_logo_dark_url,
+        branding_icon_url=workspace.branding_icon_url,
         branding_primary_color=workspace.branding_primary_color,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
+        security_preferences=workspace.security_preferences,
     )
 
 
@@ -547,12 +561,6 @@ def delete_workspace(
 ):
     actor_member = _require_workspace_admin(db, workspace_id, current_user)
 
-    if actor_member and actor_member.role != MemberRole.OWNER.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas o owner pode excluir o workspace",
-        )
-
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if workspace:
         log_audit_event(
@@ -645,7 +653,7 @@ def update_member(
     if next_role is not None:
         _ensure_target_role_assignable(actor_member, next_role)
 
-    _ensure_not_last_owner_change(
+    _ensure_not_last_admin_change(
         db,
         workspace_id,
         target,
@@ -723,7 +731,7 @@ def remove_member(
             detail="Use fluxo de saída do workspace para remover a si mesmo",
         )
 
-    _ensure_not_last_owner_change(
+    _ensure_not_last_admin_change(
         db,
         workspace_id,
         target,
@@ -761,11 +769,6 @@ def transfer_ownership(
     current_user: User = Depends(get_current_user_dep),
 ):
     actor_member = _require_workspace_admin(db, workspace_id, current_user)
-    if actor_member and actor_member.role != MemberRole.OWNER.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas o owner atual pode transferir ownership",
-        )
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
@@ -792,7 +795,7 @@ def transfer_ownership(
     if transfer_data.target_user_id == workspace.owner_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Usuário de destino já é owner deste workspace",
+            detail="Usuário de destino já é o responsável interno deste workspace",
         )
 
     target = (
@@ -822,7 +825,7 @@ def transfer_ownership(
         "target_previous_role": target.role,
     }
 
-    target.role = MemberRole.OWNER.value
+    target.role = MemberRole.ADMIN.value
     current_owner_member.role = transfer_data.previous_owner_role.value
     workspace.owner_id = target.user_id
 

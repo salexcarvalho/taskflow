@@ -7,7 +7,6 @@ import { useAuth } from '../context/AuthContext'
 import { Button, Card } from '../components/ui'
 
 const ROLE_LABELS = {
-  owner: 'Proprietário',
   admin: 'Admin',
   manager: 'Gerente',
   member: 'Membro',
@@ -15,7 +14,6 @@ const ROLE_LABELS = {
 }
 
 const ROLE_COLORS = {
-  owner: 'bg-purple-100 text-purple-700 ring-1 ring-purple-200',
   admin: 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)] ring-1 ring-[color:var(--color-primary-dark)]/20',
   manager: 'bg-blue-100 text-blue-700 ring-1 ring-blue-200',
   member: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
@@ -48,7 +46,7 @@ function getAvatarColor(str) {
 function UserModal({ user, roles, onClose, onSave }) {
   const { register, handleSubmit } = useForm({
     defaultValues: {
-      role: user?.role || 'member',
+      role: user?.role === 'owner' ? 'admin' : (user?.role || 'member'),
       status: user?.status || 'active',
     },
   })
@@ -57,10 +55,10 @@ function UserModal({ user, roles, onClose, onSave }) {
   const initials = name.slice(0, 2).toUpperCase()
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="w-full max-w-sm rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-surface)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-md" role="dialog" aria-modal="true">
+      <div className="dialog-panel w-full max-w-sm overflow-hidden">
         {/* Header */}
-        <div className="flex items-center gap-4 border-b border-[color:var(--border)] px-6 py-4">
+        <div className="flex items-center gap-4 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-6 py-4">
           <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${getAvatarColor(name)}`}>
             {initials}
           </span>
@@ -68,11 +66,11 @@ function UserModal({ user, roles, onClose, onSave }) {
             <p className="truncate font-semibold text-slate-900">{name}</p>
             <p className="truncate text-xs text-slate-500">{user?.user_email}</p>
           </div>
-          <button type="button" onClick={onClose} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-[color:var(--bg-soft)] hover:text-slate-700" aria-label="Fechar">
+          <button type="button" onClick={onClose} className="ml-auto task-icon-button" aria-label="Fechar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
         </div>
-        <form onSubmit={handleSubmit(onSave)} className="space-y-4 p-6">
+        <form onSubmit={handleSubmit(onSave)} className="flex flex-col gap-4 p-6">
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Papel no workspace</label>
             <select className="input" {...register('role')}>
@@ -83,8 +81,8 @@ function UserModal({ user, roles, onClose, onSave }) {
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Status</label>
             <select className="input" {...register('status')}>
               <option value="active">Ativo</option>
-              <option value="inactive">Inativo</option>
               <option value="suspended">Suspenso</option>
+              <option value="removed">Removido</option>
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-1">
@@ -114,13 +112,11 @@ export default function UsersPage() {
   const canReadMembers = Boolean(rbacMe?.permissions?.workspace_members?.read)
   const canManageMembers = Boolean(rbacMe?.permissions?.workspace_members?.manage)
   const canInviteMembers = Boolean(rbacMe?.permissions?.workspace_members?.invite)
-  const actorRole = rbacMe?.membership?.role || null
+  const actorRole = rbacMe?.membership?.role === 'owner' ? 'admin' : (rbacMe?.membership?.role || null)
 
   const assignableRoles =
-    actorRole === 'owner' || rbacMe?.platform_role === 'super_admin'
+    actorRole === 'admin' || rbacMe?.platform_role === 'super_admin'
       ? ['admin', 'manager', 'member', 'guest']
-      : actorRole === 'admin'
-      ? ['manager', 'member', 'guest']
       : ['member', 'guest']
 
   const { data: members = [], isLoading } = useQuery({
@@ -142,6 +138,10 @@ export default function UsersPage() {
       queryClient.invalidateQueries({ queryKey: ['workspace', activeWorkspaceId, 'members'] })
       setEditingMember(null)
       setMsg('Membro atualizado com sucesso.')
+      setTimeout(() => setMsg(''), 3000)
+    },
+    onError: (error) => {
+      setMsg(error?.response?.data?.detail || 'Erro ao atualizar membro.')
       setTimeout(() => setMsg(''), 3000)
     },
   })
@@ -189,12 +189,12 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       {/* Título + stats */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <Card soft className="page-hero flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-heading font-bold text-slate-900">Gestão de Equipe</h1>
           <p className="mt-1 text-slate-500">Controle acessos, permissões e visualize quem está no fluxo.</p>
         </div>
-      </div>
+      </Card>
 
       {/* Stats cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -221,8 +221,8 @@ export default function UsersPage() {
         {/* Coluna principal */}
         <div className="space-y-3">
           {/* Barra de busca + filtro */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
+          <div className="field-toolbar">
+            <div className="field-grow relative">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true">
                 <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
               </svg>
@@ -235,17 +235,17 @@ export default function UsersPage() {
               />
             </div>
             <select
-              className="input h-10 text-sm"
+              className="input select-compact h-10 text-sm"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
             >
               <option value="">Todos os papéis</option>
-              {['owner', 'admin', 'manager', 'member', 'guest'].map((r) => (
+              {['admin', 'manager', 'member', 'guest'].map((r) => (
                 <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>
               ))}
             </select>
             {(search || roleFilter) ? (
-              <button type="button" onClick={() => { setSearch(''); setRoleFilter('') }} className="h-10 rounded-lg border border-[color:var(--border)] px-3 text-sm font-semibold text-slate-500 hover:bg-[color:var(--bg-soft)]">Limpar</button>
+              <button type="button" onClick={() => { setSearch(''); setRoleFilter('') }} className="btn btn-ghost btn-sm">Limpar</button>
             ) : null}
           </div>
 
@@ -280,6 +280,7 @@ export default function UsersPage() {
                     const name = member.user_name || member.user_email || 'Usuário'
                     const initials = name.slice(0, 2).toUpperCase()
                     const status = STATUS_CONFIG[member.status] || STATUS_CONFIG.inactive
+                    const displayRole = member.role === 'owner' ? 'admin' : member.role
                     const joinDate = member.joined_at ? new Date(member.joined_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
                     return (
                       <tr key={member.id} className="group bg-[color:var(--bg-surface)] transition-colors hover:bg-[color:var(--bg-soft)]">
@@ -295,8 +296,8 @@ export default function UsersPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_COLORS[member.role] || 'bg-slate-100 text-slate-600'}`}>
-                            {ROLE_LABELS[member.role] || member.role}
+                          <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_COLORS[displayRole] || 'bg-slate-100 text-slate-600'}`}>
+                            {ROLE_LABELS[displayRole] || displayRole}
                           </span>
                         </td>
                         <td className="px-4 py-3.5">
@@ -307,7 +308,7 @@ export default function UsersPage() {
                         </td>
                         <td className="hidden px-4 py-3.5 text-xs text-slate-400 sm:table-cell">{joinDate}</td>
                         <td className="px-4 py-3.5">
-                          <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="flex items-center justify-end gap-1 opacity-85 transition-opacity group-hover:opacity-100">
                             {canManageMembers ? (
                               <>
                                 <button

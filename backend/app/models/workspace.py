@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     Text,
     UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -62,9 +63,14 @@ class Workspace(Base):
     address_city = Column(String(100), nullable=True)
     address_state = Column(String(2), nullable=True)
     branding_logo_url = Column(Text, nullable=True)
+    branding_logo_light_url = Column(Text, nullable=True)
+    branding_logo_dark_url = Column(Text, nullable=True)
+    branding_icon_url = Column(Text, nullable=True)
     branding_primary_color = Column(String(20), nullable=True)
     theme_preference = Column(String(20), nullable=True)
     focus_timer_preferences = Column(Text, nullable=True)
+    security_preferences = Column(Text, nullable=True)
+    rbac_matrix = Column(Text, nullable=True)
 
     owner = relationship("User", foreign_keys=[owner_id])
     members = relationship(
@@ -81,6 +87,9 @@ class Workspace(Base):
     )
     plans = relationship(
         "Plan", back_populates="workspace", cascade="all, delete-orphan"
+    )
+    clients = relationship(
+        "Client", back_populates="workspace", cascade="all, delete-orphan"
     )
     favorites = relationship(
         "WorkspaceFavorite", back_populates="workspace", cascade="all, delete-orphan"
@@ -107,6 +116,7 @@ class WorkspaceMember(Base):
     inviter = relationship("User", foreign_keys=[invited_by])
     __table_args__ = (
         UniqueConstraint("workspace_id", "user_id", name="uq_workspace_member"),
+        Index("ix_workspace_members_workspace_status", "workspace_id", "status"),
     )
 
 

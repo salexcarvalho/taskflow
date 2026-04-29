@@ -13,10 +13,10 @@ export default function BoardsPage() {
 
   return (
     <div className="space-y-6">
-      <Card soft className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <Card soft className="page-hero flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Gestão de fluxo</p>
-          <h1 className="text-3xl font-heading font-bold text-slate-900">Boards</h1>
+          <h1 className="text-3xl font-heading font-bold text-slate-900">Quadros</h1>
           <p className="text-slate-600">Gerencie projetos e fluxos de trabalho do workspace ativo.</p>
         </div>
         <Button as={Link} to="/tasks" variant="secondary">
@@ -26,10 +26,10 @@ export default function BoardsPage() {
 
       {isLoading ? (
         <Card>
-          <p className="text-sm text-slate-500">Carregando boards...</p>
+          <p className="text-sm text-slate-500">Carregando quadros...</p>
         </Card>
       ) : boards.length === 0 ? (
-        <Card className="text-center text-slate-600">Nenhum board disponível.</Card>
+        <Card className="text-center text-slate-600">Nenhum quadro disponível.</Card>
       ) : (
         <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {boards.map((board, index) => (
@@ -53,7 +53,7 @@ export default function BoardsPage() {
                     })
                   }
                   className="text-slate-300 hover:text-amber-500"
-                  aria-label="Favoritar board"
+                  aria-label="Favoritar quadro"
                 >
                   {isFavorite('board', board.id) ? '★' : '☆'}
                 </button>
@@ -74,7 +74,7 @@ export default function BoardsPage() {
                   variant="secondary"
                   className="h-10 w-10 p-0"
                   startIcon={BoardIcon}
-                  aria-label="Abrir board"
+                  aria-label="Abrir quadro"
                 />
               </div>
             </Card>

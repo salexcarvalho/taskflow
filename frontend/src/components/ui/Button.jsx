@@ -17,9 +17,9 @@ export default function Button({
         variant === 'primary' && 'btn-primary',
         variant === 'secondary' && 'btn-secondary',
         variant === 'ghost' && 'btn-ghost',
-        size === 'sm' && 'px-3 py-2 text-sm',
-        size === 'md' && 'px-4 py-2.5 text-sm',
-        size === 'lg' && 'px-5 py-3 text-base',
+        size === 'sm' && 'btn-sm',
+        size === 'lg' && 'btn-lg',
+        size === 'icon' && 'btn-icon',
         className
       )}
       {...props}

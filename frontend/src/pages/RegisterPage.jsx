@@ -1,19 +1,90 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import api from '../api/client'
 import { useAuth } from '../context/AuthContext'
-import { Button, Card } from '../components/ui'
+import AuthShell from '../components/auth/AuthShell'
+
+function useViaCEP(cepValue, onChange) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    if (!cepValue || cepValue.replace(/\D/g, '').length < 8) return
+
+    const fetchAddress = async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const cleanCep = cepValue.replace(/\D/g, '')
+        const response = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`)
+        const data = await response.json()
+
+        if (data.erro) {
+          setError('CEP não encontrado.')
+          return
+        }
+
+        onChange({
+          address_street: data.logradouro || '',
+          address_district: data.bairro || '',
+          address_city: data.localidade || '',
+          address_state: data.uf || '',
+        })
+      } catch {
+        setError('Erro ao buscar endereço.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchAddress()
+  }, [cepValue, onChange])
+
+  return { loading, error }
+}
+
+function InputField({ id, label, type = 'text', placeholder, register, error, maxLength }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--text-secondary)]">
+        {label}
+      </label>
+      <input
+        id={id}
+        type={type}
+        maxLength={maxLength}
+        className="input"
+        placeholder={placeholder}
+        {...register}
+      />
+      {error ? <p className="mt-1 text-xs text-rose-600">{error.message}</p> : null}
+    </div>
+  )
+}
+
+function SectionTitle({ children }) {
+  return (
+    <div className="mt-2 border-t border-[color:var(--border)] pt-4">
+      <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-[color:var(--color-primary-dark)]">
+        {children}
+      </h3>
+    </div>
+  )
+}
 
 export default function RegisterPage() {
   const navigate = useNavigate()
   const { setUser, refreshWorkspaces } = useAuth()
   const [error, setError] = useState(null)
+  const [accountType, setAccountType] = useState('pf')
 
   const {
     register,
     handleSubmit,
     formState: { errors },
+    watch,
+    setValue,
   } = useForm({
     defaultValues: {
       name: '',
@@ -45,18 +116,25 @@ export default function RegisterPage() {
     },
   })
 
+  const addressZipcode = watch('address_zipcode')
+  const workspaceAddressZipcode = watch('workspace_address_zipcode')
+
+  const { loading: viaCepLoading, error: viaCepError } = useViaCEP(addressZipcode, (data) => {
+    Object.entries(data).forEach(([key, value]) => setValue(key, value))
+  })
+
+  const { loading: viaCepWorkspaceLoading, error: viaCepWorkspaceError } = useViaCEP(workspaceAddressZipcode, (data) => {
+    Object.entries(data).forEach(([key, value]) => setValue(`workspace_${key}`, value))
+  })
+
   const onSubmit = async (data) => {
     setError(null)
     try {
       const normalizedData = Object.fromEntries(
         Object.entries(data).map(([key, value]) => {
-          if (typeof value !== 'string') {
-            return [key, value]
-          }
+          if (typeof value !== 'string') return [key, value]
           const trimmed = value.trim()
-          if (key === 'name' || key === 'email' || key === 'password') {
-            return [key, trimmed]
-          }
+          if (key === 'name' || key === 'email' || key === 'password') return [key, trimmed]
           return [key, trimmed === '' ? null : trimmed]
         })
       )
@@ -75,277 +153,162 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
-      <div className="w-full max-w-4xl">
-        <div className="mb-6 text-center">
-          <h1 className="text-3xl font-heading font-bold text-slate-900">TaskFlow</h1>
-          <p className="mt-2 text-slate-600">Crie sua conta SaaS com dados pessoais e da empresa</p>
+    <AuthShell
+      eyebrow="Novo workspace"
+      title="Crie sua conta"
+      description="Configure seus dados principais e comece no plano gratuito em minutos."
+      quote="Um bom sistema reduz atrito antes mesmo da primeira tarefa."
+      quoteAuthor="Onboarding orientado por clareza"
+      maxWidth="max-w-2xl"
+    >
+      {error ? (
+        <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-1">
+        <button
+          type="button"
+          onClick={() => setAccountType('pf')}
+          className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+            accountType === 'pf'
+              ? 'bg-[color:var(--bg-surface)] text-[color:var(--text-primary)] shadow-sm'
+              : 'text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
+          }`}
+        >
+          Pessoa física
+        </button>
+        <button
+          type="button"
+          onClick={() => setAccountType('pj')}
+          className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+            accountType === 'pj'
+              ? 'bg-[color:var(--bg-surface)] text-[color:var(--text-primary)] shadow-sm'
+              : 'text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]'
+          }`}
+        >
+          Pessoa jurídica
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" autoComplete="off">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <InputField
+              id="name"
+              label="Nome *"
+              placeholder="Seu nome completo"
+              register={register('name', { required: 'Nome é obrigatório.' })}
+              error={errors.name}
+            />
+          </div>
+          <InputField
+            id="email"
+            label="E-mail *"
+            type="email"
+            placeholder="seu@email.com"
+            register={register('email', {
+              required: 'E-mail é obrigatório.',
+              pattern: { value: /^\S+@\S+$/i, message: 'E-mail inválido.' },
+            })}
+            error={errors.email}
+          />
+          <InputField
+            id="password"
+            label="Senha *"
+            type="password"
+            placeholder="Mínimo 8 caracteres"
+            register={register('password', {
+              required: 'Senha é obrigatória.',
+              minLength: { value: 8, message: 'Senha deve ter pelo menos 8 caracteres.' },
+            })}
+            error={errors.password}
+          />
+          <div className="sm:col-span-2">
+            <InputField
+              id="workspace_name"
+              label="Nome do workspace"
+              placeholder="Ex.: Agência Lume"
+              register={register('workspace_name')}
+            />
+          </div>
         </div>
 
-        <Card>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" autoComplete="off">
-            {error ? (
-              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                {error}
-              </div>
-            ) : null}
-
-            <section className="space-y-4">
-              <h2 className="text-lg font-heading font-semibold text-slate-900">Conta</h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="name" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Nome completo *
-                  </label>
-                  <input
-                    id="name"
-                    className="input"
-                    placeholder="Seu nome completo"
-                    {...register('name', { required: 'Nome é obrigatório.' })}
-                  />
-                  {errors.name ? <p className="mt-1 text-sm text-rose-600">{errors.name.message}</p> : null}
-                </div>
-
-                <div>
-                  <label htmlFor="email" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Email *
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    className="input"
-                    placeholder="seu@email.com"
-                    {...register('email', {
-                      required: 'Email é obrigatório.',
-                      pattern: { value: /^\S+@\S+$/i, message: 'Email inválido.' },
-                    })}
-                  />
-                  {errors.email ? <p className="mt-1 text-sm text-rose-600">{errors.email.message}</p> : null}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="password" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Senha *
-                  </label>
-                  <input
-                    id="password"
-                    type="password"
-                    className="input"
-                    placeholder="Mínimo 8 caracteres"
-                    {...register('password', {
-                      required: 'Senha é obrigatória.',
-                      minLength: { value: 8, message: 'Senha deve ter pelo menos 8 caracteres.' },
-                    })}
-                  />
-                  {errors.password ? <p className="mt-1 text-sm text-rose-600">{errors.password.message}</p> : null}
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_name" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Nome do workspace
-                  </label>
-                  <input
-                    id="workspace_name"
-                    className="input"
-                    placeholder="Ex.: Minha Empresa"
-                    {...register('workspace_name')}
-                  />
-                </div>
-              </div>
-            </section>
-
-            <section className="space-y-4">
-              <h2 className="text-lg font-heading font-semibold text-slate-900">Dados pessoais (PF)</h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="cpf" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    CPF
-                  </label>
-                  <input id="cpf" className="input" placeholder="000.000.000-00" {...register('cpf')} />
-                </div>
-
-                <div>
-                  <label htmlFor="phone_primary" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Telefone principal
-                  </label>
-                  <input id="phone_primary" className="input" placeholder="(00) 00000-0000" {...register('phone_primary')} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="phone_secondary" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Telefone secundário
-                  </label>
-                  <input id="phone_secondary" className="input" placeholder="(00) 00000-0000" {...register('phone_secondary')} />
-                </div>
-
-                <div>
-                  <label htmlFor="address_zipcode" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    CEP
-                  </label>
-                  <input id="address_zipcode" className="input" placeholder="00000-000" {...register('address_zipcode')} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[2fr_1fr_1fr]">
-                <div>
-                  <label htmlFor="address_street" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Rua
-                  </label>
-                  <input id="address_street" className="input" {...register('address_street')} />
-                </div>
-
-                <div>
-                  <label htmlFor="address_number" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Número
-                  </label>
-                  <input id="address_number" className="input" {...register('address_number')} />
-                </div>
-
-                <div>
-                  <label htmlFor="address_state" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    UF
-                  </label>
-                  <input id="address_state" maxLength={2} className="input" placeholder="SP" {...register('address_state')} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="address_complement" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Complemento
-                  </label>
-                  <input id="address_complement" className="input" {...register('address_complement')} />
-                </div>
-
-                <div>
-                  <label htmlFor="address_district" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Bairro
-                  </label>
-                  <input id="address_district" className="input" {...register('address_district')} />
-                </div>
-
-                <div>
-                  <label htmlFor="address_city" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Cidade
-                  </label>
-                  <input id="address_city" className="input" {...register('address_city')} />
-                </div>
-              </div>
-            </section>
-
-            <section className="space-y-4">
-              <h2 className="text-lg font-heading font-semibold text-slate-900">Dados da empresa (PJ)</h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="legal_name" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Razão social
-                  </label>
-                  <input id="legal_name" className="input" {...register('legal_name')} />
-                </div>
-
-                <div>
-                  <label htmlFor="cnpj" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    CNPJ
-                  </label>
-                  <input id="cnpj" className="input" placeholder="00.000.000/0000-00" {...register('cnpj')} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="billing_email" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Email de cobrança
-                  </label>
-                  <input id="billing_email" type="email" className="input" {...register('billing_email')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_phone_primary" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Telefone empresa
-                  </label>
-                  <input id="workspace_phone_primary" className="input" placeholder="(00) 00000-0000" {...register('workspace_phone_primary')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_phone_secondary" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Telefone secundário
-                  </label>
-                  <input id="workspace_phone_secondary" className="input" placeholder="(00) 00000-0000" {...register('workspace_phone_secondary')} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_2fr_1fr_1fr]">
-                <div>
-                  <label htmlFor="workspace_address_zipcode" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    CEP empresa
-                  </label>
-                  <input id="workspace_address_zipcode" className="input" placeholder="00000-000" {...register('workspace_address_zipcode')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_address_street" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Rua
-                  </label>
-                  <input id="workspace_address_street" className="input" {...register('workspace_address_street')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_address_number" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Número
-                  </label>
-                  <input id="workspace_address_number" className="input" {...register('workspace_address_number')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_address_state" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    UF
-                  </label>
-                  <input id="workspace_address_state" maxLength={2} className="input" placeholder="SP" {...register('workspace_address_state')} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="workspace_address_complement" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Complemento
-                  </label>
-                  <input id="workspace_address_complement" className="input" {...register('workspace_address_complement')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_address_district" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Bairro
-                  </label>
-                  <input id="workspace_address_district" className="input" {...register('workspace_address_district')} />
-                </div>
-
-                <div>
-                  <label htmlFor="workspace_address_city" className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Cidade
-                  </label>
-                  <input id="workspace_address_city" className="input" {...register('workspace_address_city')} />
-                </div>
-              </div>
-            </section>
-
-            <div className="flex flex-col gap-2 border-t border-slate-200 pt-4">
-              <Button type="submit">
-                Criar conta
-              </Button>
-              <p className="text-center text-sm text-slate-600">
-                Já tem conta?{' '}
-                <Link to="/login" className="font-semibold text-slate-900 hover:underline">
-                  Fazer login
-                </Link>
-              </p>
+        {accountType === 'pf' ? (
+          <>
+            <SectionTitle>Dados pessoais</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <InputField id="cpf" label="CPF" placeholder="000.000.000-00" register={register('cpf')} />
+              <InputField id="phone_primary" label="Telefone principal" placeholder="(00) 00000-0000" register={register('phone_primary')} />
+              <InputField id="phone_secondary" label="Telefone secundário" placeholder="(00) 00000-0000" register={register('phone_secondary')} />
             </div>
-          </form>
-        </Card>
-      </div>
-    </div>
+
+            <SectionTitle>Endereço pessoal</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-1">
+                <InputField id="address_zipcode" label="CEP" placeholder="00000-000" register={register('address_zipcode')} />
+                {viaCepLoading ? <p className="mt-1 text-xs text-[color:var(--text-muted)]">Buscando endereço...</p> : null}
+                {viaCepError ? <p className="mt-1 text-xs text-amber-600">{viaCepError}</p> : null}
+              </div>
+              <div className="sm:col-span-2">
+                <InputField id="address_street" label="Rua" register={register('address_street')} />
+              </div>
+              <InputField id="address_number" label="Número" register={register('address_number')} />
+              <InputField id="address_complement" label="Complemento" placeholder="Apto, bloco, sala..." register={register('address_complement')} />
+              <InputField id="address_district" label="Bairro" register={register('address_district')} />
+              <InputField id="address_city" label="Cidade" register={register('address_city')} />
+              <InputField id="address_state" label="UF" maxLength={2} register={register('address_state')} />
+            </div>
+          </>
+        ) : (
+          <>
+            <SectionTitle>Dados da empresa</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <InputField id="legal_name" label="Razão social" register={register('legal_name')} />
+              <InputField id="cnpj" label="CNPJ" placeholder="00.000.000/0000-00" register={register('cnpj')} />
+              <InputField id="billing_email" label="E-mail de cobrança" type="email" register={register('billing_email')} />
+              <InputField id="workspace_phone_primary" label="Telefone principal" placeholder="(00) 00000-0000" register={register('workspace_phone_primary')} />
+              <InputField id="workspace_phone_secondary" label="Telefone secundário" placeholder="(00) 00000-0000" register={register('workspace_phone_secondary')} />
+            </div>
+
+            <SectionTitle>Endereço da empresa</SectionTitle>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-1">
+                <InputField
+                  id="workspace_address_zipcode"
+                  label="CEP"
+                  placeholder="00000-000"
+                  register={register('workspace_address_zipcode')}
+                />
+                {viaCepWorkspaceLoading ? <p className="mt-1 text-xs text-[color:var(--text-muted)]">Buscando endereço...</p> : null}
+                {viaCepWorkspaceError ? <p className="mt-1 text-xs text-amber-600">{viaCepWorkspaceError}</p> : null}
+              </div>
+              <div className="sm:col-span-2">
+                <InputField id="workspace_address_street" label="Rua" register={register('workspace_address_street')} />
+              </div>
+              <InputField id="workspace_address_number" label="Número" register={register('workspace_address_number')} />
+              <InputField id="workspace_address_complement" label="Complemento" placeholder="Sala, bloco..." register={register('workspace_address_complement')} />
+              <InputField id="workspace_address_district" label="Bairro" register={register('workspace_address_district')} />
+              <InputField id="workspace_address_city" label="Cidade" register={register('workspace_address_city')} />
+              <InputField id="workspace_address_state" label="UF" maxLength={2} register={register('workspace_address_state')} />
+            </div>
+          </>
+        )}
+
+        <div className="pt-2">
+          <button type="submit" className="btn btn-primary btn-lg w-full">
+            Criar conta
+          </button>
+        </div>
+
+        <p className="text-sm text-[color:var(--text-secondary)]">
+          Já tem uma conta?
+          <Link to="/login" className="ml-1 font-semibold text-[color:var(--color-primary-dark)] hover:underline">
+            Entrar
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   )
 }

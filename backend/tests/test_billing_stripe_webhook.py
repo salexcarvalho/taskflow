@@ -86,7 +86,7 @@ def test_webhook_checkout_completed_updates_subscription(db_session, monkeypatch
                     "workspace_id": str(workspace.id),
                     "plan_code": "pro",
                 },
-                "amount_total": 1900,
+                "amount_total": 4900,
             }
         },
     }
@@ -118,7 +118,8 @@ def test_webhook_checkout_completed_updates_subscription(db_session, monkeypatch
         .first()
     )
     assert stored_event is not None
-    assert stored_event.amount_usd == 19.0
+    assert stored_event.amount_usd == 49.0
+    assert subscription.monthly_price_usd == 49.0
 
 
 def test_webhook_invoice_failed_blocks_subscription(db_session, monkeypatch):
@@ -214,15 +215,71 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
     workspace = create_workspace_with_owner(db_session, owner)
     create_subscription(db_session, workspace.id)
 
+    admin = create_user(
+        db_session,
+        "Super Admin",
+        "superadmin-billing-checkout@test.com",
+        "password123",
+        role="super_admin",
+    )
+    billing_router.update_plan_catalog(
+        plan_code="pro",
+        payload=billing_router.BillingCatalogPlanUpdateRequest(
+            name="Pro",
+            description="Para times que precisam de mais poder, colaboração e integrações.",
+            monthly_price_brl=49.0,
+            annual_price_brl=470.0,
+            max_workspaces=3,
+            max_members=25,
+            storage_gb=10,
+            badge="Mais popular",
+            button_label="Assinar Pro",
+            stripe_price_id="price_catalog_pro",
+            highlight=True,
+            contact_sales=False,
+            is_active=True,
+            sort_order=1,
+            features=["3 workspaces", "25 membros"],
+            absent_features=["SSO / SAML"],
+        ),
+        db=db_session,
+        current_user=admin,
+    )
+    billing_router.update_plan_catalog(
+        plan_code="business",
+        payload=billing_router.BillingCatalogPlanUpdateRequest(
+            name="Business",
+            description="Para organizações que precisam de controle granular e escalabilidade.",
+            monthly_price_brl=149.0,
+            annual_price_brl=1430.0,
+            max_workspaces=10,
+            max_members=100,
+            storage_gb=50,
+            badge=None,
+            button_label="Assinar Business",
+            stripe_price_id="price_catalog_business",
+            highlight=False,
+            contact_sales=False,
+            is_active=True,
+            sort_order=2,
+            features=["10 workspaces", "100 membros"],
+            absent_features=[],
+        ),
+        db=db_session,
+        current_user=admin,
+    )
+
+    captured_checkout = {}
+
     monkeypatch.setattr(
         billing_router.stripe_service,
         "create_checkout_session",
-        lambda **kwargs: {
+        lambda **kwargs: captured_checkout.update(kwargs) or {
             "checkout_url": "https://checkout.stripe.test/session_1",
             "session_id": "cs_test_001",
             "customer_id": "cus_sync_001",
             "subscription_id": "sub_sync_001",
-            "price_id": "price_pro",
+            "price_id": kwargs["price_id"],
         },
     )
 
@@ -237,6 +294,15 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
         current_user=owner,
     )
     assert checkout.checkout_url.startswith("https://checkout.stripe.test/")
+    assert captured_checkout["price_id"] == "price_catalog_pro"
+
+    checkout_event = (
+        db_session.query(BillingEvent)
+        .filter(BillingEvent.workspace_id == workspace.id, BillingEvent.event_type == "checkout_session_created")
+        .first()
+    )
+    assert checkout_event is not None
+    assert checkout_event.amount_usd == 49.0
 
     monkeypatch.setattr(
         billing_router.stripe_service,
@@ -251,17 +317,12 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
                 "data": [
                     {
                         "price": {
-                            "id": "price_business",
+                            "id": "price_catalog_business",
                         }
                     }
                 ]
             },
         },
-    )
-    monkeypatch.setattr(
-        billing_router.stripe_service,
-        "resolve_plan_code_by_price_id",
-        lambda price_id: "business" if price_id == "price_business" else None,
     )
 
     synced = billing_router.sync_subscription_from_stripe(
@@ -272,6 +333,106 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
     assert synced.plan_code == "business"
     assert synced.status == "active"
     assert synced.is_blocked is False
+    assert synced.monthly_price_usd == 149.0
+
+
+def test_list_plans_returns_seeded_catalog(db_session):
+    plans = billing_router.list_plans(db=db_session)
+
+    assert [plan.code for plan in plans] == ["free", "pro", "business", "enterprise"]
+    assert plans[1].monthly_price_brl == 49.0
+    assert plans[2].annual_price_brl == 1430.0
+    assert plans[3].contact_sales is True
+
+
+def test_update_plan_catalog_reflects_in_public_listing(db_session):
+    admin = create_user(
+        db_session,
+        "Super Admin",
+        "superadmin-billing@test.com",
+        "password123",
+        role="super_admin",
+    )
+
+    updated = billing_router.update_plan_catalog(
+        plan_code="pro",
+        payload=billing_router.BillingCatalogPlanUpdateRequest(
+            name="Pro Flex",
+            description="Plano ajustado para squads com ritmo alto.",
+            monthly_price_brl=79.0,
+            annual_price_brl=758.0,
+            max_workspaces=5,
+            max_members=40,
+            storage_gb=25,
+            badge="Novo",
+            button_label="Assinar Pro Flex",
+            stripe_price_id="price_pro_flex",
+            highlight=True,
+            contact_sales=False,
+            is_active=True,
+            sort_order=1,
+            features=["5 workspaces", "40 membros", "25 GB de storage"],
+            absent_features=["SSO / SAML"],
+        ),
+        db=db_session,
+        current_user=admin,
+    )
+
+    assert updated.name == "Pro Flex"
+    assert updated.monthly_price_brl == 79.0
+    assert updated.stripe_price_id == "price_pro_flex"
+
+    public_listing = billing_router.list_plans(db=db_session)
+    pro_plan = next(plan for plan in public_listing if plan.code == "pro")
+
+    assert pro_plan.name == "Pro Flex"
+    assert pro_plan.button_label == "Assinar Pro Flex"
+    assert pro_plan.features == ["5 workspaces", "40 membros", "25 GB de storage"]
+
+
+def test_checkout_requires_catalog_stripe_price_id(db_session):
+    owner = create_user(db_session, "Owner", "owner-billing5@test.com", "password123")
+    admin = create_user(db_session, "Admin", "admin-billing5@test.com", "password123", role="super_admin")
+    workspace = create_workspace_with_owner(db_session, owner)
+
+    billing_router.update_plan_catalog(
+        plan_code="pro",
+        payload=billing_router.BillingCatalogPlanUpdateRequest(
+            name="Pro",
+            description="Plano Pro sem vínculo Stripe.",
+            monthly_price_brl=49.0,
+            annual_price_brl=470.0,
+            max_workspaces=3,
+            max_members=25,
+            storage_gb=10,
+            badge=None,
+            button_label="Assinar Pro",
+            stripe_price_id=None,
+            highlight=False,
+            contact_sales=False,
+            is_active=True,
+            sort_order=1,
+            features=["3 workspaces"],
+            absent_features=[],
+        ),
+        db=db_session,
+        current_user=admin,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        billing_router.create_checkout_session(
+            payload=CheckoutSessionRequest(
+                workspace_id=workspace.id,
+                plan_code="pro",
+                success_url="http://localhost:3200/settings?checkout=success",
+                cancel_url="http://localhost:3200/settings?checkout=cancel",
+            ),
+            db=db_session,
+            current_user=owner,
+        )
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "Price ID Stripe não configurado para este plano no catálogo."
 
 
 def test_webhook_requires_signature_when_secret_is_configured(db_session, monkeypatch):

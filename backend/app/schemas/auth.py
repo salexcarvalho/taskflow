@@ -6,7 +6,6 @@ import re
 
 class UserRole(str, Enum):
     super_admin = "super_admin"
-    owner = "owner"
     admin = "admin"
     manager = "manager"
     member = "member"
@@ -16,6 +15,7 @@ class UserRole(str, Enum):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
+    otp_code: Optional[str] = None
 
 
 class RefreshRequest(BaseModel):
@@ -32,9 +32,19 @@ class UserResponse(BaseModel):
     email: str
     role: str
     is_active: bool
+    two_factor_enabled: bool = False
+    bootstrap: Optional["BootstrapContext"] = None
 
     class Config:
         from_attributes = True
+
+
+class BootstrapContext(BaseModel):
+    active_workspace_id: Optional[int] = None
+    default_workspace_id: Optional[int] = None
+    has_active_workspace: bool = False
+    is_seeded_admin: bool = False
+    should_complete_onboarding: bool = False
 
 
 class UserProfileResponse(BaseModel):
@@ -43,6 +53,8 @@ class UserProfileResponse(BaseModel):
     email: str
     role: str
     is_active: bool
+    two_factor_enabled: bool = False
+    bootstrap: Optional[BootstrapContext] = None
     cpf: Optional[str] = None
     phone_primary: Optional[str] = None
     phone_secondary: Optional[str] = None
@@ -59,11 +71,13 @@ class UserProfileResponse(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    access_token: str
+    access_token: Optional[str] = None
     refresh_token: Optional[str] = None
     token_type: str = "bearer"
     expires_in: int
     user: Optional[UserResponse] = None
+    requires_2fa: bool = False
+    two_factor_token: Optional[str] = None
 
 
 def _normalize_cpf(value: Optional[str]) -> Optional[str]:
@@ -264,3 +278,20 @@ class UserProfileUpdateRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=8)
     new_password: str = Field(..., min_length=8)
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_url: str
+
+
+class TwoFactorConfirmRequest(BaseModel):
+    otp_code: str = Field(..., min_length=6, max_length=8)
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: str = Field(..., min_length=8)
+    otp_code: Optional[str] = Field(None, min_length=6, max_length=8)
+
+
+UserResponse.model_rebuild()

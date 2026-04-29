@@ -94,6 +94,7 @@ class BoardColumnSchema(BaseModel):
     name: str
     position: int
     color: str
+    status: Optional[str] = None
     wip_limit: Optional[int] = None
     tasks: List[BoardTaskSummary] = []
 
@@ -123,6 +124,7 @@ class ColumnCreate(BaseModel):
     name: str
     position: Optional[int] = 0
     color: Optional[str] = "#6B7280"
+    status: Optional[TaskStatus] = None
     wip_limit: Optional[int] = None
 
 
@@ -130,6 +132,7 @@ class ColumnUpdate(BaseModel):
     name: Optional[str] = None
     position: Optional[int] = None
     color: Optional[str] = None
+    status: Optional[TaskStatus] = None
     wip_limit: Optional[int] = None
 
 
@@ -189,6 +192,7 @@ class TaskResponse(BaseModel):
     board_id: int
     column_id: int
     assignee_id: Optional[int]
+    assignee_name: Optional[str] = None
     reporter_id: int
     parent_task_id: Optional[int]
     priority: str

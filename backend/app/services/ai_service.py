@@ -9,6 +9,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.models.ai import (
+    AIProvider,
     AIInsight,
     AIUsageLog,
     WorkspaceAIBudget,
@@ -21,48 +22,112 @@ OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/ap
 OPENROUTER_DEFAULT_MODEL = os.getenv(
     "OPENROUTER_DEFAULT_MODEL", "google/gemini-2.0-flash-exp-1219"
 )
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+OLLAMA_DEFAULT_MODEL = os.getenv("OLLAMA_DEFAULT_MODEL", "llama3.2")
+
+DEFAULT_AI_PROVIDER = "openrouter"
 
 
-def _hash_input(data: dict) -> str:
-    serialized = json.dumps(data, sort_keys=True)
-    return hashlib.sha256(serialized.encode()).hexdigest()[:16]
+def _hash_input(payload: dict) -> str:
+    serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-def _estimate_cost(prompt_tokens: int, completion_tokens: int, model: str) -> float:
-    pricing = {
-        "google/gemini-2.0-flash-exp-1219": (0.0, 0.0),
-    }
-    prompt_price, completion_price = pricing.get(model, (0.0, 0.0))
-    return (prompt_tokens * prompt_price / 1_000_000) + (
-        completion_tokens * completion_price / 1_000_000
-    )
+def _estimate_cost(
+    prompt_tokens: Optional[int],
+    completion_tokens: Optional[int],
+    model: Optional[str],
+) -> float:
+    normalized_model = str(model or "").lower()
+    if ":free" in normalized_model:
+        return 0.0
+
+    prompt_rate = 0.000002
+    completion_rate = 0.000004
+
+    total = (prompt_tokens or 0) * prompt_rate + (completion_tokens or 0) * completion_rate
+    return round(total, 6)
 
 
-def _safe_json_loads(content: str):
+def _safe_json_loads(value: Optional[str]) -> dict:
+    if not value:
+        return {}
+
+    raw = str(value).strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`")
+        if raw.startswith("json"):
+            raw = raw[4:].strip()
+
     try:
-        return json.loads(content)
-    except Exception:
-        return None
+        payload = json.loads(raw)
+        return payload if isinstance(payload, dict) else {}
+    except json.JSONDecodeError:
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start == -1 or end == -1 or end <= start:
+            return {}
+        try:
+            payload = json.loads(raw[start : end + 1])
+            return payload if isinstance(payload, dict) else {}
+        except json.JSONDecodeError:
+            return {}
 
 
-def _normalize_next_actions(payload) -> list[dict]:
-    if isinstance(payload, dict):
-        candidate = payload.get("next_actions")
-        if isinstance(candidate, list):
-            return [item for item in candidate if isinstance(item, dict)]
-    if isinstance(payload, list):
-        return [item for item in payload if isinstance(item, dict)]
-    return []
+def _normalize_next_actions(payload: Optional[dict]) -> list[dict]:
+    items = payload.get("next_actions") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+
+    actions = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        description = str(item.get("description") or "").strip()
+        if not description:
+            continue
+        try:
+            estimated_minutes = int(item.get("estimated_minutes") or 15)
+        except (TypeError, ValueError):
+            estimated_minutes = 15
+        priority = str(item.get("priority") or "medium").strip().lower()
+        if priority not in {"high", "medium", "low"}:
+            priority = "medium"
+        actions.append(
+            {
+                "description": description,
+                "estimated_minutes": max(5, estimated_minutes),
+                "priority": priority,
+            }
+        )
+    return actions
 
 
-def _normalize_subtasks(payload) -> list[dict]:
-    if isinstance(payload, dict):
-        candidate = payload.get("subtasks")
-        if isinstance(candidate, list):
-            return [item for item in candidate if isinstance(item, dict)]
-    if isinstance(payload, list):
-        return [item for item in payload if isinstance(item, dict)]
-    return []
+def _normalize_subtasks(payload: Optional[dict]) -> list[dict]:
+    items = payload.get("subtasks") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+
+    subtasks = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        description = str(item.get("description") or "").strip()
+        try:
+            estimated_minutes = int(item.get("estimated_minutes") or 30)
+        except (TypeError, ValueError):
+            estimated_minutes = 30
+        subtasks.append(
+            {
+                "title": title,
+                "description": description,
+                "estimated_minutes": max(5, estimated_minutes),
+            }
+        )
+    return subtasks
 
 
 def _register_daily_usage(
@@ -82,86 +147,236 @@ def _register_daily_usage(
         .first()
     )
 
-    total_tokens = (prompt_tokens or 0) + (completion_tokens or 0)
     if not usage:
         usage = WorkspaceAIUsageDaily(
             workspace_id=workspace_id,
             date=today,
-            total_requests=1,
-            total_tokens=total_tokens,
-            estimated_cost_usd=estimated_cost_usd or 0.0,
+            total_requests=0,
+            total_tokens=0,
+            estimated_cost_usd=0.0,
         )
         db.add(usage)
-        return
 
-    usage.total_requests += 1
-    usage.total_tokens += total_tokens
-    usage.estimated_cost_usd += estimated_cost_usd or 0.0
+    usage.total_requests = int(usage.total_requests or 0) + 1
+    usage.total_tokens = int(usage.total_tokens or 0) + int(prompt_tokens or 0) + int(completion_tokens or 0)
+    usage.estimated_cost_usd = float(usage.estimated_cost_usd or 0.0) + float(estimated_cost_usd or 0.0)
 
 
-def check_ai_health() -> dict:
-    if not OPENROUTER_API_KEY:
-        return {"status": "not_configured", "provider": "openrouter", "model": None}
+def _normalize_provider_name(value: Optional[str]) -> str:
+    normalized = str(value or DEFAULT_AI_PROVIDER).strip().lower()
+    if normalized not in {"openrouter", "ollama"}:
+        return DEFAULT_AI_PROVIDER
+    return normalized
+
+
+def _mask_api_key(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    if len(value) <= 8:
+        return "*" * len(value)
+    return f"{value[:4]}{'*' * (len(value) - 8)}{value[-4:]}"
+
+
+def _provider_requires_api_key(provider: str) -> bool:
+    return _normalize_provider_name(provider) == "openrouter"
+
+
+def _build_ollama_url(base_url: Optional[str], path: str) -> str:
+    root = str(base_url or OLLAMA_BASE_URL).rstrip("/")
+    if root.endswith("/api"):
+        return f"{root}{path}"
+    return f"{root}/api{path}"
+
+
+def _default_provider_config(provider: Optional[str] = None) -> dict:
+    normalized_provider = _normalize_provider_name(provider)
+    if normalized_provider == "ollama":
+        return {
+            "provider": "ollama",
+            "base_url": OLLAMA_BASE_URL,
+            "default_model": OLLAMA_DEFAULT_MODEL,
+            "enabled": True,
+            "api_key": None,
+        }
+
+    return {
+        "provider": "openrouter",
+        "base_url": OPENROUTER_BASE_URL,
+        "default_model": OPENROUTER_DEFAULT_MODEL,
+        "enabled": True,
+        "api_key": OPENROUTER_API_KEY,
+    }
+
+
+def get_ai_provider_config(db: Optional[Session] = None) -> dict:
+    row = None
+    if db is not None:
+        row = (
+            db.query(AIProvider)
+            .filter(AIProvider.enabled == 1)
+            .order_by(AIProvider.id.desc())
+            .first()
+        )
+
+    if not row:
+        config = _default_provider_config()
+    else:
+        provider = _normalize_provider_name(row.name)
+        defaults = _default_provider_config(provider)
+        config = {
+            "provider": provider,
+            "base_url": row.base_url or defaults["base_url"],
+            "default_model": row.default_model or defaults["default_model"],
+            "enabled": bool(row.enabled),
+            "api_key": row.api_key or defaults.get("api_key"),
+        }
+
+    config["requires_api_key"] = _provider_requires_api_key(config["provider"])
+    config["has_api_key"] = bool(config.get("api_key"))
+    config["masked_api_key"] = _mask_api_key(config.get("api_key"))
+    config["configured"] = bool(config["enabled"] and (config["has_api_key"] or not config["requires_api_key"]))
+    return config
+
+
+def update_ai_provider_config(
+    db: Session,
+    provider: str,
+    base_url: str,
+    default_model: Optional[str],
+    *,
+    enabled: bool = True,
+    api_key: Optional[str] = None,
+    api_key_was_provided: bool = False,
+) -> dict:
+    normalized_provider = _normalize_provider_name(provider)
+    defaults = _default_provider_config(normalized_provider)
+    clean_base_url = str(base_url or defaults["base_url"]).strip()
+    clean_model = str(default_model or defaults["default_model"]).strip()
+
+    provider_row = db.query(AIProvider).filter(AIProvider.name == normalized_provider).first()
+    if not provider_row:
+        provider_row = AIProvider(name=normalized_provider, base_url=clean_base_url)
+        db.add(provider_row)
+
+    provider_row.base_url = clean_base_url
+    provider_row.default_model = clean_model or None
+    provider_row.enabled = 1 if enabled else 0
+
+    if api_key_was_provided:
+        provider_row.api_key = str(api_key or "").strip() or None
+
+    if normalized_provider == "ollama":
+        provider_row.api_key = None
+
+    db.query(AIProvider).filter(AIProvider.name != normalized_provider).update({"enabled": 0})
+    db.commit()
+    return get_ai_provider_config(db)
+
+
+def check_ai_health(db: Optional[Session] = None) -> dict:
+    config = get_ai_provider_config(db)
+    provider = config["provider"]
+    model = config.get("default_model")
+
+    if not config.get("configured"):
+        return {"status": "not_configured", "provider": provider, "model": model}
 
     start = time.time()
     try:
         with httpx.Client(timeout=10.0) as client:
-            response = client.get(
-                f"{OPENROUTER_BASE_URL}/models",
-                headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}"},
-            )
+            if provider == "ollama":
+                response = client.post(
+                    _build_ollama_url(config.get("base_url"), "/chat"),
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": "Health check"},
+                            {"role": "user", "content": "Responda apenas OK"},
+                        ],
+                        "stream": False,
+                    },
+                )
+            else:
+                response = client.get(
+                    f"{str(config.get('base_url') or OPENROUTER_BASE_URL).rstrip('/')}/models",
+                    headers={"Authorization": f"Bearer {config.get('api_key')}"},
+                )
+
             latency = int((time.time() - start) * 1000)
             if response.status_code == 200:
                 return {
-                    "status": "healthy",
-                    "provider": "openrouter",
-                    "model": OPENROUTER_DEFAULT_MODEL,
+                    "status": "ok",
+                    "provider": provider,
+                    "model": model,
                     "latency_ms": latency,
                 }
+
             return {
                 "status": "error",
-                "provider": "openrouter",
-                "model": None,
+                "provider": provider,
+                "model": model,
+                "latency_ms": latency,
                 "error": response.text,
             }
     except Exception as exc:
         return {
             "status": "error",
-            "provider": "openrouter",
-            "model": None,
+            "provider": provider,
+            "model": model,
             "error": str(exc),
         }
 
 
-def call_openrouter(
+def call_ai(
+    db: Session,
     system_prompt: str,
     user_prompt: str,
-    feature: str,
-    workspace_id: int,
-    user_id: Optional[int] = None,
 ) -> dict:
-    if not OPENROUTER_API_KEY:
-        return {"error": "OpenRouter não configurado", "fallback": True}
+    config = get_ai_provider_config(db)
+    provider = config["provider"]
+    model = config.get("default_model")
+
+    if not config.get("configured"):
+        label = "OpenRouter" if provider == "openrouter" else "Ollama"
+        return {
+            "error": f"{label} não configurado",
+            "fallback": True,
+            "provider": provider,
+            "model": model,
+        }
 
     input_hash = _hash_input({"system": system_prompt, "user": user_prompt})
-
     start = time.time()
     try:
         with httpx.Client(timeout=30.0) as client:
-            response = client.post(
-                f"{OPENROUTER_BASE_URL}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": OPENROUTER_DEFAULT_MODEL,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                },
-            )
+            if provider == "ollama":
+                response = client.post(
+                    _build_ollama_url(config.get("base_url"), "/chat"),
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        "stream": False,
+                    },
+                )
+            else:
+                response = client.post(
+                    f"{str(config.get('base_url') or OPENROUTER_BASE_URL).rstrip('/')}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {config.get('api_key')}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                    },
+                )
+
             latency = int((time.time() - start) * 1000)
 
             if response.status_code != 200:
@@ -170,16 +385,26 @@ def call_openrouter(
                     "fallback": True,
                     "latency_ms": latency,
                     "input_hash": input_hash,
+                    "provider": provider,
+                    "model": model,
                 }
 
             data = response.json()
-            content = data["choices"][0]["message"]["content"]
-            usage = data.get("usage", {})
-            prompt_tokens = usage.get("prompt_tokens", 0)
-            completion_tokens = usage.get("completion_tokens", 0)
-            cost = _estimate_cost(
-                prompt_tokens, completion_tokens, OPENROUTER_DEFAULT_MODEL
-            )
+            if provider == "ollama":
+                content = data.get("message", {}).get("content", "")
+                prompt_tokens = 0
+                completion_tokens = 0
+                cost = 0.0
+            else:
+                content = data["choices"][0]["message"]["content"]
+                usage = data.get("usage", {})
+                prompt_tokens = usage.get("prompt_tokens", 0)
+                completion_tokens = usage.get("completion_tokens", 0)
+                cost = _estimate_cost(
+                    prompt_tokens,
+                    completion_tokens,
+                    model or OPENROUTER_DEFAULT_MODEL,
+                )
 
             return {
                 "content": content,
@@ -188,10 +413,19 @@ def call_openrouter(
                 "estimated_cost_usd": cost,
                 "latency_ms": latency,
                 "input_hash": input_hash,
+                "provider": provider,
+                "model": model,
             }
     except Exception as exc:
         latency = int((time.time() - start) * 1000)
-        return {"error": str(exc), "fallback": True, "latency_ms": latency, "input_hash": input_hash}
+        return {
+            "error": str(exc),
+            "fallback": True,
+            "latency_ms": latency,
+            "input_hash": input_hash,
+            "provider": provider,
+            "model": model,
+        }
 
 
 def log_ai_usage(
@@ -374,12 +608,116 @@ def _fallback_subtasks(title: str, objective: str) -> list[dict]:
     ]
 
 
+def _fallback_refined_text(
+    target_field: str,
+    title: str,
+    description: str,
+) -> str:
+    if target_field == "title":
+        return title.strip() or "Título revisado"
+
+    clean_description = description.strip()
+    if clean_description:
+        return clean_description
+    if title.strip():
+        return f"Detalhar objetivo, contexto e resultado esperado para {title.strip()}."
+    return "Descreva objetivo, contexto e critério de sucesso."
+
+
+def refine_text_field(
+    db: Session,
+    workspace_id: int,
+    resource_type: str,
+    target_field: str,
+    title: str,
+    description: str,
+    user_id: Optional[int] = None,
+) -> dict:
+    provider_config = get_ai_provider_config(db)
+    normalized_resource = str(resource_type or "item").strip().lower()
+    normalized_target = "title" if target_field == "title" else "description"
+    current_title = str(title or "").strip()
+    current_description = str(description or "").strip()
+
+    if _is_hard_limit_reached(db, workspace_id):
+        fallback_value = _fallback_refined_text(normalized_target, current_title, current_description)
+        log_ai_usage(
+            db,
+            workspace_id=workspace_id,
+            feature=f"refine_{normalized_target}",
+            provider=provider_config["provider"],
+            model=provider_config.get("default_model") or "unknown",
+            status="blocked_budget",
+            error_message="Hard limit de orçamento atingido",
+            user_id=user_id,
+        )
+        return {"target_field": normalized_target, "value": fallback_value}
+
+    system_prompt = (
+        "Você é um assistente de escrita para um software SaaS de produtividade. "
+        "Refine somente o campo solicitado e responda JSON válido no formato exato "
+        '{"value":"texto final"}. Sem markdown, sem comentários extras.'
+    )
+    user_prompt = (
+        f"Tipo de item: {normalized_resource}\n"
+        f"Campo alvo: {normalized_target}\n"
+        f"Título atual: {current_title or 'Sem título'}\n"
+        f"Descrição atual: {current_description or 'Sem descrição'}\n"
+        "Regras:\n"
+        "- Se campo alvo for title, devolva um título claro, curto e orientado à ação.\n"
+        "- Se campo alvo for description, devolva uma descrição objetiva, clara e pronta para uso.\n"
+        "- Preserve intenção original.\n"
+        "- Não invente contexto externo."
+    )
+
+    result = call_ai(db, system_prompt, user_prompt)
+    if result.get("fallback"):
+        fallback_value = _fallback_refined_text(normalized_target, current_title, current_description)
+        log_ai_usage(
+            db,
+            workspace_id=workspace_id,
+            feature=f"refine_{normalized_target}",
+            provider=result.get("provider") or provider_config["provider"],
+            model=result.get("model") or provider_config.get("default_model") or "unknown",
+            prompt_tokens=result.get("prompt_tokens"),
+            completion_tokens=result.get("completion_tokens"),
+            estimated_cost_usd=result.get("estimated_cost_usd"),
+            latency_ms=result.get("latency_ms"),
+            status="error",
+            error_message=result.get("error", "fallback"),
+            user_id=user_id,
+        )
+        return {"target_field": normalized_target, "value": fallback_value}
+
+    payload = _safe_json_loads(result.get("content", ""))
+    refined_value = str((payload or {}).get("value") or "").strip()
+    if not refined_value:
+        refined_value = _fallback_refined_text(normalized_target, current_title, current_description)
+
+    log_ai_usage(
+        db,
+        workspace_id=workspace_id,
+        feature=f"refine_{normalized_target}",
+        provider=result.get("provider") or provider_config["provider"],
+        model=result.get("model") or provider_config.get("default_model") or "unknown",
+        prompt_tokens=result.get("prompt_tokens"),
+        completion_tokens=result.get("completion_tokens"),
+        estimated_cost_usd=result.get("estimated_cost_usd"),
+        latency_ms=result.get("latency_ms"),
+        status="success",
+        user_id=user_id,
+    )
+
+    return {"target_field": normalized_target, "value": refined_value}
+
+
 def generate_next_action(
     db: Session,
     workspace_id: int,
     task_id: int,
     user_id: Optional[int] = None,
 ) -> dict:
+    provider_config = get_ai_provider_config(db)
     task = (
         db.query(Task)
         .filter(
@@ -397,8 +735,8 @@ def generate_next_action(
             db,
             workspace_id=workspace_id,
             feature="next_action",
-            provider="openrouter",
-            model=OPENROUTER_DEFAULT_MODEL,
+            provider=provider_config["provider"],
+            model=provider_config.get("default_model") or "unknown",
             status="blocked_budget",
             error_message="Hard limit de orçamento atingido",
             user_id=user_id,
@@ -416,15 +754,15 @@ def generate_next_action(
         f"Prioridade: {task.priority}"
     )
 
-    result = call_openrouter(system_prompt, user_prompt, "next_action", workspace_id, user_id)
+    result = call_ai(db, system_prompt, user_prompt)
 
     if result.get("fallback"):
         log_ai_usage(
             db,
             workspace_id=workspace_id,
             feature="next_action",
-            provider="openrouter",
-            model=OPENROUTER_DEFAULT_MODEL,
+            provider=result.get("provider") or provider_config["provider"],
+            model=result.get("model") or provider_config.get("default_model") or "unknown",
             prompt_tokens=result.get("prompt_tokens"),
             completion_tokens=result.get("completion_tokens"),
             estimated_cost_usd=result.get("estimated_cost_usd"),
@@ -444,8 +782,8 @@ def generate_next_action(
         db,
         workspace_id=workspace_id,
         feature="next_action",
-        provider="openrouter",
-        model=OPENROUTER_DEFAULT_MODEL,
+        provider=result.get("provider") or provider_config["provider"],
+        model=result.get("model") or provider_config.get("default_model") or "unknown",
         prompt_tokens=result.get("prompt_tokens"),
         completion_tokens=result.get("completion_tokens"),
         estimated_cost_usd=result.get("estimated_cost_usd"),
@@ -464,13 +802,14 @@ def generate_task_breakdown(
     objective: str,
     user_id: Optional[int] = None,
 ) -> dict:
+    provider_config = get_ai_provider_config(db)
     if _is_hard_limit_reached(db, workspace_id):
         log_ai_usage(
             db,
             workspace_id=workspace_id,
             feature="task_breakdown",
-            provider="openrouter",
-            model=OPENROUTER_DEFAULT_MODEL,
+            provider=provider_config["provider"],
+            model=provider_config.get("default_model") or "unknown",
             status="blocked_budget",
             error_message="Hard limit de orçamento atingido",
             user_id=user_id,
@@ -483,15 +822,15 @@ def generate_task_breakdown(
     )
     user_prompt = f"Objetivo: {objective}\nTarefa: {title}"
 
-    result = call_openrouter(system_prompt, user_prompt, "task_breakdown", workspace_id, user_id)
+    result = call_ai(db, system_prompt, user_prompt)
 
     if result.get("fallback"):
         log_ai_usage(
             db,
             workspace_id=workspace_id,
             feature="task_breakdown",
-            provider="openrouter",
-            model=OPENROUTER_DEFAULT_MODEL,
+            provider=result.get("provider") or provider_config["provider"],
+            model=result.get("model") or provider_config.get("default_model") or "unknown",
             prompt_tokens=result.get("prompt_tokens"),
             completion_tokens=result.get("completion_tokens"),
             estimated_cost_usd=result.get("estimated_cost_usd"),
@@ -511,8 +850,8 @@ def generate_task_breakdown(
         db,
         workspace_id=workspace_id,
         feature="task_breakdown",
-        provider="openrouter",
-        model=OPENROUTER_DEFAULT_MODEL,
+        provider=result.get("provider") or provider_config["provider"],
+        model=result.get("model") or provider_config.get("default_model") or "unknown",
         prompt_tokens=result.get("prompt_tokens"),
         completion_tokens=result.get("completion_tokens"),
         estimated_cost_usd=result.get("estimated_cost_usd"),

@@ -22,13 +22,11 @@ class Settings(BaseSettings):
 
     APP_BASE_URL: str = "http://localhost:3200"
     APP_ENV: str = "development"
+    ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS: bool = False
 
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_ALLOW_INSECURE_WEBHOOKS: bool = True
-    STRIPE_PRICE_FREE_BRL: str = ""
-    STRIPE_PRICE_PRO_BRL: str = ""
-    STRIPE_PRICE_BUSINESS_BRL: str = ""
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
