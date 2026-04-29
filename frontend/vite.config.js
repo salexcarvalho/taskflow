@@ -16,6 +16,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/__tests__/setup.js'],
+    include: ['src/**/*.{test,spec}.{js,jsx}'],
+    exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
@@ -23,6 +25,7 @@ export default defineConfig({
       exclude: [
         'node_modules/**',
         'dist/**',
+        'e2e/**',
         'src/__tests__/**',
         '*.config.*',
         'src/main.jsx',
