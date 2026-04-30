@@ -1,5 +1,6 @@
+import { Avatar } from '../../../components/ui'
 import { ROLE_COLORS, ROLE_LABELS, STATUS_CONFIG } from '../constants/usersDisplay'
-import { formatJoinedAt, getAvatarColor, getDisplayRole, getMemberName } from '../utils/usersDisplay'
+import { formatDateTime, formatJoinedAt, getDisplayRole, getMemberName } from '../utils/usersDisplay'
 
 export default function MembersTable({ canManageMembers, filteredMembers, isLoading, onEditMember, onRemoveMember, totalMembers, updateMemberMutation }) {
   return (
@@ -9,21 +10,23 @@ export default function MembersTable({ canManageMembers, filteredMembers, isLoad
           <tr className="border-b border-[color:var(--border)] bg-[color:var(--bg-elevated)]">
             <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Usuário</th>
             <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Função</th>
-            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Status</th>
+            <th className="hidden px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 lg:table-cell">Conta</th>
+            <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Membro</th>
             <th className="hidden px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 sm:table-cell">Entrou em</th>
+            <th className="hidden px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 xl:table-cell">Atualizado</th>
             <th className="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-slate-400">Ações</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[color:var(--border)]">
           {isLoading ? (
             <tr>
-              <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-400">
+              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
                 <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-[color:var(--color-primary-dark)]" />
               </td>
             </tr>
           ) : filteredMembers.length === 0 ? (
             <tr>
-              <td colSpan={5} className="px-4 py-12 text-center">
+              <td colSpan={7} className="px-4 py-12 text-center">
                 <p className="text-sm font-semibold text-slate-500">Nenhum membro encontrado</p>
                 <p className="mt-0.5 text-xs text-slate-400">Ajuste os filtros ou adicione o primeiro membro pelo painel ao lado.</p>
               </td>
@@ -54,17 +57,15 @@ export default function MembersTable({ canManageMembers, filteredMembers, isLoad
 
 function MemberRow({ canManageMembers, member, onEditMember, onRemoveMember, updateMemberMutation }) {
   const name = getMemberName(member)
-  const initials = name.slice(0, 2).toUpperCase()
   const status = STATUS_CONFIG[member.status] || STATUS_CONFIG.inactive
   const displayRole = getDisplayRole(member.role)
+  const accountStatus = member.user_is_active ? 'Ativa' : 'Inativa'
 
   return (
     <tr className="group bg-[color:var(--bg-surface)] transition-colors hover:bg-[color:var(--bg-soft)]">
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-3">
-          <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${getAvatarColor(name)}`}>
-            {initials}
-          </span>
+          <Avatar name={name} src={member.avatar_url} />
           <div className="min-w-0">
             <p className="truncate font-semibold text-slate-900">{name}</p>
             <p className="truncate text-xs text-slate-400">{member.user_email}</p>
@@ -76,6 +77,12 @@ function MemberRow({ canManageMembers, member, onEditMember, onRemoveMember, upd
           {ROLE_LABELS[displayRole] || displayRole}
         </span>
       </td>
+      <td className="hidden px-4 py-3.5 lg:table-cell">
+        <div className="space-y-1 text-xs text-slate-500">
+          <p><span className="font-semibold text-slate-700">Conta:</span> {accountStatus}</p>
+          <p><span className="font-semibold text-slate-700">2FA:</span> {member.two_factor_enabled ? 'Ativo' : 'Desligado'}</p>
+        </div>
+      </td>
       <td className="px-4 py-3.5">
         <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${status.text}`}>
           <span className={`h-2 w-2 rounded-full ${status.dot}`} />
@@ -83,6 +90,7 @@ function MemberRow({ canManageMembers, member, onEditMember, onRemoveMember, upd
         </span>
       </td>
       <td className="hidden px-4 py-3.5 text-xs text-slate-400 sm:table-cell">{formatJoinedAt(member.joined_at)}</td>
+      <td className="hidden px-4 py-3.5 text-xs text-slate-400 xl:table-cell">{formatDateTime(member.user_updated_at)}</td>
       <td className="px-4 py-3.5">
         <div className="flex items-center justify-end gap-1 opacity-85 transition-opacity group-hover:opacity-100">
           {canManageMembers ? (
@@ -91,8 +99,8 @@ function MemberRow({ canManageMembers, member, onEditMember, onRemoveMember, upd
                 type="button"
                 onClick={() => onEditMember(member)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-[color:var(--bg-elevated)] hover:text-slate-700"
-                aria-label="Editar membro"
-                title="Editar"
+                aria-label="Ver e editar usuário"
+                title="Ver e editar"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
               </button>

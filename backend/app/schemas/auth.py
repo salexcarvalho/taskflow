@@ -2,6 +2,7 @@ from enum import Enum
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
 import re
+from urllib.parse import urlparse
 
 
 class UserRole(str, Enum):
@@ -30,6 +31,7 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: str
+    avatar_url: Optional[str] = None
     role: str
     is_active: bool
     two_factor_enabled: bool = False
@@ -51,6 +53,7 @@ class UserProfileResponse(BaseModel):
     id: int
     name: str
     email: str
+    avatar_url: Optional[str] = None
     role: str
     is_active: bool
     two_factor_enabled: bool = False
@@ -134,6 +137,18 @@ def _normalize_zipcode(value: Optional[str]) -> Optional[str]:
     if len(digits) != 8:
         raise ValueError("CEP deve conter 8 dígitos")
     return f"{digits[:5]}-{digits[5:]}"
+
+
+def _normalize_avatar_url(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    normalized = str(value).strip()
+    if not normalized:
+        return None
+    parsed = urlparse(normalized)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("Avatar deve ser uma URL http(s) válida")
+    return normalized
 
 
 class UserCreate(BaseModel):
@@ -236,6 +251,7 @@ class UserRegisterRequest(BaseModel):
 
 class UserProfileUpdateRequest(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=255)
+    avatar_url: Optional[str] = None
     cpf: Optional[str] = None
     phone_primary: Optional[str] = None
     phone_secondary: Optional[str] = None
@@ -273,6 +289,11 @@ class UserProfileUpdateRequest(BaseModel):
         if v and len(v) != 2:
             raise ValueError("Estado deve ter 2 caracteres (sigla)")
         return v.upper() if v else v
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, v):
+        return _normalize_avatar_url(v)
 
 
 class ChangePasswordRequest(BaseModel):

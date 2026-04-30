@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 import asyncio
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db, SessionLocal
 from app.config import settings
@@ -81,6 +83,10 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan,
 )
+
+uploads_dir = Path(settings.UPLOADS_DIR).resolve()
+uploads_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/api/v1/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 app.add_middleware(
     CORSMiddleware,

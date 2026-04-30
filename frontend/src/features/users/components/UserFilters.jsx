@@ -10,7 +10,7 @@ export default function UserFilters({ roleFilter, search, setRoleFilter, setSear
         <input
           type="search"
           className="input h-10 pl-9 text-sm"
-          placeholder="Buscar por nome ou e-mail..."
+          placeholder="Buscar por nome, e-mail, CPF, telefone ou cidade..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

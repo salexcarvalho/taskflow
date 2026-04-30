@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     APP_BASE_URL: str = "http://localhost:3200"
     APP_ENV: str = "development"
     ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS: bool = False
+    STORAGE_PROVIDER: str = "local"
+    UPLOADS_DIR: str = "uploads"
+    MINIO_ENDPOINT: str = "localhost:9009"
+    MINIO_PUBLIC_ENDPOINT: str = "http://localhost:9009"
+    MINIO_ACCESS_KEY: str = ""
+    MINIO_SECRET_KEY: str = ""
+    MINIO_BUCKET: str = "taskflow-avatars"
+    MINIO_SECURE: bool = False
 
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""

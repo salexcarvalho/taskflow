@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import secrets
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 from datetime import UTC, datetime, timedelta
 
+from app.config import settings
 from app.database import get_db
 from app.schemas.auth import (
     LoginRequest,
@@ -35,8 +38,23 @@ from app.services.auth_service import (
 )
 from app.services.authorization_service import get_current_user_dep
 from app.services.bootstrap_service import build_bootstrap_context
+from app.services.object_storage import build_avatar_storage_filename, delete_avatar, store_avatar
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+ALLOWED_AVATAR_CONTENT_TYPES = {
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+}
+AVATAR_EXTENSION_BY_CONTENT_TYPE = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+}
+MAX_AVATAR_BYTES = 10 * 1024 * 1024
 
 
 def _build_user_response(user: User, db: Session) -> UserResponse:
@@ -44,6 +62,7 @@ def _build_user_response(user: User, db: Session) -> UserResponse:
         id=user.id,
         name=user.name,
         email=user.email,
+        avatar_url=user.avatar_url,
         role=user.role,
         is_active=user.is_active,
         two_factor_enabled=bool(user.two_factor_enabled),
@@ -56,6 +75,7 @@ def _build_user_profile_response(user: User, db: Session) -> UserProfileResponse
         id=user.id,
         name=user.name,
         email=user.email,
+        avatar_url=user.avatar_url,
         role=user.role,
         is_active=user.is_active,
         two_factor_enabled=bool(user.two_factor_enabled),
@@ -75,6 +95,32 @@ def _build_user_profile_response(user: User, db: Session) -> UserProfileResponse
 
 def _now_utc_naive() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _get_avatar_extension(content_type: str | None) -> str:
+    normalized_content_type = (content_type or "").strip().lower()
+    if normalized_content_type not in ALLOWED_AVATAR_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Formato de avatar inválido. Use PNG, JPG, WEBP ou GIF.",
+        )
+
+    return AVATAR_EXTENSION_BY_CONTENT_TYPE[normalized_content_type]
+
+
+def _validate_avatar_payload(payload: bytes) -> None:
+
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Arquivo de avatar vazio.",
+        )
+
+    if len(payload) > MAX_AVATAR_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Avatar excede o limite de 10 MB.",
+        )
 
 
 def _user_requires_2fa(db: Session, user: User) -> bool:
@@ -178,6 +224,61 @@ def update_me(
     current_user.updated_at = _now_utc_naive()
     db.commit()
     db.refresh(current_user)
+    return _build_user_profile_response(current_user, db)
+
+
+@router.post("/me/avatar", response_model=UserProfileResponse)
+async def upload_me_avatar(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    payload = await file.read()
+    avatar_url: str | None = None
+    previous_avatar_url = current_user.avatar_url
+    try:
+        extension = _get_avatar_extension(file.content_type)
+        _validate_avatar_payload(payload)
+
+        filename = build_avatar_storage_filename(current_user.id, extension, token=secrets.token_hex(12))
+        avatar_url = store_avatar(
+            filename=filename,
+            payload=payload,
+            content_type=file.content_type,
+        )
+
+        current_user.avatar_url = avatar_url
+        current_user.updated_at = _now_utc_naive()
+        db.commit()
+        db.refresh(current_user)
+
+        if previous_avatar_url and previous_avatar_url != avatar_url:
+            delete_avatar(previous_avatar_url)
+
+        return _build_user_profile_response(current_user, db)
+    except Exception:
+        db.rollback()
+        if avatar_url:
+            delete_avatar(avatar_url)
+        raise
+    finally:
+        await file.close()
+
+
+@router.delete("/me/avatar", response_model=UserProfileResponse)
+def delete_me_avatar(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    previous_avatar_url = current_user.avatar_url
+    current_user.avatar_url = None
+    current_user.updated_at = _now_utc_naive()
+    db.commit()
+    db.refresh(current_user)
+
+    if previous_avatar_url:
+        delete_avatar(previous_avatar_url)
+
     return _build_user_profile_response(current_user, db)
 
 

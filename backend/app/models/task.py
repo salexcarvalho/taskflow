@@ -84,6 +84,10 @@ class Task(Base):
     def assignee_name(self) -> str | None:
         return self.assignee.name if self.assignee else None
 
+    @property
+    def assignee_avatar_url(self) -> str | None:
+        return self.assignee.avatar_url if self.assignee else None
+
 
 class TaskHistory(Base):
     __tablename__ = "task_history"

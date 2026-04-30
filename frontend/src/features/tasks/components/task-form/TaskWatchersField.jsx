@@ -1,4 +1,4 @@
-import { Button } from '../../../../components/ui'
+import { Avatar, Button } from '../../../../components/ui'
 import { getMemberDisplayName } from '../../utils/checklist'
 
 export default function TaskWatchersField({
@@ -51,8 +51,9 @@ export default function TaskWatchersField({
               key={member.user_id}
               type="button"
               onClick={() => onAddWatcher(member)}
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-900"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-900"
             >
+              <Avatar name={getMemberDisplayName(member)} src={member.avatar_url} size="sm" />
               {getMemberDisplayName(member)}
             </button>
           ))}
@@ -68,8 +69,9 @@ export default function TaskWatchersField({
                 key={userId}
                 type="button"
                 onClick={() => onRemoveWatcher(userId)}
-                className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+                className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-900 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
               >
+                {member ? <Avatar name={getMemberDisplayName(member)} src={member.avatar_url} size="sm" /> : null}
                 {member ? getMemberDisplayName(member) : `Usuário #${userId}`} ×
               </button>
             )

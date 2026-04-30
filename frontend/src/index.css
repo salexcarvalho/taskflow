@@ -291,10 +291,8 @@ button:focus-visible {
   min-height: 2.75rem;
   border: 1px solid color-mix(in srgb, var(--border) 86%, transparent 14%);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-container-highest) 84%, #ffffff 16%);
   color: var(--text-primary);
   padding: 0.68rem 0.9rem;
-  padding-left: 36px;
   font-size: 0.9375rem;
   line-height: 1.25;
   outline: none;
@@ -336,7 +334,7 @@ input[type='number'].input {
 }
 
 .input:hover {
-  background-color: color-mix(in srgb, var(--surface-container-highest) 90%, var(--bg-surface) 10%);
+  background-color: color-mix(in srgb, var(--surface-container-highest) 90%, var(--bg-surface) 100%);
 }
 
 .input:focus {
@@ -887,7 +885,7 @@ html[data-theme='dark'] .text-emerald-700,
 html[data-theme='dark'] .text-emerald-800,
 html[data-theme='dark'] .text-amber-700,
 html[data-theme='dark'] .text-rose-700 {
-  color: var(--color-primary-light) !important;
+  color: var(--color-primary) !important;
 }
 
 .hover\:bg-teal-50:hover,

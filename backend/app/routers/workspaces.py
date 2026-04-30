@@ -130,6 +130,36 @@ def _allowed_assignable_roles(actor_member: Optional[WorkspaceMember]) -> set[st
     return set()
 
 
+def _build_workspace_member_response(member: WorkspaceMember) -> WorkspaceMemberResponse:
+    return WorkspaceMemberResponse(
+        id=member.id,
+        workspace_id=member.workspace_id,
+        user_id=member.user_id,
+        role=member.role,
+        status=member.status,
+        invited_by=member.invited_by,
+        joined_at=member.joined_at,
+        created_at=member.created_at,
+        user_name=member.user.name if member.user else None,
+        user_email=member.user.email if member.user else None,
+        avatar_url=member.user.avatar_url if member.user else None,
+        user_is_active=member.user.is_active if member.user else None,
+        two_factor_enabled=member.user.two_factor_enabled if member.user else None,
+        cpf=member.user.cpf if member.user else None,
+        phone_primary=member.user.phone_primary if member.user else None,
+        phone_secondary=member.user.phone_secondary if member.user else None,
+        address_zipcode=member.user.address_zipcode if member.user else None,
+        address_street=member.user.address_street if member.user else None,
+        address_number=member.user.address_number if member.user else None,
+        address_complement=member.user.address_complement if member.user else None,
+        address_district=member.user.address_district if member.user else None,
+        address_city=member.user.address_city if member.user else None,
+        address_state=member.user.address_state if member.user else None,
+        user_created_at=member.user.created_at if member.user else None,
+        user_updated_at=member.user.updated_at if member.user else None,
+    )
+
+
 def _ensure_target_role_assignable(
     actor_member: Optional[WorkspaceMember],
     target_role: str,
@@ -627,19 +657,7 @@ def list_members(
     )
     result = []
     for m in members:
-        response = WorkspaceMemberResponse(
-            id=m.id,
-            workspace_id=m.workspace_id,
-            user_id=m.user_id,
-            role=m.role,
-            status=m.status,
-            invited_by=m.invited_by,
-            joined_at=m.joined_at,
-            created_at=m.created_at,
-            user_name=m.user.name if m.user else None,
-            user_email=m.user.email if m.user else None,
-        )
-        result.append(response)
+        result.append(_build_workspace_member_response(m))
     return result
 
 
@@ -678,11 +696,39 @@ def update_member(
             detail="Não é permitido alterar seu próprio papel/status crítico por este endpoint",
         )
 
+    target_user = target.user
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário do membro não encontrado",
+        )
+
     next_role = member_data.role.value if member_data.role else None
     next_status = member_data.status.value if member_data.status else None
+    user_payload = member_data.model_dump(exclude_unset=True, exclude={"role", "status"})
 
     if next_role is not None:
         _ensure_target_role_assignable(actor_member, next_role)
+
+    if target.user_id == current_user.id and user_payload.get("is_active") is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido desativar a própria conta por este endpoint",
+        )
+
+    if "email" in user_payload:
+        normalized_email = user_payload["email"].strip().lower()
+        existing_user = (
+            db.query(User)
+            .filter(User.email == normalized_email, User.id != target.user_id)
+            .first()
+        )
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="E-mail já cadastrado",
+            )
+        user_payload["email"] = normalized_email
 
     _ensure_not_last_admin_change(
         db,
@@ -692,12 +738,30 @@ def update_member(
         next_status=next_status,
     )
 
-    before = {"role": target.role, "status": target.status}
+    before = {
+        "role": target.role,
+        "status": target.status,
+        "name": target_user.name,
+        "email": target_user.email,
+        "is_active": target_user.is_active,
+        "cpf": target_user.cpf,
+        "phone_primary": target_user.phone_primary,
+        "phone_secondary": target_user.phone_secondary,
+        "address_zipcode": target_user.address_zipcode,
+        "address_street": target_user.address_street,
+        "address_number": target_user.address_number,
+        "address_complement": target_user.address_complement,
+        "address_district": target_user.address_district,
+        "address_city": target_user.address_city,
+        "address_state": target_user.address_state,
+    }
 
     if member_data.role:
         target.role = member_data.role.value
     if member_data.status:
         target.status = member_data.status.value
+    for field, value in user_payload.items():
+        setattr(target_user, field, value)
 
     log_audit_event(
         db,
@@ -709,7 +773,23 @@ def update_member(
         metadata={
             "target_user_id": target.user_id,
             "before": before,
-            "after": {"role": target.role, "status": target.status},
+            "after": {
+                "role": target.role,
+                "status": target.status,
+                "name": target_user.name,
+                "email": target_user.email,
+                "is_active": target_user.is_active,
+                "cpf": target_user.cpf,
+                "phone_primary": target_user.phone_primary,
+                "phone_secondary": target_user.phone_secondary,
+                "address_zipcode": target_user.address_zipcode,
+                "address_street": target_user.address_street,
+                "address_number": target_user.address_number,
+                "address_complement": target_user.address_complement,
+                "address_district": target_user.address_district,
+                "address_city": target_user.address_city,
+                "address_state": target_user.address_state,
+            },
             "actor_role": actor_member.role if actor_member else "super_admin",
         },
     )
@@ -717,18 +797,7 @@ def update_member(
     db.commit()
     db.refresh(target)
 
-    return WorkspaceMemberResponse(
-        id=target.id,
-        workspace_id=target.workspace_id,
-        user_id=target.user_id,
-        role=target.role,
-        status=target.status,
-        invited_by=target.invited_by,
-        joined_at=target.joined_at,
-        created_at=target.created_at,
-        user_name=target.user.name if target.user else None,
-        user_email=target.user.email if target.user else None,
-    )
+    return _build_workspace_member_response(target)
 
 
 @router.delete("/{workspace_id}/members/{user_id}")
@@ -881,18 +950,7 @@ def transfer_ownership(
     db.commit()
     db.refresh(target)
 
-    return WorkspaceMemberResponse(
-        id=target.id,
-        workspace_id=target.workspace_id,
-        user_id=target.user_id,
-        role=target.role,
-        status=target.status,
-        invited_by=target.invited_by,
-        joined_at=target.joined_at,
-        created_at=target.created_at,
-        user_name=target.user.name if target.user else None,
-        user_email=target.user.email if target.user else None,
-    )
+    return _build_workspace_member_response(target)
 
 
 @router.post("/{workspace_id}/invites", response_model=InvitationResponse)
@@ -1130,15 +1188,4 @@ def accept_invite(
     db.commit()
 
     db.refresh(target_member)
-    return WorkspaceMemberResponse(
-        id=target_member.id,
-        workspace_id=target_member.workspace_id,
-        user_id=target_member.user_id,
-        role=target_member.role,
-        status=target_member.status,
-        invited_by=target_member.invited_by,
-        joined_at=target_member.joined_at,
-        created_at=target_member.created_at,
-        user_name=target_member.user.name if target_member.user else None,
-        user_email=target_member.user.email if target_member.user else None,
-    )
+    return _build_workspace_member_response(target_member)

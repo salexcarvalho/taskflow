@@ -1,14 +1,17 @@
-import pytest
 import json
+import pytest
 import time
+from io import BytesIO
 from fastapi import HTTPException
 from pydantic import ValidationError
+from starlette.datastructures import Headers, UploadFile
 
 from app.models.board import Board, BoardColumn
 from app.models.task import Task
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
 from app.schemas.auth import LoginRequest
+from app.schemas.auth import UserProfileUpdateRequest
 from app.schemas.task import TaskCreate
 from app.services.auth_service import (
     authenticate,
@@ -26,6 +29,7 @@ from app.services.bootstrap_service import (
 from app.services.authorization_service import require_board_access, require_task_access
 from app.config import settings
 from app.routers import auth as auth_router
+from app.services import object_storage
 
 
 def create_user(db_session, name: str, email: str, password: str, role: str = "member") -> User:
@@ -266,6 +270,108 @@ def test_seed_admin_updates_password_for_existing_seed_user(db_session):
     assert old_password_login is None
     assert new_password_login is not None
     assert new_password_login.access_token
+
+
+def test_update_me_persists_avatar_url(db_session):
+    user = create_user(db_session, "Avatar User", "avatar@test.com", "password123")
+    create_workspace_with_owner(db_session, user)
+
+    response = auth_router.update_me(
+        UserProfileUpdateRequest(avatar_url="https://cdn.example.com/avatar.png"),
+        db=db_session,
+        current_user=user,
+    )
+
+    db_session.refresh(user)
+    assert user.avatar_url == "https://cdn.example.com/avatar.png"
+    assert response.avatar_url == "https://cdn.example.com/avatar.png"
+
+
+def test_update_me_rejects_invalid_avatar_url():
+    with pytest.raises(ValidationError, match=r"URL http\(s\) válida"):
+        UserProfileUpdateRequest(avatar_url="ftp://cdn.example.com/avatar.png")
+
+
+@pytest.mark.asyncio
+async def test_upload_me_avatar_persists_local_url(db_session, tmp_path, monkeypatch):
+    user = create_user(db_session, "Avatar User", "avatar-upload@test.com", "password123")
+    avatar_dir = tmp_path / "avatars"
+
+    monkeypatch.setattr(settings, "STORAGE_PROVIDER", "local")
+    monkeypatch.setattr(object_storage, "LOCAL_AVATAR_UPLOADS_DIR", avatar_dir)
+
+    upload = UploadFile(
+        file=BytesIO(b"avatar-binary"),
+        filename="avatar.png",
+        headers=Headers({"content-type": "image/png"}),
+    )
+
+    response = await auth_router.upload_me_avatar(upload, db_session, user)
+
+    db_session.refresh(user)
+    assert user.avatar_url == response.avatar_url
+    assert response.avatar_url.startswith("/api/v1/uploads/avatars/user-")
+    assert len(list(avatar_dir.iterdir())) == 1
+
+
+@pytest.mark.asyncio
+async def test_upload_me_avatar_persists_minio_url(db_session, monkeypatch):
+    user = create_user(db_session, "Avatar User", "avatar-minio@test.com", "password123")
+    stored = {}
+    deleted = []
+
+    monkeypatch.setattr(
+        auth_router,
+        "store_avatar",
+        lambda *, filename, payload, content_type: stored.update(
+            {"filename": filename, "payload": payload, "content_type": content_type}
+        )
+        or f"http://localhost:9009/taskflow-avatars/{filename}",
+    )
+    monkeypatch.setattr(auth_router, "delete_avatar", lambda avatar_url: deleted.append(avatar_url))
+
+    upload = UploadFile(
+        file=BytesIO(b"avatar-binary"),
+        filename="avatar.png",
+        headers=Headers({"content-type": "image/png"}),
+    )
+
+    response = await auth_router.upload_me_avatar(upload, db_session, user)
+
+    db_session.refresh(user)
+    assert stored["payload"] == b"avatar-binary"
+    assert stored["content_type"] == "image/png"
+    assert user.avatar_url == response.avatar_url
+    assert response.avatar_url.startswith("http://localhost:9009/taskflow-avatars/user-")
+    assert deleted == []
+
+
+def test_get_avatar_extension_rejects_invalid_content_type():
+    with pytest.raises(HTTPException) as exc:
+        auth_router._get_avatar_extension("application/pdf")
+
+    assert exc.value.status_code == 400
+    assert "Formato de avatar inválido" in exc.value.detail
+
+
+def test_delete_me_avatar_clears_avatar_url_and_file(db_session, tmp_path, monkeypatch):
+    user = create_user(db_session, "Avatar User", "avatar-user@test.com", "password123")
+    avatar_dir = tmp_path / "avatars"
+    avatar_dir.mkdir(parents=True, exist_ok=True)
+    avatar_file = avatar_dir / "user-1-existing.png"
+    avatar_file.write_bytes(b"avatar-binary")
+
+    monkeypatch.setattr(settings, "STORAGE_PROVIDER", "local")
+    monkeypatch.setattr(object_storage, "LOCAL_AVATAR_UPLOADS_DIR", avatar_dir)
+    user.avatar_url = "/api/v1/uploads/avatars/user-1-existing.png"
+    db_session.commit()
+
+    response = auth_router.delete_me_avatar(db_session, user)
+
+    db_session.refresh(user)
+    assert user.avatar_url is None
+    assert response.avatar_url is None
+    assert not avatar_file.exists()
 
 
 def test_workspace_admin_login_requires_2fa_when_policy_enabled(db_session):

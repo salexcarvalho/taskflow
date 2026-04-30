@@ -207,3 +207,94 @@ def test_admin_can_transfer_internal_workspace_responsibility_to_member(db_sessi
 
     assert updated.user_id == member.id
     assert updated.role == MemberRole.ADMIN.value
+
+
+def test_list_members_returns_avatar_url(db_session):
+    owner = create_user(db_session, "Owner", "owner-policy8@test.com", "password123")
+    teammate = create_user(db_session, "Teammate", "member-policy8@test.com", "password123")
+    teammate.avatar_url = "data:image/png;base64,Zm9v"
+    db_session.commit()
+
+    workspace = create_workspace_with_owner(db_session, owner)
+    add_member(db_session, workspace, teammate, MemberRole.MEMBER.value)
+
+    members = workspace_router.list_members(workspace.id, db_session, owner)
+    teammate_response = next(item for item in members if item.user_id == teammate.id)
+
+    assert teammate_response.avatar_url == teammate.avatar_url
+
+
+def test_list_members_returns_extended_user_fields(db_session):
+    owner = create_user(db_session, "Owner", "owner-policy9@test.com", "password123")
+    teammate = create_user(db_session, "Teammate", "member-policy9@test.com", "password123")
+    teammate.cpf = "529.982.247-25"
+    teammate.phone_primary = "(11) 99876-5432"
+    teammate.phone_secondary = "(11) 3333-4444"
+    teammate.address_zipcode = "01310-930"
+    teammate.address_street = "Av. Paulista"
+    teammate.address_number = "1000"
+    teammate.address_complement = "Sala 10"
+    teammate.address_district = "Bela Vista"
+    teammate.address_city = "São Paulo"
+    teammate.address_state = "SP"
+    teammate.two_factor_enabled = True
+    teammate.is_active = False
+    db_session.commit()
+
+    workspace = create_workspace_with_owner(db_session, owner)
+    add_member(db_session, workspace, teammate, MemberRole.MEMBER.value)
+
+    members = workspace_router.list_members(workspace.id, db_session, owner)
+    teammate_response = next(item for item in members if item.user_id == teammate.id)
+
+    assert teammate_response.cpf == teammate.cpf
+    assert teammate_response.phone_primary == teammate.phone_primary
+    assert teammate_response.phone_secondary == teammate.phone_secondary
+    assert teammate_response.address_city == teammate.address_city
+    assert teammate_response.address_state == teammate.address_state
+    assert teammate_response.two_factor_enabled is True
+    assert teammate_response.user_is_active is False
+
+
+def test_update_member_updates_user_profile_fields(db_session):
+    owner = create_user(db_session, "Owner", "owner-policy10@test.com", "password123")
+    teammate = create_user(db_session, "Teammate", "member-policy10@test.com", "password123")
+    workspace = create_workspace_with_owner(db_session, owner)
+    add_member(db_session, workspace, teammate, MemberRole.MEMBER.value)
+
+    updated = workspace_router.update_member(
+        workspace.id,
+        teammate.id,
+        MemberUpdateRequest(
+            name="Teammate Atualizado",
+            email="member-policy10-updated@test.com",
+            is_active=False,
+            cpf="52998224725",
+            phone_primary="11987654321",
+            phone_secondary="1133334444",
+            address_zipcode="01310930",
+            address_street="Rua Nova",
+            address_number="99",
+            address_complement="Bloco B",
+            address_district="Centro",
+            address_city="São Paulo",
+            address_state="sp",
+            role=WorkspaceRole.manager,
+        ),
+        db_session,
+        owner,
+    )
+
+    db_session.refresh(teammate)
+    assert updated.role == MemberRole.MANAGER.value
+    assert updated.user_name == "Teammate Atualizado"
+    assert updated.user_email == "member-policy10-updated@test.com"
+    assert updated.user_is_active is False
+    assert updated.cpf == "529.982.247-25"
+    assert updated.phone_primary == "(11) 987654321"
+    assert updated.phone_secondary == "(11) 33334444"
+    assert updated.address_zipcode == "01310-930"
+    assert updated.address_state == "SP"
+    assert teammate.name == "Teammate Atualizado"
+    assert teammate.email == "member-policy10-updated@test.com"
+    assert teammate.is_active is False

@@ -53,6 +53,31 @@ Data de revisão técnica: **2026-04-19**.
 
 ## Seeders de Teste
 
+## MinIO Local
+
+O ambiente de desenvolvimento agora pode subir um MinIO dedicado para object storage local.
+
+Portas padrão:
+- API S3 compatível: `http://localhost:9009`
+- Console administrativo: `http://localhost:9010`
+
+Credenciais padrão em desenvolvimento:
+- usuário: `taskflowminio`
+- senha: `TaskflowMinio123!`
+
+Para subir junto com o stack principal:
+
+```bash
+docker compose up -d minio
+```
+
+Para subir no compose isolado do backend:
+
+```bash
+cd backend
+docker compose up -d minio
+```
+
 Scripts disponíveis em [backend/scripts](./backend/scripts):
 
 Se o stack local estiver rodando em Docker, o preparo E2E já atualiza o backend em Postgres. Sem Docker, ele faz fallback para SQLite local com migrations antes do seed. O fluxo mais simples é:

@@ -16,6 +16,12 @@ export default function AccountPage() {
   const { setUser } = useAuth()
   const queryClient = useQueryClient()
 
+  const handleProfileSuccess = (data) => {
+    queryClient.setQueryData(['profile'], data)
+    queryClient.invalidateQueries({ queryKey: ['profile'] })
+    setUser(data)
+  }
+
   const { data: profile, isLoading } = useQuery({
     queryKey: ['profile'],
     queryFn: accountApi.fetchProfile,
@@ -34,10 +40,17 @@ export default function AccountPage() {
 
   const updateMutation = useMutation({
     mutationFn: accountApi.updateProfile,
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] })
-      setUser(data)
-    },
+    onSuccess: handleProfileSuccess,
+  })
+
+  const avatarUploadMutation = useMutation({
+    mutationFn: accountApi.uploadAvatar,
+    onSuccess: handleProfileSuccess,
+  })
+
+  const avatarRemoveMutation = useMutation({
+    mutationFn: accountApi.removeAvatar,
+    onSuccess: handleProfileSuccess,
   })
 
   const passwordMutation = useMutation({
@@ -64,7 +77,11 @@ export default function AccountPage() {
 
       {activeTab === 'profile' ? (
         <ProfileForm
+          avatarRemoveMutation={avatarRemoveMutation}
+          avatarUploadMutation={avatarUploadMutation}
           mutation={updateMutation}
+          onAvatarRemove={() => avatarRemoveMutation.mutateAsync()}
+          onAvatarUpload={(file) => avatarUploadMutation.mutateAsync(file)}
           onSubmit={(data) => updateMutation.mutate(data)}
           profile={profile}
         />

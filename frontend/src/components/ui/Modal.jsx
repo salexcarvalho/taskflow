@@ -2,12 +2,12 @@ export default function Modal({ open, title, onClose, children }) {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/55 px-4 py-6 backdrop-blur-md sm:py-8" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="dialog-panel max-h-[92vh] w-full max-w-xl overflow-y-auto"
+        className="dialog-panel max-h-[calc(100vh-3rem)] w-full max-w-xl overflow-y-auto sm:max-h-[calc(100vh-4rem)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="sticky top-0 z-10 mb-4 flex items-center justify-between border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-5 py-4 backdrop-blur">

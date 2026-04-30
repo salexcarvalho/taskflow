@@ -19,7 +19,7 @@ export default function ProfileMenu({ logout, onToggleProfileMenu, profileMenuOp
         onClick={onToggleProfileMenu}
         aria-label="Abrir menu do usuário"
       >
-        <Avatar name={user?.name || 'Usuário'} size="sm" />
+        <Avatar name={user?.name || 'Usuário'} size="sm" src={user?.avatar_url} />
         <span className="hidden max-w-[10rem] truncate sm:inline">{user?.name || 'Usuário'}</span>
         <ChevronDownIcon className="h-3.5 w-3.5" />
       </button>

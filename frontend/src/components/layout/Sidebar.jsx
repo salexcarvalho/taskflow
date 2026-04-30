@@ -19,49 +19,25 @@ export default function Sidebar({
         collapsed ? 'w-20' : 'w-64'
       }`}
     >
-      <div className="flex h-16 items-center justify-between border-b border-[color:var(--border)] px-3">
+      <div className="flex h-16 items-center justify-between px-3 mt-2">
         <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
           {brandLogo ? (
-            <img src={brandLogo} alt={systemName} className="h-14 max-w-[11rem] rounded-lg object-contain" />
+            <img src={brandLogo} alt={systemName} className="ml-3 h-16 max-w-[11rem] rounded-lg object-contain" />
           ) : (
             !collapsed ? <span className="block truncate font-heading text-sm font-semibold text-slate-900">{brandName}</span> : null
           )}
         </Link>
-        <button
+        {/* <button
           type="button"
           className="rounded-full border border-[color:var(--border)] px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-[color:var(--bg-soft)]"
           onClick={() => setCollapsed((prev) => !prev)}
           aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
         >
-          {collapsed ? '→' : '←'}
-        </button>
+          {collapsed ? '>' : '<'}
+        </button> */}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Navegação principal">
-        {!collapsed ? (
-          <div className="mb-3 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-2">
-            <label className="mb-1 block px-1 text-[10px] font-bold uppercase tracking-widest text-slate-500" htmlFor="sidebar-workspace">
-              Workspace
-            </label>
-            <select
-              id="sidebar-workspace"
-              className="input h-9 w-full rounded-lg py-1 text-sm"
-              value={activeWorkspaceId || ''}
-              onChange={(event) => {
-                const value = event.target.value
-                setActiveWorkspaceId(value ? Number(value) : null)
-              }}
-              aria-label="Workspace ativo"
-            >
-              {workspaces.map((workspace) => (
-                <option key={workspace.id} value={workspace.id}>
-                  {workspace.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
         {navGroups.map((group, groupIndex) => (
           <div key={groupIndex} className={groupIndex > 0 ? 'mt-4 border-t border-[color:var(--border)] pt-3' : ''}>
             {group.label && !collapsed ? (
@@ -92,6 +68,25 @@ export default function Sidebar({
             </div>
           </div>
         ))}
+
+        {!collapsed ? (
+          <select
+              id="sidebar-workspace"
+              className="input h-9 w-full rounded-lg py-1 text-sm mt-2"
+              value={activeWorkspaceId || ''}
+              onChange={(event) => {
+                const value = event.target.value
+                setActiveWorkspaceId(value ? Number(value) : null)
+              }}
+              aria-label="Workspace ativo"
+            >
+              {workspaces.map((workspace) => (
+                <option key={workspace.id} value={workspace.id}>
+                  {workspace.name}
+                </option>
+              ))}
+            </select>
+        ) : null}
 
         {!collapsed ? (
           <div className="mt-5 border-t border-[color:var(--border)] pt-4">

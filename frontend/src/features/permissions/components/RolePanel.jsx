@@ -31,7 +31,7 @@ export default function RolePanel({
               onClick={() => handleRoleChange(role.id)}
               className={`interactive-lift w-full rounded-xl border p-3 text-left transition-colors ${
                 selectedRole === role.id
-                  ? 'border-[color:var(--color-primary-dark)] bg-[color:var(--color-primary-light)]'
+                  ? 'border-[color:var(--color-primary-dark)] bg-[color:var(--color-primary-bg)]'
                   : 'border-[color:var(--border)] hover:bg-[color:var(--bg-soft)]'
               }`}
             >

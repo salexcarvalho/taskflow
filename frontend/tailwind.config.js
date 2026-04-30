@@ -12,7 +12,7 @@ export default {
       colors: {
         primary: {
           50: 'var(--color-primary-bg)',
-          100: 'var(--color-primary-light)',
+          //100: 'var(--color-primary-light)',
           200: 'color-mix(in srgb, var(--color-primary-light) 84%, white 16%)',
           300: 'color-mix(in srgb, var(--color-primary-light) 68%, var(--color-primary) 32%)',
           400: 'color-mix(in srgb, var(--color-primary) 78%, white 22%)',

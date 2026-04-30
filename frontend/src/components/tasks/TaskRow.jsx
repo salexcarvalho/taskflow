@@ -92,7 +92,7 @@ export default function TaskRow({
       </td>
       <td>
         <div className="flex items-center justify-end gap-1.5">
-          <Avatar name={task.assignee_name || '?'} size="sm" />
+          <Avatar name={task.assignee_name || '?'} size="sm" src={task.assignee_avatar_url} />
           <button
             type="button"
             onClick={() => onStartFocus?.(task.id)}

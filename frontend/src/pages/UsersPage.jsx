@@ -13,6 +13,31 @@ import UserFilters from '../features/users/components/UserFilters'
 import UserModal from '../features/users/components/UserModal'
 import { filterMembers } from '../features/users/utils/usersDisplay'
 
+function normalizeOptionalText(value) {
+  const normalized = typeof value === 'string' ? value.trim() : value
+  return normalized ? normalized : null
+}
+
+function buildMemberPayload(values) {
+  return {
+    role: values.role,
+    status: values.status,
+    name: values.name.trim(),
+    email: values.email.trim(),
+    is_active: values.is_active === 'active',
+    cpf: normalizeOptionalText(values.cpf),
+    phone_primary: normalizeOptionalText(values.phone_primary),
+    phone_secondary: normalizeOptionalText(values.phone_secondary),
+    address_zipcode: normalizeOptionalText(values.address_zipcode),
+    address_street: normalizeOptionalText(values.address_street),
+    address_number: normalizeOptionalText(values.address_number),
+    address_complement: normalizeOptionalText(values.address_complement),
+    address_district: normalizeOptionalText(values.address_district),
+    address_city: normalizeOptionalText(values.address_city),
+    address_state: normalizeOptionalText(values.address_state),
+  }
+}
+
 export default function UsersPage() {
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
@@ -100,11 +125,11 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <Card soft className="page-hero flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-heading font-bold text-slate-900">Gestão de Equipe</h1>
-          <p className="mt-1 text-slate-500">Controle acessos, permissões e visualize quem está no fluxo.</p>
+          <p className="mt-1 text-slate-500">Consulte e edite os dados completos dos usuários do workspace, além de controlar acesso e status.</p>
         </div>
       </Card>
 
@@ -114,7 +139,7 @@ export default function UsersPage() {
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">{msg}</div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_280px]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
           <UserFilters
             roleFilter={roleFilter}
@@ -122,6 +147,9 @@ export default function UsersPage() {
             setRoleFilter={setRoleFilter}
             setSearch={setSearch}
           />
+          <div className="rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-4 py-3 text-xs text-slate-500">
+            Clique em editar para abrir a ficha completa do usuário com dados cadastrais, contato, endereço, status da conta e situação no workspace.
+          </div>
           <MembersTable
             canManageMembers={canManageMembers}
             filteredMembers={filteredMembers}
@@ -133,7 +161,7 @@ export default function UsersPage() {
           />
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-4 xl:sticky xl:top-4 xl:self-start">
           {canInviteMembers ? (
             <InvitePanel
               assignableRoles={assignableRoles}
@@ -153,12 +181,13 @@ export default function UsersPage() {
       {editingMember ? (
         <UserModal
           user={editingMember}
+          isSaving={updateMemberMutation.isPending}
           roles={assignableRoles}
           onClose={() => setEditingMember(null)}
           onSave={(values) =>
             updateMemberMutation.mutate({
               userId: editingMember.user_id,
-              payload: { role: values.role, status: values.status },
+              payload: buildMemberPayload(values),
             })
           }
         />

@@ -193,6 +193,7 @@ class TaskResponse(BaseModel):
     column_id: int
     assignee_id: Optional[int]
     assignee_name: Optional[str] = None
+    assignee_avatar_url: Optional[str] = None
     reporter_id: int
     parent_task_id: Optional[int]
     priority: str
