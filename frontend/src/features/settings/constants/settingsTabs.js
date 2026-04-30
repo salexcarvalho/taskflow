@@ -1,5 +1,5 @@
 export const SETTINGS_TABS = [
-  { id: 'branding', label: 'Branding' },
+  { id: 'branding', label: 'Identidade visual' },
   { id: 'preferences', label: 'Preferências' },
   { id: 'ai', label: 'IA' },
   { id: 'security', label: 'Segurança' },
@@ -8,13 +8,13 @@ export const SETTINGS_TABS = [
 
 export const BRANDING_CROP_PRESETS = {
   logoLightDataUrl: {
-    title: 'Recortar logotipo light',
+    title: 'Recortar logotipo claro',
     viewportWidth: 280,
     viewportHeight: 112,
     helper: 'Use zoom e posição para enquadrar a versão clara do logotipo.',
   },
   logoDarkDataUrl: {
-    title: 'Recortar logotipo dark',
+    title: 'Recortar logotipo escuro',
     viewportWidth: 280,
     viewportHeight: 112,
     helper: 'Use zoom e posição para enquadrar a versão escura do logotipo.',

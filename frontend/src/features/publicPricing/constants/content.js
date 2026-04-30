@@ -10,7 +10,7 @@ export function getFaqItems(systemName) {
   },
   {
     q: 'Como funciona a cobrança?',
-    a: 'Os planos seguem uma estrutura Stripe-ready com cobrança mensal ou anual. Você pode começar no Free, testar planos pagos e migrar conforme a operação cresce.',
+    a: 'Os planos seguem uma estrutura pronta para Stripe com cobrança mensal ou anual. Você pode começar no plano gratuito, testar planos pagos e migrar conforme a operação cresce.',
   },
   {
     q: 'A IA substitui meu time?',
@@ -18,7 +18,7 @@ export function getFaqItems(systemName) {
   },
   {
     q: 'Consigo escalar com segurança entre times e clientes?',
-    a: 'Sim. A base do produto já inclui workspaces, RBAC, favoritos, dashboards, budgets de IA e estrutura de billing por plano para crescer com controle.',
+    a: 'Sim. A base do produto já inclui workspaces, RBAC, favoritos, dashboards, orçamentos de IA e estrutura de cobrança por plano para crescer com controle.',
   },
   ]
 }
@@ -27,7 +27,7 @@ export function getFeatureItems(systemName) {
   return [
     {
       title: `${systemName} aplicado ao trabalho real`,
-      desc: 'Priorização diária, detecção de tarefas travadas, próxima ação e breakdown inteligente sem depender de fluxos artificiais.',
+      desc: 'Priorização diária, detecção de tarefas travadas, próxima ação e decomposição inteligente sem depender de fluxos artificiais.',
       icon: 'ai',
     },
   {
@@ -37,12 +37,12 @@ export function getFeatureItems(systemName) {
   },
   {
     title: 'Centralização por workspace',
-    desc: 'Operações, membros, permissões, branding, preferências e custos de IA organizados dentro de um mesmo contexto operacional.',
+    desc: 'Operações, membros, permissões, identidade visual, preferências e custos de IA organizados dentro de um mesmo contexto operacional.',
     icon: 'kanban',
   },
   {
     title: 'Escalabilidade com governança',
-    desc: 'RBAC, budgets por workspace, catálogo de planos e billing estrutural para sair do piloto e virar operação recorrente.',
+    desc: 'RBAC, orçamentos por workspace, catálogo de planos e cobrança estruturada para sair do piloto e virar operação recorrente.',
     icon: 'reports',
   },
   {
@@ -74,7 +74,7 @@ export const HOW_IT_WORKS_STEPS = [
 export const VALUE_PROOF_ITEMS = [
   {
     title: 'Mais produtividade operacional',
-    desc: 'Dashboard executivo, next action e visão diária reduzem tempo gasto decidindo o que fazer em seguida.',
+    desc: 'Painel executivo, próxima ação e visão diária reduzem tempo gasto decidindo o que fazer em seguida.',
   },
   {
     title: 'Menos trabalho manual',
@@ -82,6 +82,6 @@ export const VALUE_PROOF_ITEMS = [
   },
   {
     title: 'Escala com clareza',
-    desc: 'Workspaces, RBAC e billing por plano ajudam a crescer sem perder controle, contexto ou previsibilidade.',
+    desc: 'Workspaces, RBAC e cobrança por plano ajudam a crescer sem perder controle, contexto ou previsibilidade.',
   },
 ]

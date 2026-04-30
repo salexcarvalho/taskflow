@@ -5,15 +5,24 @@ export function useViaCEP(cepValue, onChange) {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    if (!cepValue || cepValue.replace(/\D/g, '').length < 8) return
+    const cleanCep = String(cepValue || '').replace(/\D/g, '')
+
+    if (cleanCep.length !== 8) {
+      setLoading(false)
+      setError(null)
+      return
+    }
+
+    let cancelled = false
 
     const fetchAddress = async () => {
       setLoading(true)
       setError(null)
       try {
-        const cleanCep = cepValue.replace(/\D/g, '')
         const response = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`)
         const data = await response.json()
+
+        if (cancelled) return
 
         if (data.erro) {
           setError('CEP não encontrado.')
@@ -27,13 +36,20 @@ export function useViaCEP(cepValue, onChange) {
           address_state: data.uf || '',
         })
       } catch {
+        if (cancelled) return
         setError('Erro ao buscar endereço.')
       } finally {
-        setLoading(false)
+        if (!cancelled) {
+          setLoading(false)
+        }
       }
     }
 
     fetchAddress()
+
+    return () => {
+      cancelled = true
+    }
   }, [cepValue, onChange])
 
   return { loading, error }

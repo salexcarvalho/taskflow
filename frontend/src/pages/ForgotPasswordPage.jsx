@@ -62,6 +62,7 @@ export default function ForgotPasswordPage() {
                 spellCheck={false}
                 placeholder="name@company.com"
                 className="input pl-11"
+                style={{ paddingLeft: '2.2rem' }}
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'recovery-email-error' : undefined}
                 {...register('email', {

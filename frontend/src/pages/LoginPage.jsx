@@ -96,6 +96,7 @@ export default function LoginPage() {
               spellCheck={false}
               placeholder="name@company.com"
               className="input pl-11"
+              style={{ paddingLeft: '2.2rem' }}
               {...register('email')}
             />
           </div>
@@ -123,6 +124,7 @@ export default function LoginPage() {
               autoComplete="current-password"
               placeholder="••••••••"
               className="input pl-11 pr-11"
+              style={{ paddingLeft: '2.2rem' }}
               {...register('password')}
             />
             <button
@@ -148,6 +150,7 @@ export default function LoginPage() {
               autoComplete="one-time-code"
               placeholder="000000"
               className="input"
+              style={{ paddingLeft: '2.2rem' }}
               {...register('otpCode')}
             />
           </div>

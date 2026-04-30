@@ -1,7 +1,17 @@
+import { useCallback } from 'react'
 import { useForm } from 'react-hook-form'
 import { Avatar, Button } from '../../../components/ui'
 import { ROLE_LABELS } from '../constants/usersDisplay'
-import { formatDateTime, formatJoinedAt, getMemberName } from '../utils/usersDisplay'
+import { getMemberName } from '../utils/usersDisplay'
+import { useViaCEP } from '../../auth/register/hooks/useViaCEP'
+import {
+  createMaskHandler,
+  formatCEP,
+  formatCPF,
+  formatStateCode,
+  validateCEPField,
+  validateCPFField,
+} from '../../../utils/brFields'
 
 const WORKSPACE_STATUS_LABELS = {
   active: 'Ativo',
@@ -10,25 +20,39 @@ const WORKSPACE_STATUS_LABELS = {
 }
 
 export default function UserModal({ user, roles, onClose, onSave, isSaving = false }) {
-  const { register, handleSubmit } = useForm({
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm({
     defaultValues: {
       role: user?.role === 'owner' ? 'admin' : (user?.role || 'member'),
       status: user?.status || 'active',
       is_active: user?.user_is_active === false ? 'inactive' : 'active',
       name: user?.user_name || '',
       email: user?.user_email || '',
-      cpf: user?.cpf || '',
+      cpf: formatCPF(user?.cpf || ''),
       phone_primary: user?.phone_primary || '',
       phone_secondary: user?.phone_secondary || '',
-      address_zipcode: user?.address_zipcode || '',
+      address_zipcode: formatCEP(user?.address_zipcode || ''),
       address_street: user?.address_street || '',
       address_number: user?.address_number || '',
       address_complement: user?.address_complement || '',
       address_district: user?.address_district || '',
       address_city: user?.address_city || '',
-      address_state: user?.address_state || '',
+      address_state: formatStateCode(user?.address_state || ''),
     },
   })
+
+  const addressZipcode = watch('address_zipcode')
+
+  const applyAddress = useCallback((data) => {
+    Object.entries(data).forEach(([key, value]) => setValue(key, value))
+  }, [setValue])
+
+  const { loading: viaCepLoading, error: viaCepError } = useViaCEP(addressZipcode, applyAddress)
 
   const name = getMemberName(user)
   const workspaceRoleLabel = ROLE_LABELS[user?.role] || user?.role || 'Membro'
@@ -107,8 +131,17 @@ export default function UserModal({ user, roles, onClose, onSave, isSaving = fal
               <Field label="E-mail" htmlFor="member-email" className="xl:col-span-2">
                 <input id="member-email" type="email" className="input" {...register('email')} />
               </Field>
-              <Field label="CPF" htmlFor="member-cpf">
-                <input id="member-cpf" className="input" placeholder="000.000.000-00" {...register('cpf')} />
+              <Field error={errors.cpf?.message} label="CPF" htmlFor="member-cpf">
+                <input
+                  id="member-cpf"
+                  className="input"
+                  maxLength={14}
+                  placeholder="000.000.000-00"
+                  {...register('cpf', {
+                    onChange: createMaskHandler(formatCPF),
+                    validate: validateCPFField,
+                  })}
+                />
               </Field>
               <Field label="Telefone principal" htmlFor="member-phone-primary">
                 <input id="member-phone-primary" className="input" placeholder="(00) 00000-0000" {...register('phone_primary')} />
@@ -124,8 +157,23 @@ export default function UserModal({ user, roles, onClose, onSave, isSaving = fal
             description="Esses campos ajudam a consolidar a ficha completa do usuário no workspace."
           >
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <Field label="CEP" htmlFor="member-address-zipcode">
-                <input id="member-address-zipcode" className="input" placeholder="00000-000" {...register('address_zipcode')} />
+              <Field
+                error={errors.address_zipcode?.message}
+                footnote={!errors.address_zipcode?.message ? (viaCepLoading ? 'Buscando endereço...' : viaCepError) : ''}
+                footnoteTone={viaCepLoading ? 'muted' : 'warning'}
+                label="CEP"
+                htmlFor="member-address-zipcode"
+              >
+                <input
+                  id="member-address-zipcode"
+                  className="input"
+                  maxLength={9}
+                  placeholder="00000-000"
+                  {...register('address_zipcode', {
+                    onChange: createMaskHandler(formatCEP),
+                    validate: validateCEPField,
+                  })}
+                />
               </Field>
               <Field label="Rua" htmlFor="member-address-street" className="xl:col-span-2">
                 <input id="member-address-street" className="input" {...register('address_street')} />
@@ -143,7 +191,12 @@ export default function UserModal({ user, roles, onClose, onSave, isSaving = fal
                 <input id="member-address-city" className="input" {...register('address_city')} />
               </Field>
               <Field label="UF" htmlFor="member-address-state">
-                <input id="member-address-state" className="input uppercase" maxLength={2} {...register('address_state')} />
+                <input
+                  id="member-address-state"
+                  className="input uppercase"
+                  maxLength={2}
+                  {...register('address_state', { onChange: createMaskHandler(formatStateCode) })}
+                />
               </Field>
             </div>
           </FormSection>
@@ -170,11 +223,15 @@ function FormSection({ title, description, children }) {
   )
 }
 
-function Field({ label, htmlFor, className = '', children }) {
+function Field({ label, htmlFor, className = '', children, error, footnote, footnoteTone = 'muted' }) {
+  const footnoteClassName = footnoteTone === 'warning' ? 'text-amber-600' : 'text-slate-500'
+
   return (
     <div className={className}>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-slate-700">{label}</label>
       {children}
+      {error ? <p className="mt-1 text-sm text-rose-600">{error}</p> : null}
+      {!error && footnote ? <p className={`mt-1 text-xs ${footnoteClassName}`}>{footnote}</p> : null}
     </div>
   )
 }

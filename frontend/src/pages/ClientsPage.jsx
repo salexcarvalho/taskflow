@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { Card } from '../components/ui'
 import ClientFormCard from '../features/clients/components/ClientFormCard'
 import ClientsTable from '../features/clients/components/ClientsTable'
+import { formatCpfOrCnpj } from '../utils/brFields'
 
 const EMPTY_FORM = {
   name: '',
@@ -101,7 +102,7 @@ export default function ClientsPage() {
       company_name: client.company_name || '',
       email: client.email || '',
       phone: client.phone || '',
-      document: client.document || '',
+      document: formatCpfOrCnpj(client.document || ''),
       notes: client.notes || '',
     })
   }

@@ -1,6 +1,6 @@
 export const ROLE_LABELS = {
   owner: 'Proprietário',
-  admin: 'Admin',
+  admin: 'Administrador',
   manager: 'Gerente',
   member: 'Membro',
   guest: 'Convidado',

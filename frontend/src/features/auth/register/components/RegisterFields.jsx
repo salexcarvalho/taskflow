@@ -1,4 +1,14 @@
 import { Link } from 'react-router-dom'
+import {
+  createMaskHandler,
+  formatCEP,
+  formatCNPJ,
+  formatCPF,
+  formatStateCode,
+  validateCEPField,
+  validateCNPJField,
+  validateCPFField,
+} from '../../../../utils/brFields'
 
 function InputField({ id, label, type = 'text', placeholder, register, error, maxLength }) {
   return (
@@ -58,12 +68,22 @@ function AccountTypeToggle({ accountType, onAccountTypeChange }) {
   )
 }
 
-function PersonalFields({ register, viaCepLoading, viaCepError }) {
+function PersonalFields({ errors, register, viaCepLoading, viaCepError }) {
   return (
     <>
       <SectionTitle>Dados pessoais</SectionTitle>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <InputField id="cpf" label="CPF" placeholder="000.000.000-00" register={register('cpf')} />
+        <InputField
+          id="cpf"
+          label="CPF"
+          placeholder="000.000.000-00"
+          maxLength={14}
+          register={register('cpf', {
+            onChange: createMaskHandler(formatCPF),
+            validate: validateCPFField,
+          })}
+          error={errors.cpf}
+        />
         <InputField id="phone_primary" label="Telefone principal" placeholder="(00) 00000-0000" register={register('phone_primary')} />
         <InputField id="phone_secondary" label="Telefone secundário" placeholder="(00) 00000-0000" register={register('phone_secondary')} />
       </div>
@@ -71,9 +91,19 @@ function PersonalFields({ register, viaCepLoading, viaCepError }) {
       <SectionTitle>Endereço pessoal</SectionTitle>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="sm:col-span-1">
-          <InputField id="address_zipcode" label="CEP" placeholder="00000-000" register={register('address_zipcode')} />
+          <InputField
+            id="address_zipcode"
+            label="CEP"
+            placeholder="00000-000"
+            maxLength={9}
+            register={register('address_zipcode', {
+              onChange: createMaskHandler(formatCEP),
+              validate: validateCEPField,
+            })}
+            error={errors.address_zipcode}
+          />
           {viaCepLoading ? <p className="mt-1 text-xs text-[color:var(--text-muted)]">Buscando endereço...</p> : null}
-          {viaCepError ? <p className="mt-1 text-xs text-amber-600">{viaCepError}</p> : null}
+          {!errors.address_zipcode && viaCepError ? <p className="mt-1 text-xs text-amber-600">{viaCepError}</p> : null}
         </div>
         <div className="sm:col-span-2">
           <InputField id="address_street" label="Rua" register={register('address_street')} />
@@ -82,19 +112,34 @@ function PersonalFields({ register, viaCepLoading, viaCepError }) {
         <InputField id="address_complement" label="Complemento" placeholder="Apto, bloco, sala..." register={register('address_complement')} />
         <InputField id="address_district" label="Bairro" register={register('address_district')} />
         <InputField id="address_city" label="Cidade" register={register('address_city')} />
-        <InputField id="address_state" label="UF" maxLength={2} register={register('address_state')} />
+        <InputField
+          id="address_state"
+          label="UF"
+          maxLength={2}
+          register={register('address_state', { onChange: createMaskHandler(formatStateCode) })}
+        />
       </div>
     </>
   )
 }
 
-function CompanyFields({ register, viaCepWorkspaceLoading, viaCepWorkspaceError }) {
+function CompanyFields({ errors, register, viaCepWorkspaceLoading, viaCepWorkspaceError }) {
   return (
     <>
       <SectionTitle>Dados da empresa</SectionTitle>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <InputField id="legal_name" label="Razão social" register={register('legal_name')} />
-        <InputField id="cnpj" label="CNPJ" placeholder="00.000.000/0000-00" register={register('cnpj')} />
+        <InputField
+          id="cnpj"
+          label="CNPJ"
+          placeholder="00.000.000/0000-00"
+          maxLength={18}
+          register={register('cnpj', {
+            onChange: createMaskHandler(formatCNPJ),
+            validate: validateCNPJField,
+          })}
+          error={errors.cnpj}
+        />
         <InputField id="billing_email" label="E-mail de cobrança" type="email" register={register('billing_email')} />
         <InputField id="workspace_phone_primary" label="Telefone principal" placeholder="(00) 00000-0000" register={register('workspace_phone_primary')} />
         <InputField id="workspace_phone_secondary" label="Telefone secundário" placeholder="(00) 00000-0000" register={register('workspace_phone_secondary')} />
@@ -107,10 +152,15 @@ function CompanyFields({ register, viaCepWorkspaceLoading, viaCepWorkspaceError 
             id="workspace_address_zipcode"
             label="CEP"
             placeholder="00000-000"
-            register={register('workspace_address_zipcode')}
+            maxLength={9}
+            register={register('workspace_address_zipcode', {
+              onChange: createMaskHandler(formatCEP),
+              validate: validateCEPField,
+            })}
+            error={errors.workspace_address_zipcode}
           />
           {viaCepWorkspaceLoading ? <p className="mt-1 text-xs text-[color:var(--text-muted)]">Buscando endereço...</p> : null}
-          {viaCepWorkspaceError ? <p className="mt-1 text-xs text-amber-600">{viaCepWorkspaceError}</p> : null}
+          {!errors.workspace_address_zipcode && viaCepWorkspaceError ? <p className="mt-1 text-xs text-amber-600">{viaCepWorkspaceError}</p> : null}
         </div>
         <div className="sm:col-span-2">
           <InputField id="workspace_address_street" label="Rua" register={register('workspace_address_street')} />
@@ -119,7 +169,12 @@ function CompanyFields({ register, viaCepWorkspaceLoading, viaCepWorkspaceError 
         <InputField id="workspace_address_complement" label="Complemento" placeholder="Sala, bloco..." register={register('workspace_address_complement')} />
         <InputField id="workspace_address_district" label="Bairro" register={register('workspace_address_district')} />
         <InputField id="workspace_address_city" label="Cidade" register={register('workspace_address_city')} />
-        <InputField id="workspace_address_state" label="UF" maxLength={2} register={register('workspace_address_state')} />
+        <InputField
+          id="workspace_address_state"
+          label="UF"
+          maxLength={2}
+          register={register('workspace_address_state', { onChange: createMaskHandler(formatStateCode) })}
+        />
       </div>
     </>
   )
@@ -184,9 +239,10 @@ export default function RegisterFields({
         </div>
 
         {accountType === 'pf' ? (
-          <PersonalFields register={register} viaCepError={viaCepError} viaCepLoading={viaCepLoading} />
+          <PersonalFields errors={errors} register={register} viaCepError={viaCepError} viaCepLoading={viaCepLoading} />
         ) : (
           <CompanyFields
+            errors={errors}
             register={register}
             viaCepWorkspaceError={viaCepWorkspaceError}
             viaCepWorkspaceLoading={viaCepWorkspaceLoading}

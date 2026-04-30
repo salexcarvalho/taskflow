@@ -100,7 +100,7 @@ export default function OnboardingPlansPage() {
           )}
           <h1 className="text-4xl font-heading font-bold text-slate-900">Escolha seu plano</h1>
           <p className="mt-3 text-slate-500">Comece gratuitamente ou escolha um plano para desbloquear tudo.</p>
-          <p className="mt-2 text-xs text-slate-400">Planos carregados diretamente da API de billing.</p>
+          <p className="mt-2 text-xs text-slate-400">Planos carregados diretamente da API de cobrança.</p>
           {isNew ? (
             <button
               type="button"

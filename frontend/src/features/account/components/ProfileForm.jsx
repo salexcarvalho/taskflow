@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Avatar, Button, Card } from '../../../components/ui'
 import { buildProfileFormValues, profileDefaultValues } from '../constants/profileForm'
+import { useViaCEP } from '../../auth/register/hooks/useViaCEP'
+import {
+  createMaskHandler,
+  formatCEP,
+  formatCPF,
+  formatStateCode,
+  validateCEPField,
+  validateCPFField,
+} from '../../../utils/brFields'
 
 const AVATAR_FRAME_SIZE = 240
 const AVATAR_EXPORT_SIZE = 512
@@ -21,6 +30,7 @@ export default function ProfileForm({
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors },
   } = useForm({ defaultValues: profileDefaultValues })
@@ -31,7 +41,14 @@ export default function ProfileForm({
   const avatarMutationError = avatarUploadMutation?.error || avatarRemoveMutation?.error
   const isAvatarBusy = Boolean(avatarUploadMutation?.isPending || avatarRemoveMutation?.isPending || isPreparingAvatar)
   const profileName = watch('name') || profile?.name || 'Usuário'
+  const addressZipcode = watch('address_zipcode')
   const cropMetrics = avatarCropDraft ? getAvatarCropMetrics(avatarCropDraft, AVATAR_FRAME_SIZE) : null
+
+  const applyAddress = useCallback((data) => {
+    Object.entries(data).forEach(([key, value]) => setValue(key, value))
+  }, [setValue])
+
+  const { loading: viaCepLoading, error: viaCepError } = useViaCEP(addressZipcode, applyAddress)
 
   useEffect(() => {
     if (profile) reset(buildProfileFormValues(profile))
@@ -233,8 +250,12 @@ export default function ProfileForm({
             error={errors.cpf?.message}
             id="cpf"
             label="CPF"
+            maxLength={14}
             placeholder="000.000.000-00"
-            registration={register('cpf')}
+            registration={register('cpf', {
+              onChange: createMaskHandler(formatCPF),
+              validate: validateCPFField,
+            })}
           />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -243,8 +264,32 @@ export default function ProfileForm({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField id="address_zipcode" label="CEP" placeholder="00000-000" registration={register('address_zipcode')} />
-            <FormField id="address_state" label="Estado" maxLength={2} placeholder="SP" registration={register('address_state')} />
+            <div>
+              <FormField
+                error={errors.address_zipcode?.message}
+                id="address_zipcode"
+                label="CEP"
+                maxLength={9}
+                placeholder="00000-000"
+                registration={register('address_zipcode', {
+                  onChange: createMaskHandler(formatCEP),
+                  validate: validateCEPField,
+                })}
+              />
+              {!errors.address_zipcode?.message && viaCepLoading ? (
+                <p className="mt-1 text-xs text-[color:var(--text-muted)]">Buscando endereço...</p>
+              ) : null}
+              {!errors.address_zipcode?.message && viaCepError ? (
+                <p className="mt-1 text-xs text-amber-600">{viaCepError}</p>
+              ) : null}
+            </div>
+            <FormField
+              id="address_state"
+              label="Estado"
+              maxLength={2}
+              placeholder="SP"
+              registration={register('address_state', { onChange: createMaskHandler(formatStateCode) })}
+            />
           </div>
 
           <FormField id="address_street" label="Rua" registration={register('address_street')} />

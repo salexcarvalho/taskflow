@@ -4,7 +4,7 @@ import { useBrand } from '../../context/BrandContext'
 
 function BrandMark({ src, systemName }) {
   if (src) {
-    return <img src={src} alt={systemName} className="h-10 max-w-[9rem] rounded-lg object-contain" />
+    return <img src={src} alt={systemName} className="h-18 rounded-lg object-contain" />
   }
   return <span className="text-2xl font-heading font-bold tracking-tight">{systemName}</span>
 }
@@ -20,8 +20,8 @@ export default function AuthShell({
   maxWidth = 'max-w-lg',
 }) {
   const brand = useBrand()
-  const logo = brand.logoUrl
-  const logoOnDark = brand.logoLightUrl
+  const logo = brand.logoDarkUrl
+  const logoOnDark = brand.logoDarkUrl
   const systemName = brand.systemName
 
   return (
@@ -30,7 +30,7 @@ export default function AuthShell({
         <aside className="auth-side relative hidden px-12 py-14 lg:flex lg:flex-col lg:justify-between xl:px-16">
           <div className="relative z-10">
             <Link to="/" className="inline-flex items-center gap-3 text-[#ebfffd] no-underline">
-              <BrandMark src={logo} systemName={systemName} />
+              <BrandMark src={logoOnDark} systemName={systemName} className="h-25" />
             </Link>
           </div>
 
@@ -54,9 +54,6 @@ export default function AuthShell({
           </div>
 
           <div className="relative z-10 flex items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#d1fbf6a8]">
-            {logoOnDark ? (
-              <img src={logoOnDark} alt={systemName} className="h-4 object-contain opacity-60" />
-            ) : null}
             <span>Ecossistema {systemName}</span>
           </div>
         </aside>

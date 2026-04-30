@@ -1,4 +1,9 @@
 import { Button, Card } from '../../../components/ui'
+import {
+  createMaskHandler,
+  formatCpfOrCnpj,
+  validateCpfOrCnpjField,
+} from '../../../utils/brFields'
 
 export default function ClientFormCard({ editingClient, errors, isSubmitting, onCancelEdit, onSubmit, register }) {
   return (
@@ -32,7 +37,16 @@ export default function ClientFormCard({ editingClient, errors, isSubmitting, on
         </div>
         <div>
           <label htmlFor="client-document" className="mb-1.5 block text-sm font-semibold text-slate-700">CPF/CNPJ</label>
-          <input id="client-document" className="input" {...register('document')} />
+          <input
+            id="client-document"
+            className="input"
+            maxLength={18}
+            {...register('document', {
+              onChange: createMaskHandler(formatCpfOrCnpj),
+              validate: validateCpfOrCnpjField,
+            })}
+          />
+          {errors.document ? <p className="mt-1 text-xs text-rose-600">{errors.document.message}</p> : null}
         </div>
         <div>
           <label htmlFor="client-notes" className="mb-1.5 block text-sm font-semibold text-slate-700">Notas</label>
