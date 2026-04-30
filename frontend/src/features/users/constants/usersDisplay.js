@@ -1,4 +1,5 @@
 export const ROLE_LABELS = {
+  owner: 'Proprietário',
   admin: 'Admin',
   manager: 'Gerente',
   member: 'Membro',
@@ -6,6 +7,7 @@ export const ROLE_LABELS = {
 }
 
 export const ROLE_COLORS = {
+  owner: 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)] ring-1 ring-[color:var(--color-primary-dark)]/20',
   admin: 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)] ring-1 ring-[color:var(--color-primary-dark)]/20',
   manager: 'bg-blue-100 text-blue-700 ring-1 ring-blue-200',
   member: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
