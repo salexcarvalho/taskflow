@@ -1,41 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './AuthContext'
 import * as workspacesApi from '../api/workspaces'
-import { getFaviconUrl, getLogoUrl, getSystemName, getSystemVersion, normalizeBrandingPayload } from '../lib/branding'
+import { DEFAULT_SYSTEM_NAME, getFaviconUrl, getLogoUrl, getSystemName, getSystemVersion, normalizeBrandingPayload } from '../lib/branding'
+import { applyPrimaryThemeTokens } from '../lib/themeColors'
+import {
+  BRANDING_KEY,
+  FAVORITES_KEY,
+  PREFERENCES_KEY,
+  THEME_KEY,
+  buildWorkspaceBranding,
+  defaultPreferences,
+  getActiveBranding,
+  getWorkspaceKey,
+  mapRemoteFavorites,
+  mergeFocusPreferences,
+  readJsonStorage,
+  readStoredTheme,
+} from './ui/uiState'
 
 const UIContext = createContext(null)
 
-const LEGACY_STORAGE_PREFIX = ['task', 'flow'].join('').toLowerCase()
-const THEME_KEY = 'system_theme'
-const PREFERENCES_KEY = 'system_preferences'
-const FAVORITES_KEY = 'system_favorites'
-const BRANDING_KEY = 'system_branding'
-
-const defaultPreferences = {
-  notificationsEnabled: true,
-  focusAlert30Enabled: true,
-  focusAlert60Enabled: true,
-  timerAutoStart: false,
-}
-
-function readJsonStorage(key, fallback) {
-  try {
-    const legacyKey = key.replace(/^system_/, `${LEGACY_STORAGE_PREFIX}_`)
-    const raw = localStorage.getItem(key) || localStorage.getItem(legacyKey)
-    if (!raw) return fallback
-    return JSON.parse(raw)
-  } catch {
-    return fallback
-  }
-}
-
 export function UIProvider({ children }) {
   const { activeWorkspaceId } = useAuth()
-  const [theme, setTheme] = useState(() => {
-    const stored = localStorage.getItem(THEME_KEY) || localStorage.getItem(`${LEGACY_STORAGE_PREFIX}_theme`)
-    if (stored === 'dark' || stored === 'light') return stored
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  })
+  const [theme, setTheme] = useState(readStoredTheme)
 
   const [preferences, setPreferences] = useState(() => ({
     ...defaultPreferences,
@@ -46,7 +33,7 @@ export function UIProvider({ children }) {
   const [brandingByWorkspace, setBrandingByWorkspace] = useState(() => readJsonStorage(BRANDING_KEY, {}))
   const [publicBranding, setPublicBranding] = useState(null)
 
-  const workspaceKey = activeWorkspaceId ? String(activeWorkspaceId) : 'global'
+  const workspaceKey = getWorkspaceKey(activeWorkspaceId)
   const favorites = useMemo(() => favoritesByWorkspace[workspaceKey] || [], [favoritesByWorkspace, workspaceKey])
 
   useEffect(() => {
@@ -201,14 +188,7 @@ export function UIProvider({ children }) {
           ...prev,
           [String(activeWorkspaceId)]: {
             ...(prev[String(activeWorkspaceId)] || {}),
-            name: settings.name,
-            logoDataUrl: settings.branding_logo_url || '',
-            logoLightDataUrl: settings.branding_logo_light_url || settings.branding_logo_url || '',
-            logoDarkDataUrl: settings.branding_logo_dark_url || '',
-            iconDataUrl: settings.branding_icon_url || '',
-            primaryColor: settings.branding_primary_color || '#0f766e',
-            systemName: settings.branding_system_name || '',
-            systemVersion: settings.branding_system_version || '',
+            ...buildWorkspaceBranding(settings),
           },
         }))
 
@@ -217,28 +197,12 @@ export function UIProvider({ children }) {
         }
 
         if (settings.focus_timer_preferences) {
-          try {
-            const parsed = JSON.parse(settings.focus_timer_preferences)
-            setPreferences((prev) => ({
-              ...prev,
-              focusAlert30Enabled: parsed.alert30 ?? prev.focusAlert30Enabled,
-              focusAlert60Enabled: parsed.alert60 ?? prev.focusAlert60Enabled,
-              timerAutoStart: parsed.autoStart ?? prev.timerAutoStart,
-            }))
-          } catch {
-            // ignore invalid JSON and keep local preferences
-          }
+          setPreferences((prev) => mergeFocusPreferences(prev, settings.focus_timer_preferences))
         }
 
         setFavoritesByWorkspace((prev) => ({
           ...prev,
-          [String(activeWorkspaceId)]: favoritesRemote.map((item) => ({
-            favorite_id: item.favorite_id,
-            type: item.item_type,
-            id: item.item_id,
-            label: item.label,
-            path: item.path || '/',
-          })),
+          [String(activeWorkspaceId)]: mapRemoteFavorites(favoritesRemote),
         }))
       } catch {
         // keep local state as fallback when remote settings are unavailable
@@ -253,16 +217,18 @@ export function UIProvider({ children }) {
   }, [activeWorkspaceId])
 
   useEffect(() => {
-    const activeBranding = activeWorkspaceId ? brandingByWorkspace[String(activeWorkspaceId)] : null
-    const primaryColor = (activeBranding || publicBranding)?.primaryColor
-    if (!primaryColor) return
+    const branding = getActiveBranding(activeWorkspaceId, brandingByWorkspace, publicBranding)
 
-    document.documentElement.style.setProperty('--color-primary', primaryColor)
-  }, [activeWorkspaceId, brandingByWorkspace, publicBranding])
+    applyPrimaryThemeTokens({
+      primaryColor: branding?.primaryColor,
+      gradientStart: branding?.primaryGradientStart,
+      gradientEnd: branding?.primaryGradientEnd,
+      theme,
+    })
+  }, [activeWorkspaceId, brandingByWorkspace, publicBranding, theme])
 
   useEffect(() => {
-    const activeBranding = activeWorkspaceId ? brandingByWorkspace[String(activeWorkspaceId)] : null
-    const branding = activeBranding || publicBranding
+    const branding = getActiveBranding(activeWorkspaceId, brandingByWorkspace, publicBranding)
     document.title = getSystemName(branding)
 
     let favicon = document.querySelector('link[rel="icon"]')
@@ -275,15 +241,17 @@ export function UIProvider({ children }) {
   }, [activeWorkspaceId, brandingByWorkspace, publicBranding])
 
   const brand = useMemo(() => {
-    const activeBranding = activeWorkspaceId ? brandingByWorkspace[String(activeWorkspaceId)] : null
-    const branding = activeBranding || publicBranding
+    const branding = getActiveBranding(activeWorkspaceId, brandingByWorkspace, publicBranding)
     return {
       systemName: getSystemName(branding),
       logoUrl: getLogoUrl(branding, theme),
       logoLightUrl: getLogoUrl(branding, 'light'),
       logoDarkUrl: getLogoUrl(branding, 'dark'),
       faviconUrl: getFaviconUrl(branding),
-      fallbackName: branding?.fallbackName || 'Sistema',
+      primaryColor: branding?.primaryColor || null,
+      primaryGradientStart: branding?.primaryGradientStart || null,
+      primaryGradientEnd: branding?.primaryGradientEnd || null,
+      fallbackName: branding?.fallbackName || DEFAULT_SYSTEM_NAME,
       systemVersion: getSystemVersion(branding),
       raw: branding || null,
     }

@@ -54,7 +54,10 @@ export default function AuthShell({
           </div>
 
           <div className="relative z-10 flex items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#d1fbf6a8]">
-
+            {logoOnDark ? (
+              <img src={logoOnDark} alt={systemName} className="h-4 object-contain opacity-60" />
+            ) : null}
+            <span>Ecossistema {systemName}</span>
           </div>
         </aside>
 

@@ -1,15 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as billingApi from '../api/billing'
-import { buildPlanDraft, buildPlanUpdatePayload, getAnnualDiscount, normalizePlanCatalog } from '../lib/planCatalog'
+import { buildPlanDraft, buildPlanUpdatePayload, normalizePlanCatalog } from '../lib/planCatalog'
 import { Button, Card } from '../components/ui'
-
-const PLAN_HIGHLIGHTS = {
-  free: { color: 'bg-slate-100 text-slate-600', badge: 'FREE' },
-  pro: { color: 'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)]', badge: 'PRO ⭐' },
-  business: { color: 'bg-blue-100 text-blue-700', badge: 'BUSINESS' },
-  enterprise: { color: 'bg-purple-100 text-purple-700', badge: 'ENTERPRISE' },
-}
+import AdminPlanCard from '../features/billing/components/AdminPlanCard'
 
 export default function AdminPlansPage() {
   const queryClient = useQueryClient()
@@ -129,147 +123,16 @@ export default function AdminPlansPage() {
 
       {showPlans ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {plans.map((plan) => {
-            const draft = drafts[plan.code] || buildPlanDraft(plan)
-            const hl = PLAN_HIGHLIGHTS[String(plan.code || '').toLowerCase()] || PLAN_HIGHLIGHTS.free
-            const annualDiscount = getAnnualDiscount(plan)
-            const isSaving = updatePlanMutation.isPending && updatePlanMutation.variables?.planCode === plan.code
-            const hasDescription = Boolean(plan.description)
-            const hasAnnualDiscount = annualDiscount !== null
-            const canSave = draft.name.trim().length > 0 && !isSaving
-            const planBadgeLabel = hl.badge ?? plan.name.toUpperCase()
-            const showContactSalesBadge = Boolean(plan.contact_sales)
-            let availabilityClassName = 'bg-slate-200 text-slate-600'
-            let availabilityLabel = 'Oculto'
-            let priceLabel = `R$ ${plan.monthly_price_brl}/mês`
-
-            if (plan.is_active) {
-              availabilityClassName = 'bg-emerald-100 text-emerald-700'
-              availabilityLabel = 'Ativo'
-            }
-
-            if (plan.monthly_price_brl == null) {
-              priceLabel = 'Sob consulta'
-            } else if (plan.monthly_price_brl === 0) {
-              priceLabel = 'Grátis'
-            }
-
-            return (
-              <Card key={plan.code} className="flex flex-col">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${hl.color}`}>
-                    {planBadgeLabel}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${availabilityClassName}`}>
-                      {availabilityLabel}
-                    </span>
-                    {showContactSalesBadge ? (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
-                        Vendas
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-
-                <h3 className="text-xl font-heading font-bold text-slate-900">{plan.name}</h3>
-
-                {hasDescription ? <p className="mt-1 text-sm text-slate-500">{plan.description}</p> : null}
-
-                <p className="mt-1 text-2xl font-heading font-bold text-slate-900">{priceLabel}</p>
-
-                {hasAnnualDiscount ? (
-                  <p className="text-xs text-slate-500">ou R$ {plan.annual_price_brl}/ano (-{annualDiscount}%)</p>
-                ) : null}
-
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Nome</span>
-                    <input className="input" value={draft.name} onChange={(event) => handleDraftChange(plan.code, 'name', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Badge</span>
-                    <input className="input" value={draft.badge} onChange={(event) => handleDraftChange(plan.code, 'badge', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600 sm:col-span-2">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Descrição</span>
-                    <textarea className="input min-h-24 resize-y py-3" value={draft.description} onChange={(event) => handleDraftChange(plan.code, 'description', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Preço mensal</span>
-                    <input type="number" min="0" step="0.01" className="input" value={draft.monthly_price_brl} onChange={(event) => handleDraftChange(plan.code, 'monthly_price_brl', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Preço anual</span>
-                    <input type="number" min="0" step="0.01" className="input" value={draft.annual_price_brl} onChange={(event) => handleDraftChange(plan.code, 'annual_price_brl', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Workspaces</span>
-                    <input type="number" min="0" className="input" value={draft.max_workspaces} onChange={(event) => handleDraftChange(plan.code, 'max_workspaces', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Membros</span>
-                    <input type="number" min="0" className="input" value={draft.max_members} onChange={(event) => handleDraftChange(plan.code, 'max_members', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Storage (GB)</span>
-                    <input type="number" min="0" className="input" value={draft.storage_gb} onChange={(event) => handleDraftChange(plan.code, 'storage_gb', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Botão</span>
-                    <input className="input" value={draft.button_label} onChange={(event) => handleDraftChange(plan.code, 'button_label', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600 sm:col-span-2">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Stripe price ID</span>
-                    <input className="input" value={draft.stripe_price_id} onChange={(event) => handleDraftChange(plan.code, 'stripe_price_id', event.target.value)} placeholder="price_..." />
-                  </label>
-                  <label className="text-sm text-slate-600 sm:col-span-2">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Features</span>
-                    <textarea className="input min-h-28 resize-y py-3" value={draft.features} onChange={(event) => handleDraftChange(plan.code, 'features', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600 sm:col-span-2">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Itens ausentes</span>
-                    <textarea className="input min-h-24 resize-y py-3" value={draft.absent_features} onChange={(event) => handleDraftChange(plan.code, 'absent_features', event.target.value)} />
-                  </label>
-                  <label className="text-sm text-slate-600">
-                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Ordem</span>
-                    <input type="number" min="0" className="input" value={draft.sort_order} onChange={(event) => handleDraftChange(plan.code, 'sort_order', event.target.value)} />
-                  </label>
-                  <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-                    <label className="flex items-center gap-2 text-sm text-slate-600">
-                      <input type="checkbox" checked={Boolean(draft.highlight)} onChange={(event) => handleDraftChange(plan.code, 'highlight', event.target.checked)} />
-                      <span>Destacar plano</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-slate-600">
-                      <input type="checkbox" checked={Boolean(draft.contact_sales)} onChange={(event) => handleDraftChange(plan.code, 'contact_sales', event.target.checked)} />
-                      <span>Contato com vendas</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-slate-600">
-                      <input type="checkbox" checked={Boolean(draft.is_active)} onChange={(event) => handleDraftChange(plan.code, 'is_active', event.target.checked)} />
-                      <span>Plano ativo</span>
-                    </label>
-                  </div>
-                </div>
-
-                <ul className="mt-4 flex-1 space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                  {plan.features.map((feature) => (
-                    <li key={`${plan.code}-${feature}`} className="flex items-center gap-1.5 text-sm text-slate-600">
-                      <span className="text-[color:var(--color-primary-dark)]">✓</span> {feature}
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">
-                    Salvar aqui atualiza o catálogo usado nas telas pública e de onboarding.
-                  </p>
-                  <Button size="sm" onClick={() => handleSave(plan.code)} disabled={!canSave}>
-                    {isSaving ? 'Salvando...' : 'Salvar plano'}
-                  </Button>
-                </div>
-              </Card>
-            )
-          })}
+          {plans.map((plan) => (
+            <AdminPlanCard
+              key={plan.code}
+              draft={drafts[plan.code] || buildPlanDraft(plan)}
+              isSaving={updatePlanMutation.isPending && updatePlanMutation.variables?.planCode === plan.code}
+              onDraftChange={handleDraftChange}
+              onSave={handleSave}
+              plan={plan}
+            />
+          ))}
         </div>
       ) : null}
 

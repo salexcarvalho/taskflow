@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import * as clientsApi from '../api/clients'
 import { useAuth } from '../context/AuthContext'
-import { Button, Card } from '../components/ui'
+import { Card } from '../components/ui'
+import ClientFormCard from '../features/clients/components/ClientFormCard'
+import ClientsTable from '../features/clients/components/ClientsTable'
 
 const EMPTY_FORM = {
   name: '',
@@ -115,45 +117,6 @@ export default function ClientsPage() {
     { label: 'Com documento', value: clients.filter((client) => client.document).length },
   ]
 
-  let clientRows = filteredClients.map((client) => (
-    <tr key={client.id}>
-      <td className="px-4 py-3 align-top">
-        <p className="font-semibold text-slate-900">{client.name}</p>
-        {client.company_name ? <p className="text-xs text-slate-500">{client.company_name}</p> : null}
-      </td>
-      <td className="px-4 py-3 align-top text-slate-600">
-        {client.email ? <p>{client.email}</p> : <p className="text-slate-300">Sem e-mail</p>}
-        {client.phone ? <p className="text-xs text-slate-500">{client.phone}</p> : null}
-      </td>
-      <td className="px-4 py-3 align-top text-slate-600">{client.document || <span className="text-slate-300">Sem documento</span>}</td>
-      <td className="px-4 py-3 text-right">
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => handleEdit(client)}>Editar</Button>
-          <Button type="button" variant="danger" size="sm" onClick={() => archiveMutation.mutate(client.id)}>Arquivar</Button>
-        </div>
-      </td>
-    </tr>
-  ))
-
-  if (isLoading) {
-    clientRows = [
-      <tr key="loading">
-        <td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-400">
-          <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-[color:var(--color-primary-dark)]" />
-        </td>
-      </tr>,
-    ]
-  } else if (filteredClients.length === 0) {
-    clientRows = [
-      <tr key="empty">
-        <td colSpan={4} className="px-4 py-12 text-center">
-          <p className="text-sm font-semibold text-slate-500">Nenhum cliente encontrado</p>
-          <p className="mt-0.5 text-xs text-slate-400">Cadastre o primeiro cliente no painel ao lado.</p>
-        </td>
-      </tr>,
-    ]
-  }
-
   return (
     <div className="space-y-6">
       <Card soft className="page-hero flex flex-wrap items-start justify-between gap-4">
@@ -177,80 +140,23 @@ export default function ClientsPage() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.2fr_380px]">
-        <Card>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-heading font-semibold text-slate-900">Base de clientes</h2>
-              <p className="text-sm text-slate-500">Pesquise e acompanhe os clientes já vinculados ao workspace.</p>
-            </div>
-            <input
-              type="search"
-              className="input max-w-xs"
-              placeholder="Buscar cliente..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+        <ClientsTable
+          clients={filteredClients}
+          isLoading={isLoading}
+          onArchive={(clientId) => archiveMutation.mutate(clientId)}
+          onEdit={handleEdit}
+          onSearchChange={setSearch}
+          search={search}
+        />
 
-          <div className="overflow-hidden rounded-xl border border-[color:var(--border)]">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[color:var(--border)] bg-[color:var(--bg-elevated)]">
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Cliente</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Contato</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Documento</th>
-                  <th className="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-slate-400">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[color:var(--border)]">{clientRows}</tbody>
-            </table>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="mb-4">
-            <h2 className="text-lg font-heading font-semibold text-slate-900">
-              {editingClient ? 'Editar cliente' : 'Novo cliente'}
-            </h2>
-            <p className="text-sm text-slate-500">
-              {editingClient ? 'Atualize os dados do cliente selecionado.' : 'Cadastre dados essenciais para reutilizar em projetos e relatórios.'}
-            </p>
-          </div>
-
-          <form className="space-y-3" onSubmit={handleSubmit(onSubmit)}>
-            <div>
-              <label htmlFor="client-name" className="mb-1.5 block text-sm font-semibold text-slate-700">Nome</label>
-              <input id="client-name" className="input" {...register('name', { required: 'Nome é obrigatório' })} />
-              {errors.name ? <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p> : null}
-            </div>
-            <div>
-              <label htmlFor="client-company" className="mb-1.5 block text-sm font-semibold text-slate-700">Empresa</label>
-              <input id="client-company" className="input" {...register('company_name')} />
-            </div>
-            <div>
-              <label htmlFor="client-email" className="mb-1.5 block text-sm font-semibold text-slate-700">E-mail</label>
-              <input id="client-email" type="email" className="input" {...register('email')} />
-            </div>
-            <div>
-              <label htmlFor="client-phone" className="mb-1.5 block text-sm font-semibold text-slate-700">Telefone</label>
-              <input id="client-phone" className="input" {...register('phone')} />
-            </div>
-            <div>
-              <label htmlFor="client-document" className="mb-1.5 block text-sm font-semibold text-slate-700">CPF/CNPJ</label>
-              <input id="client-document" className="input" {...register('document')} />
-            </div>
-            <div>
-              <label htmlFor="client-notes" className="mb-1.5 block text-sm font-semibold text-slate-700">Notas</label>
-              <textarea id="client-notes" className="input min-h-[120px] resize-y" {...register('notes')} />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              {editingClient ? <Button type="button" variant="ghost" onClick={handleCancelEdit}>Cancelar</Button> : null}
-              <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
-                {editingClient ? 'Salvar cliente' : 'Cadastrar cliente'}
-              </Button>
-            </div>
-          </form>
-        </Card>
+        <ClientFormCard
+          editingClient={editingClient}
+          errors={errors}
+          isSubmitting={createMutation.isPending || updateMutation.isPending}
+          onCancelEdit={handleCancelEdit}
+          onSubmit={handleSubmit(onSubmit)}
+          register={register}
+        />
       </div>
     </div>
   )
