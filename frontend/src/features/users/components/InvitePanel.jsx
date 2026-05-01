@@ -22,7 +22,7 @@ export default function InvitePanel({ assignableRoles, createInviteMutation, inv
         onSubmit={inviteForm.handleSubmit((values) => createInviteMutation.mutate(values))}
         autoComplete="off"
       >
-        <Field label="E-mail corporativo" htmlFor="invite-email" hint="Use o endereço que receberá o convite para entrar no workspace.">
+        <Field label="E-mail corporativo" htmlFor="invite-email">
           <input
             id="invite-email"
             type="email"
@@ -34,7 +34,7 @@ export default function InvitePanel({ assignableRoles, createInviteMutation, inv
         </Field>
         {errors.email ? <p className="-mt-2 text-xs font-medium text-rose-600">{errors.email.message}</p> : null}
 
-        <Field label="Papel inicial" htmlFor="invite-role" hint="Esse papel define o acesso inicial do usuário até a primeira edição.">
+        <Field label="Papel inicial" htmlFor="invite-role">
           <select id="invite-role" className="input text-sm" {...inviteForm.register('role')}>
             {assignableRoles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role] || role}</option>)}
           </select>

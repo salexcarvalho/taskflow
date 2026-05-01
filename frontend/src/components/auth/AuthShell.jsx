@@ -4,7 +4,7 @@ import { useBrand } from '../../context/BrandContext'
 
 function BrandMark({ src, systemName }) {
   if (src) {
-    return <img src={src} alt={systemName} className="h-18 rounded-lg object-contain" />
+    return <img src={src} alt={systemName} className="h-18 max-w-80 rounded-lg object-contain" />
   }
   return <span className="text-2xl font-heading font-bold tracking-tight">{systemName}</span>
 }

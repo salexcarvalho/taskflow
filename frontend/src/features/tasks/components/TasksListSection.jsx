@@ -50,18 +50,16 @@ export default function TasksListSection({
         <div className="overflow-x-auto">
           <table className="task-table">
             <colgroup>
-              <col className="w-[27%]" />
-              <col className="w-[14%]" />
-              <col className="w-[8%]" />
-              <col className="w-[8%]" />
-              <col className="w-[14%]" />
-              <col className="w-[11%]" />
-              <col className="w-[18%]" />
+              <col className="w-[35%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[17%]" />
+              <col className="w-[12%]" />
+              <col className="w-[16%]" />
             </colgroup>
             <thead>
               <tr>
                 <th>Tarefa</th>
-                <th>Contexto</th>
                 <th>Prioridade</th>
                 <th>Prazo</th>
                 <th>Tempo</th>

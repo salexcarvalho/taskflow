@@ -10,7 +10,6 @@ export default function MembersTable({ canManageMembers, filteredMembers, isLoad
           <tr className="border-b border-[color:var(--border)] bg-[color:var(--bg-elevated)]">
             <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Usuário</th>
             <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Função</th>
-            <th className="hidden px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 lg:table-cell">Conta</th>
             <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">Membro</th>
             <th className="hidden px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 sm:table-cell">Entrou em</th>
             <th className="hidden px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 xl:table-cell">Atualizado</th>
@@ -20,13 +19,13 @@ export default function MembersTable({ canManageMembers, filteredMembers, isLoad
         <tbody className="divide-y divide-[color:var(--border)]">
           {isLoading ? (
             <tr>
-              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
+              <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
                 <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-[color:var(--color-primary-dark)]" />
               </td>
             </tr>
           ) : filteredMembers.length === 0 ? (
             <tr>
-              <td colSpan={7} className="px-4 py-12 text-center">
+              <td colSpan={6} className="px-4 py-12 text-center">
                 <p className="text-sm font-semibold text-slate-500">Nenhum membro encontrado</p>
                 <p className="mt-0.5 text-xs text-slate-400">Ajuste os filtros ou adicione o primeiro membro pelo painel ao lado.</p>
               </td>
@@ -59,7 +58,6 @@ function MemberRow({ canManageMembers, member, onEditMember, onRemoveMember, upd
   const name = getMemberName(member)
   const status = STATUS_CONFIG[member.status] || STATUS_CONFIG.inactive
   const displayRole = getDisplayRole(member.role)
-  const accountStatus = member.user_is_active ? 'Ativa' : 'Inativa'
 
   return (
     <tr className="group bg-[color:var(--bg-surface)] transition-colors hover:bg-[color:var(--bg-soft)]">
@@ -76,12 +74,6 @@ function MemberRow({ canManageMembers, member, onEditMember, onRemoveMember, upd
         <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_COLORS[displayRole] || 'bg-slate-100 text-slate-600'}`}>
           {ROLE_LABELS[displayRole] || displayRole}
         </span>
-      </td>
-      <td className="hidden px-4 py-3.5 lg:table-cell">
-        <div className="space-y-1 text-xs text-slate-500">
-          <p><span className="font-semibold text-slate-700">Conta:</span> {accountStatus}</p>
-          <p><span className="font-semibold text-slate-700">2FA:</span> {member.two_factor_enabled ? 'Ativo' : 'Desligado'}</p>
-        </div>
       </td>
       <td className="px-4 py-3.5">
         <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${status.text}`}>

@@ -46,15 +46,10 @@ export default function TaskRow({
                 </span>
               ) : null}
             </div>
+            <p className="mt-1 max-w-[24rem] truncate text-xs font-medium text-[color:var(--text-muted)]">
+              {boardName || '-'}{projectName ? ` • ${projectName}` : ''}
+            </p>
           </div>
-        </div>
-      </td>
-      <td>
-        <div className="space-y-1 text-sm">
-          <p className="max-w-[14rem] truncate font-semibold text-[color:var(--text-primary)]">{boardName || '-'}</p>
-          <p className="max-w-[14rem] truncate text-xs font-medium text-[color:var(--text-muted)]">
-            {projectName || 'Sem projeto'}
-          </p>
         </div>
       </td>
       <td>

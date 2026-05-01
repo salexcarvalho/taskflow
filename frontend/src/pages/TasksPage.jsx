@@ -8,7 +8,7 @@ import * as tasksApi from '../api/tasks'
 import * as workspacesApi from '../api/workspaces'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
-import { Card, Button } from '../components/ui'
+import { Button } from '../components/ui'
 import TaskFormModal from '../features/tasks/components/TaskFormModal'
 import TasksListSection from '../features/tasks/components/TasksListSection'
 import { getMemberDisplayName } from '../features/tasks/utils/checklist'
@@ -201,12 +201,11 @@ export default function TasksPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card soft className="page-hero flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Deep Work Mode</p>
-          <h1 className="text-3xl font-heading font-bold text-slate-900">Gestão de Fluxo</h1>
-          <p className="text-slate-600">
+          <h1 className="text-2xl font-heading font-bold text-slate-900">Tarefas</h1>
+          <p className="text-sm text-slate-600">
             <span className="tabular-nums font-semibold">{tasksData?.total || 0}</span> tarefas no workspace.
           </p>
         </div>
@@ -223,7 +222,7 @@ export default function TasksPage() {
             + Nova Tarefa
           </Button>
         </div>
-      </Card>
+      </div>
 
       <TasksListSection
         boardById={boardById}
