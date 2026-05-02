@@ -16,7 +16,6 @@ jobs:
        github.event.pull_request.head.ref == 'staging' &&
        github.event.pull_request.base.ref == 'main')
     runs-on: ubuntu-latest
-    environment: production
 
     steps:
       - name: Checkout
