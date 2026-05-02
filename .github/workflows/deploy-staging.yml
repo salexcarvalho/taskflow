@@ -150,16 +150,27 @@ jobs:
         id: vars
         run: echo "owner_lc=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Configure SSH
+      - name: Debug SSH host key fingerprint
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.STAGING_SSH_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ secrets.STAGING_HOST }} >> ~/.ssh/known_hosts
+          set -e
+          HOST="${{ secrets.VPS_HOST }}"
+          PORT="${{ secrets.VPS_PORT || '22' }}"
+          echo "Target: ${HOST}:${PORT}"
+          ssh-keyscan -p "$PORT" "$HOST" 2>/dev/null | tee /tmp/vps_host_keys.pub
+          echo "Fingerprints seen by GitHub runner:"
+          ssh-keygen -lf /tmp/vps_host_keys.pub -E sha256
 
       - name: Deploy via SSH
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }} << 'EOF'
+        uses: appleboy/ssh-action@v1.2.4
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: ${{ secrets.VPS_PORT || '22' }}
+          protocol: tcp4
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT_ECDSA }}
+          script: |
             set -e
             cd ~/taskflow
 
@@ -173,11 +184,18 @@ jobs:
             docker compose --env-file .env.staging -f docker-compose.stg.yml run --rm backend alembic upgrade head
             docker compose --env-file .env.staging -f docker-compose.stg.yml up -d backend frontend
             echo "✓ Deployment complete"
-          EOF
 
       - name: Health Check
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }} << 'EOF'
+        uses: appleboy/ssh-action@v1.2.4
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: ${{ secrets.VPS_PORT || '22' }}
+          protocol: tcp4
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT_ECDSA }}
+          script: |
             max_attempts=30
             attempt=0
             while [ $attempt -lt $max_attempts ]; do
@@ -190,7 +208,6 @@ jobs:
             done
             echo "✗ Backend health check failed"
             exit 1
-          EOF
 
       - name: Deployment summary
         if: always()
