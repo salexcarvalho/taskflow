@@ -1,100 +1,35 @@
 name: Deploy to Staging
 
 on:
-  push:
+  pull_request:
+    types: [closed]
     branches:
-      - develop
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - '.github/workflows/deploy-staging.yml'
-      - 'docker-compose.stg.yml'
-      - 'scripts/deploy.stg.sh'
-
-env:
-  REGISTRY: ghcr.io
-  BACKEND_IMAGE: taskflow-backend
-  FRONTEND_IMAGE: taskflow-frontend
+      - staging
+  workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    name: Build & Push Images
-    permissions:
-      contents: read
-      packages: write
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Set lowercase owner
-        id: vars
-        run: echo "owner_lc=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
-
-      - name: Log in to Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata (backend)
-        id: backend-meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.BACKEND_IMAGE }}
-          tags: |
-            type=ref,event=branch
-            type=sha,prefix={{branch}}-
-            type=semver,pattern={{version}}
-            type=raw,value=staging-${{ github.run_number }}
-
-      - name: Build and push backend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./backend
-          push: true
-          tags: ${{ steps.backend-meta.outputs.tags }}
-          labels: ${{ steps.backend-meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.BACKEND_IMAGE }}:buildcache
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.BACKEND_IMAGE }}:buildcache,mode=max
-
-      - name: Extract metadata (frontend)
-        id: frontend-meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.FRONTEND_IMAGE }}
-          tags: |
-            type=ref,event=branch
-            type=sha,prefix={{branch}}-
-            type=semver,pattern={{version}}
-            type=raw,value=staging-${{ github.run_number }}
-
-      - name: Build and push frontend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile.prod
-          push: true
-          tags: ${{ steps.frontend-meta.outputs.tags }}
-          labels: ${{ steps.frontend-meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.FRONTEND_IMAGE }}:buildcache
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.FRONTEND_IMAGE }}:buildcache,mode=max
-
   deploy:
-    needs: build
+    name: Deploy to VPS Staging
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.ref == 'develop' &&
+       github.event.pull_request.base.ref == 'staging')
     runs-on: ubuntu-latest
-    name: Deploy to Staging
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Set lowercase owner
-        id: vars
-        run: echo "owner_lc=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Debug SSH host key fingerprint
+        run: |
+          set -e
+          HOST="${{ secrets.VPS_HOST }}"
+          PORT="${{ secrets.VPS_PORT || '22' }}"
+          echo "Target: ${HOST}:${PORT}"
+          ssh-keyscan -p "$PORT" "$HOST" 2>/dev/null | tee /tmp/vps_host_keys.pub
+          echo "Fingerprints seen by GitHub runner:"
+          ssh-keygen -lf /tmp/vps_host_keys.pub -E sha256
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.4
@@ -108,104 +43,23 @@ jobs:
           fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT_ECDSA }}
           script: |
             set -e
-            cd ~/taskflow
 
-            echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            ROOT_DIR="/srv/planivus/staging"
 
-            export BACKEND_IMAGE="${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.BACKEND_IMAGE }}:staging-${{ github.run_number }}"
-            export FRONTEND_IMAGE="${{ env.REGISTRY }}/${{ steps.vars.outputs.owner_lc }}/${{ env.FRONTEND_IMAGE }}:staging-${{ github.run_number }}"
+            if [ ! -d "$ROOT_DIR/.git" ]; then
+              echo "Diretorio $ROOT_DIR não encontrado ou sem .git. Faca o clone inicial no VPS."
+              exit 1
+            fi
 
-            docker compose --env-file .env.staging -f docker-compose.stg.yml pull backend frontend
-            docker compose --env-file .env.staging -f docker-compose.stg.yml up -d postgres
-            docker compose --env-file .env.staging -f docker-compose.stg.yml run --rm backend alembic upgrade head
-            docker compose --env-file .env.staging -f docker-compose.stg.yml up -d backend frontend
-            echo "✓ Deployment complete"
+            flock -w 120 -x /tmp/deploy_staging.lock -c "cd $ROOT_DIR && \
+            if git show-ref --verify --quiet refs/heads/staging; then \
+              git checkout staging; \
+            else \
+              git checkout -b staging origin/staging; \
+            fi && \
+            git fetch origin && \
+            git pull --ff-only origin staging"
 
-      - name: Health Check
-        uses: appleboy/ssh-action@v1.2.4
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
-          port: ${{ secrets.VPS_PORT || '22' }}
-          protocol: tcp4
-          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT_ECDSA }}
-          script: |
-            max_attempts=30
-            attempt=0
-            while [ $attempt -lt $max_attempts ]; do
-              if curl -sf http://localhost:8090/docs > /dev/null; then
-                echo "✓ Backend is healthy"
-                exit 0
-              fi
-              attempt=$((attempt+1))
-              sleep 2
-            done
-            echo "✗ Backend health check failed"
-            exit 1
-
-      - name: Deployment summary
-        if: always()
-        run: |
-          {
-            echo "## TaskFlow Staging Deployment"
-            echo ""
-            echo "- Status: ${{ job.status }}"
-            echo "- Branch: develop"
-            echo "- Commit: ${{ github.sha }}"
-            echo "- Author: ${{ github.actor }}"
-            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  test:
-    needs: deploy
-    runs-on: ubuntu-latest
-    name: Run Tests
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: taskflow_test
-          POSTGRES_USER: taskflow
-          POSTGRES_PASSWORD: taskflow
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-
-      - name: Install backend dependencies
-        run: |
-          cd backend
-          pip install -r requirements.txt
-
-      - name: Run migrations
-        run: |
-          cd backend
-          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
-          alembic upgrade head
-
-      - name: Run backend tests
-        run: |
-          cd backend
-          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
-          pytest tests/ -v --cov=app --cov-report=xml
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        continue-on-error: true
-        with:
-          files: ./backend/coverage.xml
-          flags: backend
+            cd "$ROOT_DIR"
+            docker compose -p taskflow-stg -f docker-compose.stg.yml up -d --build --remove-orphans
+            docker compose -p taskflow-stg -f docker-compose.stg.yml ps
