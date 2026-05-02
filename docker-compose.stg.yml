@@ -29,6 +29,12 @@ services:
       - ./backend/.env
     environment:
       - DATABASE_URL=postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD:-taskflow}@postgres:5432/${DB_NAME:-taskflow}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,7 +55,8 @@ services:
     environment:
       - NODE_ENV=production
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
           - taskflow-network
     healthcheck:
@@ -58,7 +65,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-      
+
 volumes:
   pgdata:
 
