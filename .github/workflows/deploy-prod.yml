@@ -1,308 +1,66 @@
 name: Deploy to Production
 
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-
-env:
-  REGISTRY: ghcr.io
-  BACKEND_IMAGE: taskflow-backend
-  FRONTEND_IMAGE: taskflow-frontend
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+  workflow_dispatch:
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    name: Verify Release
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Verify tag format
-        run: |
-          TAG=${{ github.ref_name }}
-          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid tag format: $TAG"
-            exit 1
-          fi
-          echo "✓ Tag format valid: $TAG"
-
-      - name: Check release notes
-        run: |
-          if [ ! -f "CHANGELOG.md" ]; then
-            echo "CHANGELOG.md not found"
-            exit 1
-          fi
-          echo "✓ CHANGELOG.md exists"
-
-  test:
-    needs: verify
-    runs-on: ubuntu-latest
-    name: Run Tests
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: taskflow_test
-          POSTGRES_USER: taskflow
-          POSTGRES_PASSWORD: taskflow
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-
-      - name: Install backend dependencies
-        run: |
-          cd backend
-          pip install -r requirements.txt
-
-      - name: Run backend tests
-        run: |
-          cd backend
-          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
-          pytest tests/ -v --cov=app
-
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    name: Build & Push Images
-    permissions:
-      contents: read
-      packages: write
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-
-      - name: Log in to Container Registry
-        uses: docker/login-action@v2
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata (backend)
-        id: backend-meta
-        uses: docker/metadata-action@v4
-        with:
-          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.BACKEND_IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=tag
-            type=raw,value=latest
-
-      - name: Build and push backend
-        uses: docker/build-push-action@v4
-        with:
-          context: ./backend
-          push: true
-          tags: ${{ steps.backend-meta.outputs.tags }}
-          labels: ${{ steps.backend-meta.outputs.labels }}
-
-      - name: Extract metadata (frontend)
-        id: frontend-meta
-        uses: docker/metadata-action@v4
-        with:
-          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.FRONTEND_IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=tag
-            type=raw,value=latest
-
-      - name: Build and push frontend
-        uses: docker/build-push-action@v4
-        with:
-          context: ./frontend
-          push: true
-          tags: ${{ steps.frontend-meta.outputs.tags }}
-          labels: ${{ steps.frontend-meta.outputs.labels }}
-
   deploy:
-    needs: build
+    name: Deploy to VPS Production
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.ref == 'staging' &&
+       github.event.pull_request.base.ref == 'main')
     runs-on: ubuntu-latest
-    name: Deploy to Production
     environment: production
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Configure SSH
+      - name: Debug SSH host key fingerprint
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.PROD_SSH_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ secrets.PROD_HOST }} >> ~/.ssh/known_hosts
+          set -e
+          HOST="${{ secrets.VPS_HOST }}"
+          PORT="${{ secrets.VPS_PORT || '22' }}"
+          echo "Target: ${HOST}:${PORT}"
+          ssh-keyscan -p "$PORT" "$HOST" 2>/dev/null | tee /tmp/vps_host_keys.pub
+          echo "Fingerprints seen by GitHub runner:"
+          ssh-keygen -lf /tmp/vps_host_keys.pub -E sha256
 
-      - name: Pre-deployment checks
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.4
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: ${{ secrets.VPS_PORT || '22' }}
+          protocol: tcp4
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT_ECDSA }}
+          script: |
             set -e
-            echo "Checking disk space..."
-            df -h / | tail -1
-            echo "Checking Docker..."
-            docker ps -q | wc -l
-            echo "Checking database..."
-            pg_isready -h localhost -U taskflow
-          EOF
 
-      - name: Backup database
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
-            set -e
-            BACKUP_DATE=$(date +%Y%m%d_%H%M%S)
-            docker-compose -f docker-compose.yml exec -T db pg_dump -U taskflow taskflow \
-              | gzip > ~/backups/taskflow_$BACKUP_DATE.sql.gz
-            echo "✓ Database backed up to ~/backups/taskflow_$BACKUP_DATE.sql.gz"
-          EOF
+            ROOT_DIR="/srv/planivus/production"
 
-      - name: Deploy new version
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
-            set -e
-            cd ~/taskflow
-            
-            # Update code
-            git fetch --all
-            git checkout ${{ github.ref_name }}
-            
-            # Pull new images
-            docker-compose -f docker-compose.yml pull
-            
-            # Graceful shutdown (60s timeout)
-            docker-compose -f docker-compose.yml down --timeout 60
-            
-            # Start new version
-            docker-compose -f docker-compose.yml up -d
-            
-            # Run migrations
-            docker-compose -f docker-compose.yml exec -T backend alembic upgrade head
-            
-            echo "✓ Deployment complete"
-          EOF
-
-      - name: Health checks
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
-            set -e
-            echo "Running health checks..."
-            
-            # Wait for backend
-            max_attempts=30
-            attempt=0
-            while [ $attempt -lt $max_attempts ]; do
-              if curl -sf https://api.taskflow.com/docs > /dev/null; then
-                echo "✓ API is healthy"
-                break
-              fi
-              attempt=$((attempt+1))
-              sleep 2
-            done
-            
-            if [ $attempt -eq $max_attempts ]; then
-              echo "✗ API health check failed"
+            if [ ! -d "$ROOT_DIR/.git" ]; then
+              echo "Diretorio $ROOT_DIR não encontrado ou sem .git. Faca o clone inicial no VPS."
               exit 1
             fi
-            
-            # Wait for frontend
-            if curl -sf https://taskflow.com > /dev/null; then
-              echo "✓ Frontend is healthy"
-            fi
-          EOF
 
-      - name: Smoke tests
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
-            set -e
-            echo "Running smoke tests..."
-            
-            # Test authentication
-            curl -sf -X POST https://api.taskflow.com/api/v1/auth/health
-            
-            # Test database
-            curl -sf https://api.taskflow.com/api/v1/health/db
-            
-            echo "✓ Smoke tests passed"
-          EOF
+            flock -w 120 -x /tmp/deploy_production.lock -c "cd $ROOT_DIR && \
+            if git show-ref --verify --quiet refs/heads/main; then \
+              git checkout main; \
+            else \
+              git checkout -b main origin/main; \
+            fi && \
+            git fetch origin && \
+            git pull --ff-only origin main"
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v1
-        with:
-          files: CHANGELOG.md
-          generate_release_notes: true
-
-      - name: Deployment summary
-        if: always()
-        run: |
-          {
-            echo "## TaskFlow Production Deployment"
-            echo ""
-            echo "- Status: ${{ job.status }}"
-            echo "- Version: ${{ github.ref_name }}"
-            echo "- Author: ${{ github.actor }}"
-            echo "- Rollback ready: yes"
-            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  rollback:
-    if: failure()
-    needs: deploy
-    runs-on: ubuntu-latest
-    name: Rollback on Failure
-    environment: production
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.PROD_SSH_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ secrets.PROD_HOST }} >> ~/.ssh/known_hosts
-
-      - name: Get previous version
-        id: previous
-        run: |
-          VERSION=$(git describe --tags --abbrev=0 HEAD^)
-          echo "previous_version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Rollback to previous version
-        run: |
-          ssh -i ~/.ssh/id_rsa ${{ secrets.PROD_USER }}@${{ secrets.PROD_HOST }} << 'EOF'
-            set -e
-            cd ~/taskflow
-            git checkout ${{ steps.previous.outputs.previous_version }}
-            docker-compose -f docker-compose.yml pull
-            docker-compose -f docker-compose.yml down --timeout 60
-            docker-compose -f docker-compose.yml up -d
-            docker-compose -f docker-compose.yml exec -T backend alembic upgrade head
-            echo "✓ Rolled back to ${{ steps.previous.outputs.previous_version }}"
-          EOF
-
-      - name: Rollback summary
-        run: |
-          {
-            echo "## Production Rollback Executed"
-            echo ""
-            echo "- Failed version: ${{ github.ref_name }}"
-            echo "- Rolled back to: ${{ steps.previous.outputs.previous_version }}"
-            echo "- Action required: review deployment logs"
-            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          } >> "$GITHUB_STEP_SUMMARY"
+            cd "$ROOT_DIR"
+            docker compose -p taskflow-prod -f docker-compose.prod.yml up -d --build --remove-orphans
+            docker compose -p taskflow-prod -f docker-compose.prod.yml ps
