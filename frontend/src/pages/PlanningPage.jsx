@@ -76,7 +76,7 @@ export default function PlanningPage() {
   }
 
   const onDeletePlan = (planId, planTitle) => {
-    const confirmed = window.confirm(`Excluir o plano "${planTitle}"?`) // eslint-disable-line no-alert
+    const confirmed = window.confirm(`Excluir o plano "${planTitle}"?`)
     if (confirmed) {
       deleteMutation.mutate(planId)
     }

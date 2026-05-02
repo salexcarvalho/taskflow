@@ -20,7 +20,6 @@ export default function AuthShell({
   maxWidth = 'max-w-lg',
 }) {
   const brand = useBrand()
-  const logo = brand.logoDarkUrl
   const logoOnDark = brand.logoDarkUrl
   const systemName = brand.systemName
 

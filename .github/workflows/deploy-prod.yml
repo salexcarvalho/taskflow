@@ -247,38 +247,18 @@ jobs:
           files: CHANGELOG.md
           generate_release_notes: true
 
-      - name: Notify team
+      - name: Deployment summary
         if: always()
-        uses: slackapi/slack-github-action@v1
-        with:
-          payload: |
-            {
-              "text": "TaskFlow Production Deployment ${{ job.status }}",
-              "blocks": [
-                {
-                  "type": "section",
-                  "text": {
-                    "type": "mrkdwn",
-                    "text": "*TaskFlow Production Deployment* - ${{ job.status }}\n*Version:* ${{ github.ref_name }}\n*Author:* ${{ github.actor }}"
-                  }
-                },
-                {
-                  "type": "section",
-                  "fields": [
-                    {
-                      "type": "mrkdwn",
-                      "text": "*Duration*\n~5 minutes"
-                    },
-                    {
-                      "type": "mrkdwn",
-                      "text": "*Rollback Ready*\nYes"
-                    }
-                  ]
-                }
-              ]
-            }
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+        run: |
+          {
+            echo "## TaskFlow Production Deployment"
+            echo ""
+            echo "- Status: ${{ job.status }}"
+            echo "- Version: ${{ github.ref_name }}"
+            echo "- Author: ${{ github.actor }}"
+            echo "- Rollback ready: yes"
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   rollback:
     if: failure()
@@ -316,21 +296,13 @@ jobs:
             echo "✓ Rolled back to ${{ steps.previous.outputs.previous_version }}"
           EOF
 
-      - name: Notify team
-        uses: slackapi/slack-github-action@v1
-        with:
-          payload: |
-            {
-              "text": "⚠️ ROLLBACK EXECUTED",
-              "blocks": [
-                {
-                  "type": "section",
-                  "text": {
-                    "type": "mrkdwn",
-                    "text": "*⚠️ Production Rollback Executed*\n*Failed Version:* ${{ github.ref_name }}\n*Rolled Back To:* ${{ steps.previous.outputs.previous_version }}\n*Action Required:* Review deployment logs"
-                  }
-                }
-              ]
-            }
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
+      - name: Rollback summary
+        run: |
+          {
+            echo "## Production Rollback Executed"
+            echo ""
+            echo "- Failed version: ${{ github.ref_name }}"
+            echo "- Rolled back to: ${{ steps.previous.outputs.previous_version }}"
+            echo "- Action required: review deployment logs"
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } >> "$GITHUB_STEP_SUMMARY"

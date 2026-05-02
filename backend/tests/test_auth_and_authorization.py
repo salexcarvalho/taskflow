@@ -1,7 +1,7 @@
 import json
 import pytest
 import time
-from io import BytesIO
+from tempfile import SpooledTemporaryFile
 from fastapi import HTTPException
 from pydantic import ValidationError
 from starlette.datastructures import Headers, UploadFile
@@ -67,6 +67,17 @@ def create_workspace_with_owner(db_session, owner: User) -> Workspace:
     db_session.add(member)
     db_session.commit()
     return workspace
+
+
+def create_test_upload_file(payload: bytes = b"avatar-binary") -> UploadFile:
+    file = SpooledTemporaryFile(max_size=1024 * 1024)
+    file.write(payload)
+    file.seek(0)
+    return UploadFile(
+        file=file,
+        filename="avatar.png",
+        headers=Headers({"content-type": "image/png"}),
+    )
 
 
 def test_authenticate_refresh_and_revoke_flow(db_session):
@@ -300,11 +311,7 @@ async def test_upload_me_avatar_persists_local_url(db_session, tmp_path, monkeyp
     monkeypatch.setattr(settings, "STORAGE_PROVIDER", "local")
     monkeypatch.setattr(object_storage, "LOCAL_AVATAR_UPLOADS_DIR", avatar_dir)
 
-    upload = UploadFile(
-        file=BytesIO(b"avatar-binary"),
-        filename="avatar.png",
-        headers=Headers({"content-type": "image/png"}),
-    )
+    upload = create_test_upload_file()
 
     response = await auth_router.upload_me_avatar(upload, db_session, user)
 
@@ -330,11 +337,7 @@ async def test_upload_me_avatar_persists_minio_url(db_session, monkeypatch):
     )
     monkeypatch.setattr(auth_router, "delete_avatar", lambda avatar_url: deleted.append(avatar_url))
 
-    upload = UploadFile(
-        file=BytesIO(b"avatar-binary"),
-        filename="avatar.png",
-        headers=Headers({"content-type": "image/png"}),
-    )
+    upload = create_test_upload_file()
 
     response = await auth_router.upload_me_avatar(upload, db_session, user)
 

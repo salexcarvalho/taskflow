@@ -44,41 +44,41 @@ Fornecer uma ferramenta de produtividade que permita controle total de tarefas s
 
 ### 2.3 Oportunidades de Mercado
 
-- Times de desenvolvimento que precisam de controle sem overhead
-- Startups e pequenas empresas com orçamento limitado
-- Projetos pessoais e freelancing
-- Equipes de operações que precisam de relatórios simple
+- Agências, consultorias e software houses pequenas com entregas por cliente
+- Startups B2B e pequenas empresas que precisam de controle sem overhead
+- Equipes de operações/implantação que precisam de relatórios simples
+- Times que querem sair de planilhas, Trello solto e WhatsApp sem adotar uma suite enterprise
 
 ---
 
 ## 3. Personas
 
-### 3.1 Persona Primária: João — Desenvolvedor Full-Stack
+### 3.1 Persona Primária: Ana — Gestora de Operações/Entrega
 
-- **Idade**: 28 anos
-- **Perfil**: Desenvolvedor em startup de 8 pessoas
-- **Dor principal**: "Perco tempo tentando configurar o Jira para coisas simples"
-- **Necessidade**: Criar tarefas rapidamente, ver o board, mover tarefas com drag & drop
-- **Comportamento**: Usa teclado mais que mouse, prefere atalhos
-- **Meta**: Terminar tasks e mostrar progresso ao gestor
+- **Idade**: 35 anos
+- **Perfil**: Coordena entregas em agência, consultoria ou software house pequena
+- **Dor principal**: "Preciso saber o que está atrasado e prestar contas sem montar relatório manual"
+- **Necessidade**: Ver projetos por cliente, distribuir tarefas, acompanhar gargalos e exportar relatório
+- **Comportamento**: Alterna entre dashboard, Kanban, clientes e relatórios
+- **Meta**: Manter previsibilidade de entrega e visibilidade para cliente/diretoria
 
-### 3.2 Persona Secundária: Maria — Product Owner
-
-- **Idade**: 34 anos
-- **Perfil**: PO em empresa de 25 pessoas
-- **Dor principal**: "Preciso mostrar relatórios de progresso para a diretoria"
-- **Necessidade**: Criar planos, vincular tarefas, exportar PDF com filtros
-- **Comportamento**: Gosta de dashboards visuais, usa mouse mais
-- **Meta**: Demonstrar valor entregue, planejar próximos ciclos
-
-### 3.3 Persona Terciária: Carlos — Tech Lead
+### 3.2 Persona Secundária: João — Tech Lead/Founder Operacional
 
 - **Idade**: 32 anos
-- **Perfil**: Lidera equipe de 5 desenvolvedores
-- **Dor principal**: "Preciso atribuir tarefas e acompanhar o progresso do time"
-- **Necessidade**: Ver board do time, criar boards, gerenciar usuários
-- **Comportamento**: Gosta de métricas, usa relatórios
-- **Meta**: Distribuir trabalho equilibradamente, eliminar gargalos
+- **Perfil**: Lidera time de 5 a 15 pessoas em startup ou software house
+- **Dor principal**: "Ferramentas grandes viram trabalho extra antes de ajudar"
+- **Necessidade**: Criar tarefas rápido, mover board, acompanhar foco e priorizar o dia
+- **Comportamento**: Usa teclado, quer atalhos e telas objetivas
+- **Meta**: Entregar mais com menos reunião e menos configuração
+
+### 3.3 Persona Terciária: Maria — Product/Ops Manager
+
+- **Idade**: 34 anos
+- **Perfil**: Gerencia prioridades, stakeholders e relatórios em empresa de 20 a 50 pessoas
+- **Dor principal**: "Preciso provar progresso sem depender de prints e planilhas"
+- **Necessidade**: Criar projetos, vincular tarefas, revisar métricas e controlar permissões
+- **Comportamento**: Gosta de dashboards visuais, filtros e exportação
+- **Meta**: Demonstrar valor entregue e planejar próximos ciclos
 
 ---
 

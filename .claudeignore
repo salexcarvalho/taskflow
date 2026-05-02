@@ -1,0 +1,56 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+!**/.env.example
+!**/.env.*.example
+backend/.env
+frontend/.env
+
+# Git and local workspaces
+.git/
+.worktrees/
+.claude/settings.local.json
+
+# Dependencies and virtual environments
+node_modules/
+**/node_modules/
+.venv/
+venv/
+env/
+
+# Python caches and reports
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage/
+htmlcov/
+
+# Frontend build/test artifacts
+dist/
+build/
+frontend/dist/
+frontend/build/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+tmp-test-screenshots/
+
+# Runtime/generated data
+backups/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+backend/data/
+backend/uploads/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.idea/

@@ -236,24 +236,6 @@ function Field({ label, htmlFor, className = '', children, error, footnote, foot
   )
 }
 
-function InfoItem({ label, value, className = '' }) {
-  return (
-    <div className={className}>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <p className="mt-1 break-words text-sm text-slate-700">{value}</p>
-    </div>
-  )
-}
-
-function SummaryRow({ label, value }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-elevated)] px-3 py-2">
-      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</span>
-      <span className="text-sm font-semibold text-slate-700">{value}</span>
-    </div>
-  )
-}
-
 function MetaBadge({ children, tone = 'neutral' }) {
   const toneClassName = {
     danger: 'border-rose-200 bg-rose-50 text-rose-700',

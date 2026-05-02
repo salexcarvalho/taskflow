@@ -50,6 +50,10 @@ Data de revisão técnica: **2026-04-19**.
 - [FOCUS_MODE.md](./FOCUS_MODE.md)
 - [AI_FEATURES.md](./AI_FEATURES.md)
 - [DATABASE.md](./DATABASE.md)
+- [MCP.md](./MCP.md)
+- [MCP_AUDIT.md](./MCP_AUDIT.md)
+- [CICD_STAGING.md](./CICD_STAGING.md)
+- [ICP.md](./ICP.md)
 
 ## Seeders de Teste
 
@@ -130,22 +134,12 @@ Overrides úteis:
 
 ## CI/CD (GitHub Actions)
 
-Workflows criados:
-- `CI`: `.github/workflows/ci.yml`
-  - roda em `push/pull_request` para `main` e `develop`
-  - backend: `pytest`
-  - frontend: `npm run build`
-  - smoke docker: sobe `docker-compose`, roda seed e valida endpoints críticos
-- `CD`: `.github/workflows/cd.yml`
-  - roda em `push` na `main`, tags `v*` e `workflow_dispatch`
-  - build e push de imagens para GHCR:
-    - `ghcr.io/<owner>/taskflow-backend`
-    - `ghcr.io/<owner>/taskflow-frontend`
+O fluxo recomendado para colocar staging no ar é:
+- `CI`: `.github/workflows/ci.yml` como gate de qualidade para `main` e `develop`.
+- `SonarQube`: `.github/workflows/sonarqube.yml` para coverage + quality scan quando `SONAR_TOKEN` estiver configurado.
+- `Deploy to Staging`: `.github/workflows/deploy-staging.yml` para build/push no GHCR e deploy por SSH.
 
-Pré-requisitos no GitHub:
-1. `Actions` habilitado no repositório.
-2. Permissão de pacote para `GITHUB_TOKEN` (write) em `Settings > Actions > General`.
-3. (Recomendado) branch protection na `main` exigindo sucesso do workflow `CI` antes de merge.
+Veja o checklist completo em [CICD_STAGING.md](./CICD_STAGING.md).
 
 ## Próximo Marco
 

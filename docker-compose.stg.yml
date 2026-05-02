@@ -2,38 +2,41 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      - POSTGRES_DB=taskflow
-      - POSTGRES_USER=taskflow
-      - POSTGRES_PASSWORD=taskflow
+      - POSTGRES_DB=${DB_NAME:-taskflow}
+      - POSTGRES_USER=${DB_USER:-taskflow}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-taskflow}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U taskflow -d taskflow"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskflow} -d ${DB_NAME:-taskflow}"]
       interval: 5s
       timeout: 5s
       retries: 10
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
       - taskflow-network
 
   backend:
+    image: ${BACKEND_IMAGE:-taskflow-backend:staging}
     build:
       context: ./backend
       dockerfile: Dockerfile
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8090:8000"
-    volumes:
-      - ./backend:/app
     environment:
-      - DATABASE_URL=postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
-      - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-production}
+      - DATABASE_URL=postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD:-taskflow}@postgres:5432/${DB_NAME:-taskflow}
+      - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY in .env.staging}
       - ALGORITHM=HS256
       - ACCESS_TOKEN_EXPIRE_MINUTES=480
       - REFRESH_TOKEN_EXPIRE_DAYS=7
       - AUTO_INIT_DB=false
-      - BACKEND_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:3200,http://127.0.0.1:3200,http://localhost:5173,http://127.0.0.1:5173
+      - APP_ENV=staging
+      - ENVIRONMENT=staging
+      - BACKEND_CORS_ORIGINS=${BACKEND_CORS_ORIGINS:-http://localhost:3200,http://127.0.0.1:3200}
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:3200}
+      - RUN_MIGRATIONS=${RUN_MIGRATIONS:-true}
     depends_on:
       postgres:
         condition: service_healthy
@@ -41,13 +44,16 @@ services:
       - taskflow-network
 
   frontend:
+    image: ${FRONTEND_IMAGE:-taskflow-frontend:staging}
     build:
       context: ./frontend
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.prod
+      args:
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:8090/api/v1}
     ports:
-      - "3200:3000"
+      - "${FRONTEND_PORT:-3200}:80"
     environment:
-      - VITE_API_URL=http://localhost:8090/api/v1
+      - NODE_ENV=production
     depends_on:
       - backend
     networks:

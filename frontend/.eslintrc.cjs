@@ -4,6 +4,15 @@ module.exports = {
     browser: true,
     es2020: true,
   },
+  globals: {
+    afterAll: 'readonly',
+    beforeEach: 'readonly',
+    describe: 'readonly',
+    expect: 'readonly',
+    global: 'readonly',
+    it: 'readonly',
+    vi: 'readonly',
+  },
   extends: [
     'eslint:recommended',
     'plugin:react/recommended',

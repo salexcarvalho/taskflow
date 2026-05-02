@@ -177,6 +177,23 @@ Para rodar o servidor MCP como serviço Docker, descomente o serviço `mcp` no `
 
 ---
 
+## SonarQube MCP (qualidade de código)
+
+Este repositório também inclui um exemplo em [`.mcp.example.json`](./.mcp.example.json) para conectar agentes ao MCP oficial do SonarQube via Docker (`mcp/sonarqube`).
+
+Use quando quiser que o agente consulte issues, métricas e quality gate do SonarCloud/SonarQube durante revisão de código.
+
+Variáveis necessárias para SonarCloud:
+- `SONARQUBE_TOKEN`
+- `SONARQUBE_ORG`
+- `SONARQUBE_PROJECT_KEY=taskflow`
+
+Para SonarQube Server self-hosted, use `SONARQUBE_URL` no lugar de `SONARQUBE_ORG`.
+
+Mais detalhes em [MCP_AUDIT.md](./MCP_AUDIT.md).
+
+---
+
 ## Segurança
 
 - O servidor MCP reutiliza o sistema de autenticação JWT existente do TaskFlow.

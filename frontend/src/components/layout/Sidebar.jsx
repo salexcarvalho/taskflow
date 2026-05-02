@@ -9,7 +9,6 @@ export default function Sidebar({
   favorites,
   location,
   setActiveWorkspaceId,
-  setCollapsed,
   systemName,
   workspaces,
 }) {
