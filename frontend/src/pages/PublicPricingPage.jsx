@@ -15,7 +15,6 @@ import PricingHeroSection from '../features/publicPricing/components/PricingHero
 import PricingPlansSection from '../features/publicPricing/components/PricingPlansSection'
 import PricingShowcaseSection from '../features/publicPricing/components/PricingShowcaseSection'
 import PricingValueProofSection from '../features/publicPricing/components/PricingValueProofSection'
-import heroImage from '../../tmp-test-screenshots/03-dashboard-brand.png'
 
 const RECOMMENDED_NAME = 'Planivus'
 const PRODUCT_CATEGORY = 'AI Automation OS'
@@ -49,7 +48,7 @@ export default function PublicPricingPage() {
       <PricingHeader logo={logo} systemName={systemName} />
 
       <main>
-        <PricingHeroSection annual={annual} heroImage={heroImage} onAnnualChange={setAnnual} productCategory={PRODUCT_CATEGORY} systemName={systemName} />
+        <PricingHeroSection annual={annual} heroImage={null} onAnnualChange={setAnnual} productCategory={PRODUCT_CATEGORY} systemName={systemName} />
         <PricingFeaturesSection systemName={systemName} />
         <PricingShowcaseSection systemName={systemName} />
         <PricingHowItWorksSection />
