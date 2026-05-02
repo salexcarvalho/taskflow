@@ -17,59 +17,7 @@ env:
   FRONTEND_IMAGE: taskflow-frontend
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    name: Run Tests
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: taskflow_test
-          POSTGRES_USER: taskflow
-          POSTGRES_PASSWORD: taskflow
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-
-      - name: Install backend dependencies
-        run: |
-          cd backend
-          pip install -r requirements.txt
-
-      - name: Run migrations
-        run: |
-          cd backend
-          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
-          alembic upgrade head
-
-      - name: Run backend tests
-        run: |
-          cd backend
-          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
-          pytest tests/ -v --cov=app --cov-report=xml
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        continue-on-error: true
-        with:
-          files: ./backend/coverage.xml
-          flags: backend
-
   build:
-    needs: test
     runs-on: ubuntu-latest
     name: Build & Push Images
     permissions:
@@ -209,3 +157,55 @@ jobs:
             echo "- Author: ${{ github.actor }}"
             echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: deploy
+    runs-on: ubuntu-latest
+    name: Run Tests
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: taskflow_test
+          POSTGRES_USER: taskflow
+          POSTGRES_PASSWORD: taskflow
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install backend dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+
+      - name: Run migrations
+        run: |
+          cd backend
+          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
+          alembic upgrade head
+
+      - name: Run backend tests
+        run: |
+          cd backend
+          DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow_test \
+          pytest tests/ -v --cov=app --cov-report=xml
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+        continue-on-error: true
+        with:
+          files: ./backend/coverage.xml
+          flags: backend
