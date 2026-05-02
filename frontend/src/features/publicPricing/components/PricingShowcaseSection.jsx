@@ -1,28 +1,23 @@
-import dashboardShot from '../../../../tmp-test-screenshots/03-dashboard-brand.png'
-import sidebarShot from '../../../../tmp-test-screenshots/04-sidebar-brand.png'
-import adminShot from '../../../../tmp-test-screenshots/05-admin-brand-settings.png'
-import stripeShot from '../../../../tmp-test-screenshots/07-stripe-checkout.png'
-
 const SHOWCASE_ITEMS = [
   {
     title: 'Dashboard executivo',
     desc: 'Resumo operacional com foco, progresso, prioridades e sinais úteis para o dia a dia do time.',
-    image: dashboardShot,
+    image: null,
   },
   {
     title: 'Operação centralizada',
     desc: 'Sidebar e navegação pensadas para concentrar boards, projetos, billing, relatórios e settings em um só sistema.',
-    image: sidebarShot,
+    image: null,
   },
   {
     title: 'Admin e settings',
     desc: 'Branding, IA, preferências, membros e controles da operação em uma camada administrativa clara.',
-    image: adminShot,
+    image: null,
   },
   {
     title: 'Planos Stripe-ready',
     desc: 'Estrutura pronta para cobrança, upgrade e assinatura com uma experiência comercial mais próxima de um SaaS maduro.',
-    image: stripeShot,
+    image: null,
   },
 ]
 
