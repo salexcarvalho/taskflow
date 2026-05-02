@@ -140,8 +140,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     name: Deploy to Staging
-    environment:
-      name: staging
 
     steps:
       - uses: actions/checkout@v4
@@ -149,16 +147,6 @@ jobs:
       - name: Set lowercase owner
         id: vars
         run: echo "owner_lc=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
-
-      - name: Debug SSH host key fingerprint
-        run: |
-          set -e
-          HOST="${{ secrets.VPS_HOST }}"
-          PORT="${{ secrets.VPS_PORT || '22' }}"
-          echo "Target: ${HOST}:${PORT}"
-          ssh-keyscan -p "$PORT" "$HOST" 2>/dev/null | tee /tmp/vps_host_keys.pub
-          echo "Fingerprints seen by GitHub runner:"
-          ssh-keygen -lf /tmp/vps_host_keys.pub -E sha256
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.4
