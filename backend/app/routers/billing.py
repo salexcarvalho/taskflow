@@ -20,6 +20,7 @@ from app.schemas.billing import (
     PortalSessionResponse,
 )
 from app.models.user import User
+from app.models.ai import PlanAIEntitlement
 from app.models.billing import (
     BillingCatalogPlan,
     WorkspacePlan,
@@ -29,6 +30,9 @@ from app.models.billing import (
 )
 from app.services.authorization_service import get_current_user_dep, require_permission
 from app.services import stripe_service
+from app.services.audit_service import log_audit_event
+from app.services.ai_entitlement_service import ensure_default_entitlements
+from app.services.payment_gateway import get_payment_gateway
 from app.services import plan_limit_service
 from app.services.stripe_service import StripeNotConfiguredError
 from app.config import settings
@@ -37,6 +41,7 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 PLAN_LIMITS = plan_limit_service.PLAN_LIMITS
+PAYMENT_GATEWAY = get_payment_gateway("stripe")
 
 CATALOG_EDITOR_ROLES = {"admin", "super_admin"}
 
@@ -371,6 +376,32 @@ def _get_or_create_subscription(db: Session, workspace_id: int) -> WorkspacePlan
     return subscription
 
 
+def _audit_billing_event(
+    db: Session,
+    *,
+    workspace_id: int,
+    actor_user_id: int,
+    action: str,
+    resource_id: int,
+    metadata: Optional[dict] = None,
+) -> None:
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=actor_user_id,
+        action=action,
+        resource_type="billing",
+        resource_id=resource_id,
+        metadata=metadata,
+    )
+
+
+def _subscription_audit_actor_id(subscription: WorkspacePlan) -> int:
+    if subscription.workspace and subscription.workspace.owner_id:
+        return subscription.workspace.owner_id
+    return 1
+
+
 def _apply_subscription_snapshot(
     subscription: WorkspacePlan,
     *,
@@ -500,17 +531,35 @@ def update_plan_catalog(
 @router.get("/plans/{plan_code}/entitlements", response_model=list[FeatureEntitlementResponse])
 def get_plan_entitlements(plan_code: str, db: Session = Depends(get_db)):
     _require_catalog_plan(db, plan_code, include_inactive=False)
+    ensure_default_entitlements(db)
     entitlements = []
     features = ["boards", "tasks", "plans", "focus_sessions", "ai", "invites", "analytics"]
-    for feature in features:
+    for index, feature in enumerate(features, start=1):
         entitlements.append(
             FeatureEntitlementResponse(
-                id=1,
+                id=index,
                 plan_code=plan_code,
                 feature=feature,
                 enabled=True,
                 daily_quota=None,
                 monthly_quota=None,
+            )
+        )
+    ai_rows = (
+        db.query(PlanAIEntitlement)
+        .filter(PlanAIEntitlement.plan_code == plan_code)
+        .order_by(PlanAIEntitlement.feature.asc())
+        .all()
+    )
+    for row in ai_rows:
+        entitlements.append(
+            FeatureEntitlementResponse(
+                id=10000 + row.id,
+                plan_code=row.plan_code,
+                feature=row.feature,
+                enabled=bool(row.enabled),
+                daily_quota=row.daily_quota,
+                monthly_quota=row.monthly_quota,
             )
         )
     return entitlements
@@ -585,7 +634,7 @@ def create_checkout_session(
     cancel_url = payload.cancel_url or "http://localhost:3200/settings/billing?status=cancel"
 
     try:
-        stripe_result = stripe_service.create_checkout_session(
+        stripe_result = PAYMENT_GATEWAY.create_checkout_session(
             workspace_id=payload.workspace_id,
             plan_code=selected_plan.code,
             customer_email=current_user.email,
@@ -607,18 +656,30 @@ def create_checkout_session(
         status="checkout_pending",
     )
 
-    db.add(
-        BillingEvent(
-            workspace_id=payload.workspace_id,
-            event_type="checkout_session_created",
-            amount_usd=float(selected_plan.monthly_price_brl),
-            status="pending",
-            metadata_json={
-                "plan_code": selected_plan.code,
-                "stripe_session_id": stripe_result.get("session_id"),
-            },
-            processed_at=_now_utc_naive(),
-        )
+    event = BillingEvent(
+        workspace_id=payload.workspace_id,
+        event_type="checkout_session_created",
+        amount_usd=float(selected_plan.monthly_price_brl),
+        status="pending",
+        metadata_json={
+            "plan_code": selected_plan.code,
+            "stripe_session_id": stripe_result.get("session_id"),
+        },
+        processed_at=_now_utc_naive(),
+    )
+    db.add(event)
+    db.flush()
+    _audit_billing_event(
+        db,
+        workspace_id=payload.workspace_id,
+        actor_user_id=current_user.id,
+        action="billing.checkout_session_created",
+        resource_id=event.id,
+        metadata={
+            "plan_code": selected_plan.code,
+            "gateway": PAYMENT_GATEWAY.name,
+            "stripe_session_id": stripe_result.get("session_id"),
+        },
     )
     db.commit()
 
@@ -642,7 +703,7 @@ def create_portal_session(
 
     return_url = payload.return_url or "http://localhost:3200/settings/billing"
     try:
-        portal_url = stripe_service.create_billing_portal_session(
+        portal_url = PAYMENT_GATEWAY.create_billing_portal_session(
             customer_id=subscription.stripe_customer_id,
             return_url=return_url,
         )
@@ -662,7 +723,7 @@ async def handle_stripe_webhook(
 ):
     payload = await request.body()
     try:
-        event = stripe_service.construct_webhook_event(payload, stripe_signature)
+        event = PAYMENT_GATEWAY.construct_webhook_event(payload, stripe_signature)
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Webhook inválido: {exc}")
 
@@ -674,6 +735,16 @@ async def handle_stripe_webhook(
             .first()
         )
         if duplicated_event:
+            actor_user_id = duplicated_event.workspace.owner_id if duplicated_event.workspace else 1
+            _audit_billing_event(
+                db,
+                workspace_id=duplicated_event.workspace_id,
+                actor_user_id=actor_user_id,
+                action="billing.stripe_webhook_duplicate_ignored",
+                resource_id=duplicated_event.id,
+                metadata={"stripe_event_id": event_id},
+            )
+            db.commit()
             return {"status": "ignored", "reason": "duplicate"}
 
     subscription = _find_subscription_for_webhook(db, event)
@@ -736,20 +807,34 @@ async def handle_stripe_webhook(
         subscription.is_blocked = 0
         subscription.blocked_reason = None
 
-    db.add(
-        BillingEvent(
-            workspace_id=subscription.workspace_id,
-            event_type=event_type,
-            amount_usd=_safe_event_amount_usd(event_object.get("amount_total") or event_object.get("amount_paid")),
-            status="completed",
-            metadata_json={
-                "stripe_event_id": event_id,
-                "stripe_object_id": event_object.get("id"),
-                "stripe_customer_id": event_object.get("customer"),
-            },
-            external_event_id=event_id,
-            processed_at=_now_utc_naive(),
-        )
+    billing_event = BillingEvent(
+        workspace_id=subscription.workspace_id,
+        event_type=event_type,
+        amount_usd=_safe_event_amount_usd(event_object.get("amount_total") or event_object.get("amount_paid")),
+        status="completed",
+        metadata_json={
+            "stripe_event_id": event_id,
+            "stripe_object_id": event_object.get("id"),
+            "stripe_customer_id": event_object.get("customer"),
+        },
+        external_event_id=event_id,
+        processed_at=_now_utc_naive(),
+    )
+    db.add(billing_event)
+    db.flush()
+    _audit_billing_event(
+        db,
+        workspace_id=subscription.workspace_id,
+        actor_user_id=_subscription_audit_actor_id(subscription),
+        action="billing.stripe_webhook_processed",
+        resource_id=billing_event.id,
+        metadata={
+            "stripe_event_id": event_id,
+            "event_type": event_type,
+            "gateway": PAYMENT_GATEWAY.name,
+            "subscription_status": subscription.status,
+            "plan_code": subscription.plan_code,
+        },
     )
     db.commit()
     return {"status": "processed"}
@@ -767,9 +852,9 @@ def sync_subscription_from_stripe(
     stripe_subscription = None
     try:
         if subscription.stripe_subscription_id:
-            stripe_subscription = stripe_service.retrieve_subscription(subscription.stripe_subscription_id)
+            stripe_subscription = PAYMENT_GATEWAY.retrieve_subscription(subscription.stripe_subscription_id)
         elif subscription.stripe_customer_id:
-            candidates = stripe_service.list_customer_subscriptions(subscription.stripe_customer_id, limit=1)
+            candidates = PAYMENT_GATEWAY.list_customer_subscriptions(subscription.stripe_customer_id, limit=1)
             if candidates:
                 stripe_subscription = candidates[0]
     except StripeNotConfiguredError as exc:
@@ -812,18 +897,30 @@ def sync_subscription_from_stripe(
         subscription.is_blocked = 0
         subscription.blocked_reason = None
 
-    db.add(
-        BillingEvent(
-            workspace_id=workspace_id,
-            event_type="subscription_synced",
-            amount_usd=_get_catalog_price_brl(db, subscription.plan_code),
-            status="completed",
-            metadata_json={
-                "stripe_subscription_id": stripe_subscription.get("id"),
-                "stripe_status": stripe_status,
-            },
-            processed_at=_now_utc_naive(),
-        )
+    event = BillingEvent(
+        workspace_id=workspace_id,
+        event_type="subscription_synced",
+        amount_usd=_get_catalog_price_brl(db, subscription.plan_code),
+        status="completed",
+        metadata_json={
+            "stripe_subscription_id": stripe_subscription.get("id"),
+            "stripe_status": stripe_status,
+        },
+        processed_at=_now_utc_naive(),
+    )
+    db.add(event)
+    db.flush()
+    _audit_billing_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="billing.subscription_synced",
+        resource_id=event.id,
+        metadata={
+            "stripe_subscription_id": stripe_subscription.get("id"),
+            "stripe_status": stripe_status,
+            "plan_code": subscription.plan_code,
+        },
     )
     db.commit()
     db.refresh(subscription)
@@ -886,6 +983,15 @@ def upgrade_plan(
         processed_at=_now_utc_naive(),
     )
     db.add(event)
+    db.flush()
+    _audit_billing_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="billing.plan_upgrade",
+        resource_id=event.id,
+        metadata={"old_plan": old_plan, "new_plan": selected_plan.code},
+    )
     db.commit()
     db.refresh(subscription)
 
@@ -913,9 +1019,14 @@ def get_usage(
 ):
     _require_owner_or_admin(db, workspace_id, current_user)
 
-    plan_code = plan_limit_service.get_plan_code(db, workspace_id)
-    limit = plan_limit_service.get_limit_value(db, workspace_id, resource_type)
-    current = plan_limit_service.get_current_usage(db, workspace_id, resource_type)
+    plan_limit = plan_limit_service.sync_subscription_limit(
+        db,
+        workspace_id=workspace_id,
+        resource_type=resource_type,
+    )
+    db.commit()
+    limit = int(plan_limit.limit_value or 0)
+    current = int(plan_limit.current_value or 0)
 
     return BillingUsageResponse(
         workspace_id=workspace_id,
@@ -970,5 +1081,12 @@ def get_all_limits(
     )
     plan_code = subscription.plan_code if subscription else "free"
     limits = PLAN_LIMITS.get(plan_code, PLAN_LIMITS["free"])
+    for resource_type in limits:
+        plan_limit_service.sync_subscription_limit(
+            db,
+            workspace_id=workspace_id,
+            resource_type=resource_type,
+        )
+    db.commit()
 
     return {"plan_code": plan_code, "limits": limits}

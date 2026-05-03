@@ -63,3 +63,6 @@ jobs:
             cd "$ROOT_DIR"
             docker compose -p taskflow-stg -f docker-compose.stg.yml up -d --build --remove-orphans
             docker compose -p taskflow-stg -f docker-compose.stg.yml ps
+
+            # Garante que o NPM (reverse proxy) esteja na rede do stack para resolver o container pelo nome
+            docker network connect taskflow-stg_taskflow-network nginx-proxy-manager 2>/dev/null || true

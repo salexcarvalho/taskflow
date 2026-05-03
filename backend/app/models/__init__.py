@@ -16,6 +16,9 @@ from app.models.ai import (
     AIInsight,
     WorkspaceAIBudget,
     WorkspaceAIUsageDaily,
+    PlanAIEntitlement,
+    AIRequest,
+    AIResponse,
 )
 from app.models.billing import (
     BillingCatalogPlan,
@@ -53,6 +56,9 @@ __all__ = [
     "AIInsight",
     "WorkspaceAIBudget",
     "WorkspaceAIUsageDaily",
+    "PlanAIEntitlement",
+    "AIRequest",
+    "AIResponse",
     "BillingCatalogPlan",
     "WorkspacePlan",
     "PlanEntitlement",

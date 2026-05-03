@@ -1,6 +1,102 @@
 # ROADMAP — Execução e Próximos Passos
 
-Data de referência: **2026-04-19**.
+Data de referência: **2026-05-02**.
+
+## Fases Executadas
+
+## Fase 1 — Multi-tenant + RBAC (Concluída)
+
+Entregas:
+- `workspace_id` em `boards`, `tasks`, `plans`
+- migration `20260419_0003_tenantize_core_entities`
+- autorização central por recurso/ação (`require_permission`)
+- rotas core tenant-aware (`boards`, `tasks`, `plans`, `dashboard`)
+
+## Fase 2 — Contrato Front/Back + UX funcional (Concluída)
+
+Entregas:
+- API client injeta `workspace_id` nas rotas tenantizadas
+- bootstrap de workspace ativo no login (`active_workspace_id`)
+- enums e labels de status/prioridade alinhados no frontend
+- board renderizando tarefas por coluna
+- foco visível na navegação principal e título da tarefa ativa na tela de foco
+
+## Fase 3 — Qualidade e documentação (Concluída)
+
+Entregas:
+- correções de robustez em rotas e camada de banco
+- testes RBAC adicionais
+- documentação técnica atualizada para estado real
+
+## Fase 4 — Operação SaaS (Parcial)
+
+Entregas neste ciclo:
+- endpoint operacional de auditoria (`/audit/logs`)
+- trilha de auditoria em ações críticas de workspace
+- hardening RBAC SaaS (super_admin como único papel de plataforma, proteção do último owner)
+- transferência de ownership entre membros
+- seeders técnicos para ambiente local
+- notificações operacionais (list, mark-read, mark-all-read) com inbox no frontend
+- auditoria avançada com filtros e paginação
+
+## Fase 4.5 — Infraestrutura de Deploy (Concluída)
+
+Entregas:
+- `docker-compose.stg.yml` e `docker-compose.prod.yml` com stack completo (postgres + backend + frontend)
+- Healthchecks em todos os serviços (postgres, backend, frontend, minio)
+- `DATABASE_URL` sobrescrita pelo compose para garantir hostname correto do Docker
+- `Dockerfile.prod` do frontend com permissões corretas para nginx não-root
+- Workflows GitHub Actions `deploy-staging.yml` e `deploy-prod.yml` via git-pull SSH (sem GHCR)
+- Documentação de deploy atualizada (`DOCKER_DEPLOYMENT.md`, `CICD_STAGING.md`)
+
+## Próximas Fases
+
+## Fase 4.1 — Operação SaaS (Próxima)
+
+Épicos:
+1. Endurecer auditoria/notificações com cobertura E2E
+
+Tasks técnicas:
+1. Adicionar testes E2E para inbox/notificações e filtros de auditoria.
+2. Instrumentar gravação adicional de audit em billing/notificações.
+
+## Fase 5 — IA Governada por Plano
+
+Épicos:
+1. Entitlements de IA por plano
+2. Quotas por feature (daily/monthly)
+3. Cache de resposta por `input_hash`
+
+Tasks técnicas:
+1. Criar tabela `plan_ai_entitlements`.
+2. Aplicar gating em `/ai/next-action` e `/ai/task-breakdown`.
+3. Persistir cache em `ai_requests/ai_responses`.
+
+## Fase 6 — Monetização Real
+
+Épicos:
+1. Integração de pagamento (Stripe/Pagar.me)
+2. Ciclo de assinatura e webhooks
+3. Enforcement de limites por plano
+
+Tasks técnicas:
+1. Adapter de gateway + webhooks idempotentes.
+2. Sincronizar status de assinatura em `workspace_plans`.
+3. Atualizar `subscription_limits` via uso real das features.
+
+## Fase 7 — Qualidade de Produção
+
+Épicos:
+1. Testes de integração e E2E multi-tenant
+2. Observabilidade e alertas operacionais
+3. Infraestrutura de produção robusta
+
+Tasks técnicas:
+1. Adicionar suite de integração para isolamento cross-tenant.
+2. Instrumentar métricas de latência/erro por endpoint.
+3. Reverse proxy Nginx/Caddy com SSL/TLS automático.
+4. Publicação de imagens no GHCR para deploys sem rebuild na VPS.
+
 
 ## Fases Executadas
 

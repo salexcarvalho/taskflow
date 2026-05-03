@@ -134,16 +134,19 @@ Overrides úteis:
 
 ## CI/CD (GitHub Actions)
 
-O fluxo recomendado para colocar staging no ar é:
-- `CI`: `.github/workflows/ci.yml` como gate de qualidade para `main` e `develop`.
-- `SonarQube`: `.github/workflows/sonarqube.yml` para coverage + quality scan quando `SONAR_TOKEN` estiver configurado.
-- `Deploy to Staging`: `.github/workflows/deploy-staging.yml` para build/push no GHCR e deploy por SSH.
+O deploy é feito por **git pull na VPS** — sem publicação de imagens em GHCR.
 
-Veja o checklist completo em [CICD_STAGING.md](./CICD_STAGING.md).
+- `CI` (`.github/workflows/ci.yml`): gate de qualidade em PRs para `main` e `develop` (testes + build frontend).
+- `Deploy to Staging` (`.github/workflows/deploy-staging.yml`): dispara no merge de `develop` → `staging`. Faz SSH na VPS, `git pull`, e sobe o stack com `docker compose -f docker-compose.stg.yml up --build`.
+- `Deploy to Production` (`.github/workflows/deploy-prod.yml`): mesmo padrão para `staging` → `main`, usando `docker-compose.prod.yml`.
+
+Secrets necessários: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_PASSPHRASE`, `VPS_PORT`, `VPS_SSH_FINGERPRINT_ECDSA`.
+
+Veja o guia completo em [CICD_STAGING.md](./CICD_STAGING.md) e [DOCKER_DEPLOYMENT.md](./DOCKER_DEPLOYMENT.md).
 
 ## Próximo Marco
 
-Concluir operação SaaS:
-1. auditoria/notificações ponta a ponta
-2. billing real com gateway
-3. expansão de testes de integração/E2E
+Operação SaaS completa:
+1. billing real com gateway de pagamento
+2. notificações ponta a ponta
+3. testes E2E de integração multi-tenant

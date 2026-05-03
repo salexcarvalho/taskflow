@@ -52,6 +52,12 @@ services:
       - REFRESH_TOKEN_EXPIRE_DAYS=7
       - DEBUG=False
       - ENVIRONMENT=production
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - taskflow-prod
     restart: always
@@ -65,12 +71,19 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        - VITE_API_URL=${VITE_API_URL:-https://api.taskflow.com}
+        - VITE_API_URL=${VITE_API_URL:-}
     container_name: taskflow-frontend-prod
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     environment:
       - NODE_ENV=production
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     ports:
       - "${FRONTEND_PORT:-80}:80"
     networks:

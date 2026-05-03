@@ -151,12 +151,6 @@ def generate_next_action(
     current_user: User = Depends(get_current_user_dep),
 ):
     _require_workspace_member(db, workspace_id, current_user)
-    enforce_limit_or_raise(
-        db,
-        workspace_id=workspace_id,
-        resource_type="ai_requests_per_day",
-        detail="Limite diário de requisições de IA atingido. Faça upgrade do plano.",
-    )
 
     result = ai_service.generate_next_action(
         db, workspace_id, task_id, current_user.id
@@ -178,12 +172,6 @@ def generate_task_breakdown(
     current_user: User = Depends(get_current_user_dep),
 ):
     _require_workspace_member(db, workspace_id, current_user)
-    enforce_limit_or_raise(
-        db,
-        workspace_id=workspace_id,
-        resource_type="ai_requests_per_day",
-        detail="Limite diário de requisições de IA atingido. Faça upgrade do plano.",
-    )
 
     result = ai_service.generate_task_breakdown(
         db, workspace_id, title, objective, current_user.id

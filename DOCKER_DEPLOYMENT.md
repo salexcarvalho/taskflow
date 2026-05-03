@@ -1,213 +1,139 @@
-# TaskFlow Separated Docker Deployment Guide
+# Docker Deployment — TaskFlow
 
-## Overview
+Data de referência: **2026-05-02**.
 
-TaskFlow is now configured for **separated containerized deployment**:
-- **Backend**: FastAPI + PostgreSQL (runs in `backend/`)
-- **Frontend**: Vite + React (runs in `frontend/`)
-- **Shared Network**: `taskflow-network` for inter-service communication
+## Visão Geral
 
-## Prerequisites
+O stack completo (PostgreSQL + Backend FastAPI + Frontend React/Nginx) é gerenciado por um único `docker-compose` por ambiente. As imagens são buildadas diretamente na VPS — sem registro externo de imagens.
 
-- Docker & Docker Compose installed
-- Both `backend/` and `frontend/` directories present
-- `.env` files configured in both directories (see `.env.example`)
+| Arquivo | Ambiente | Porta Frontend | Porta Backend |
+|---|---|---|---|
+| `docker-compose.yml` | Desenvolvimento local | 3200 | 8090 |
+| `docker-compose.stg.yml` | Staging (VPS) | 3200 | 8090 |
+| `docker-compose.prod.yml` | Produção (VPS) | 80 | interno |
 
-## Deployment Steps
-
-### Step 1: Create Shared Network
-
-The network must exist BEFORE starting services.
+## Desenvolvimento Local
 
 ```bash
-cd /path/to/taskflow
-docker-compose -f docker-compose.network.yml up -d
+# Subir todo o stack
+docker compose up -d
+
+# Acompanhar logs
+docker compose logs -f
+
+# Rebuild após mudanças de código
+docker compose up -d --build
+
+# Parar tudo
+docker compose down
 ```
 
-This creates the `taskflow-network` bridge that both backend and frontend use.
+Acesse:
+- Frontend: `http://localhost:3200`
+- Backend / Swagger: `http://localhost:8090/docs`
+- MinIO Console: `http://localhost:9010`
 
-### Step 2: Start Backend (PostgreSQL + API)
+## Staging (VPS)
 
 ```bash
-cd backend/
-docker-compose up -d
-```
+# Primeiro deploy: clonar e configurar .env
+git clone -b staging https://github.com/salexcarvalho/taskflow /srv/planivus/staging
+cd /srv/planivus/staging
+# Criar backend/.env e frontend/.env (ver seção Variáveis de Ambiente)
 
-This starts:
-- **PostgreSQL** on port `5432` (exposed to host)
-- **FastAPI Backend** on port `8090` (exposed to host as `http://localhost:8090`)
-- Runs `alembic upgrade head` to initialize database schema
+# Subir o stack
+docker compose -p taskflow-stg -f docker-compose.stg.yml up -d --build
 
-**Health Check:**
-```bash
+# Verificar saúde
 curl http://localhost:8090/health
+docker compose -p taskflow-stg -f docker-compose.stg.yml ps
 ```
 
-### Step 3: Start Frontend (Vite + React)
+## Produção (VPS)
 
 ```bash
-cd frontend/
-docker-compose up -d
+git clone -b main https://github.com/salexcarvalho/taskflow /srv/planivus/production
+cd /srv/planivus/production
+# Criar backend/.env e frontend/.env
+
+docker compose -p taskflow-prod -f docker-compose.prod.yml up -d --build
 ```
 
-This starts:
-- **React Frontend** on port `3200` (exposed to host as `http://localhost:3200`)
-- VITE_API_URL defaults to `http://localhost:8090/api/v1`
+## Variáveis de Ambiente
 
-**Access Frontend:**
-Open `http://localhost:3200` in your browser.
-
-## Configuration
-
-### Backend Environment (backend/.env)
+### backend/.env
 
 ```env
-DATABASE_URL=postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
-SECRET_KEY=your-secret-key-here
+DATABASE_URL=postgresql+psycopg://taskflow:<SENHA>@postgres:5432/taskflow
+SECRET_KEY=<JWT_SECRET_LONGO>
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
 REFRESH_TOKEN_EXPIRE_DAYS=7
-BACKEND_CORS_ORIGINS=http://localhost:3200,http://127.0.0.1:3200,http://localhost:5173
+BACKEND_CORS_ORIGINS=http://<HOST>:3200
+DB_USER=taskflow
+DB_PASSWORD=<SENHA>
+DB_NAME=taskflow
+AUTO_INIT_DB=false
 ```
 
-### Frontend Environment (frontend/.env)
+> O `docker-compose.stg.yml` e `docker-compose.prod.yml` sobrescrevem `DATABASE_URL` automaticamente usando o hostname `postgres` (service name do Docker). O valor no `.env` é ignorado para essa variável.
+
+### frontend/.env
 
 ```env
-VITE_API_URL=http://localhost:8090/api/v1
+VITE_API_URL=http://<HOST>:8090/api/v1
 ```
 
-## Networking Details
+## Health Checks
 
-### Inter-Service Communication
+Todos os serviços têm health check configurado:
 
-Services communicate via the shared `taskflow-network`:
-- Frontend container → Backend container via `http://taskflow-backend:8000/api/v1` (internal)
-- Frontend browser → Backend via `http://localhost:8090/api/v1` (external)
+| Serviço | Endpoint | Intervalo |
+|---|---|---|
+| postgres | `pg_isready` | 5s |
+| backend | `GET /health` (HTTP 200) | 15s |
+| frontend | `GET /` (HTTP 200) | 30s |
+| minio (dev) | `GET /minio/health/live` | 15s |
 
-### Port Mapping
+O `backend` depende de `postgres: healthy`. O `frontend` depende de `backend: healthy`.
 
-| Service | Container Port | Host Port | Access |
-|---------|----------------|-----------|--------|
-| PostgreSQL | 5432 | 5432 | `localhost:5432` |
-| Backend (FastAPI) | 8000 | 8090 | `http://localhost:8090` |
-| Frontend (Vite) | 3000 | 3200 | `http://localhost:3200` |
+## Migrações
 
-## Stopping Services
+As migrações Alembic **não rodam automaticamente** no compose. Execute manualmente após o primeiro deploy ou após migrations novas:
 
 ```bash
-# Stop frontend
-cd frontend/ && docker-compose down
-
-# Stop backend
-cd backend/ && docker-compose down
-
-# Stop network (optional, networks don't consume resources when empty)
-docker-compose -f docker-compose.network.yml down
+docker compose -p taskflow-stg -f docker-compose.stg.yml exec backend alembic upgrade head
 ```
-
-## Viewing Logs
-
-```bash
-# Backend logs
-cd backend/ && docker-compose logs -f backend
-
-# Frontend logs
-cd frontend/ && docker-compose logs -f frontend
-
-# PostgreSQL logs
-cd backend/ && docker-compose logs -f postgres
-```
-
-## Database
-
-PostgreSQL is automatically initialized with:
-- Database: `taskflow`
-- User: `taskflow`
-- Password: `taskflow` (default, configure in `.env`)
-
-Migrations run automatically on backend startup via `alembic upgrade head`.
-
-## Production Deployment
-
-For production:
-
-1. Update `.env` with production values
-2. Use production-grade PostgreSQL (managed service recommended)
-3. Configure reverse proxy (Nginx/Caddy) for SSL/TLS
-4. Use `docker-compose.prod.yml` variant or adjust build args
-5. Implement proper secret management (Docker Secrets, Vault, etc.)
-6. Configure health checks and auto-restart policies
 
 ## Troubleshooting
 
-### Network Issues
+### Backend não conecta ao PostgreSQL
 
-If services can't communicate:
+Verifique se `DATABASE_URL` no `.env` usa `postgres` como host (não `localhost`). O compose de stg/prod já sobrescreve essa variável, mas confirme se o `.env` não está sendo usado diretamente.
+
+### Nginx: Permission denied em /var/cache/nginx
+
+O `Dockerfile.prod` do frontend já corrige as permissões. Se o erro persistir, rebuild:
 ```bash
-# Verify network exists
-docker network ls | grep taskflow-network
-
-# Inspect network
-docker network inspect taskflow-network
-
-# Ensure both compose files reference external: true
-grep -A2 "taskflow-network:" backend/docker-compose.yml
-grep -A2 "taskflow-network:" frontend/docker-compose.yml
+docker compose -p taskflow-stg -f docker-compose.stg.yml build --no-cache frontend
 ```
 
-### Database Connection Issues
+### Ver logs de um serviço
 
 ```bash
-# Check PostgreSQL status
-docker exec taskflow-postgres pg_isready -U taskflow
-
-# Connect to database
-docker exec -it taskflow-postgres psql -U taskflow -d taskflow
+docker compose -p taskflow-stg -f docker-compose.stg.yml logs -f backend
+docker compose -p taskflow-stg -f docker-compose.stg.yml logs -f frontend
 ```
 
-### Port Conflicts
-
-If ports are already in use:
-```bash
-# Change in backend/.env: DB_PORT=5433, BACKEND_PORT=8091
-# Change in frontend/.env or docker-compose: FRONTEND_PORT=3201
-```
-
-### Container Won't Start
+### Conectar ao banco
 
 ```bash
-# Check logs
-docker-compose logs
-
-# Verify images built correctly
-docker images | grep taskflow
-
-# Rebuild
-docker-compose build --no-cache
+docker compose -p taskflow-stg -f docker-compose.stg.yml exec postgres psql -U taskflow -d taskflow
 ```
 
-## File Structure
+## Próximos Passos (Futuro)
 
-```
-taskflow/
-├── docker-compose.network.yml      # Shared network definition
-├── backend/
-│   ├── docker-compose.yml          # Backend + PostgreSQL (external network)
-│   ├── .env                        # Backend configuration
-│   ├── Dockerfile                  # Backend image
-│   └── app/
-├── frontend/
-│   ├── docker-compose.yml          # Frontend only (external network)
-│   ├── .env                        # Frontend configuration
-│   ├── Dockerfile                  # Frontend image
-│   └── src/
-```
-
-## Next Steps
-
-1. ✅ Verify both docker-compose files use `external: true`
-2. ✅ Create shared network: `docker-compose -f docker-compose.network.yml up -d`
-3. ✅ Start backend: `cd backend && docker-compose up -d`
-4. ✅ Start frontend: `cd frontend && docker-compose up -d`
-5. ✅ Verify connectivity: `http://localhost:3200`
+- Publicação de imagens no GHCR para deploys sem rebuild na VPS.
+- Reverse proxy Nginx/Caddy com SSL/TLS automático (Let's Encrypt).
+- Volumes nomeados com backup automatizado.
 
