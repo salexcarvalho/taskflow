@@ -61,7 +61,17 @@ jobs:
             git pull --ff-only origin staging"
 
             cd "$ROOT_DIR"
-            docker compose -p taskflow-stg -f docker-compose.stg.yml up -d --build --remove-orphans
+            if ! docker compose -p taskflow-stg -f docker-compose.stg.yml up -d --build --remove-orphans; then
+              echo "Deploy failed. Current compose status:"
+              docker compose -p taskflow-stg -f docker-compose.stg.yml ps -a || true
+              echo "Backend logs:"
+              docker compose -p taskflow-stg -f docker-compose.stg.yml logs --tail=200 backend || true
+              echo "Postgres logs:"
+              docker compose -p taskflow-stg -f docker-compose.stg.yml logs --tail=120 postgres || true
+              echo "Frontend logs:"
+              docker compose -p taskflow-stg -f docker-compose.stg.yml logs --tail=120 frontend || true
+              exit 1
+            fi
             docker compose -p taskflow-stg -f docker-compose.stg.yml ps
 
             # Garante que o NPM (reverse proxy) esteja na rede do stack para resolver o container pelo nome
