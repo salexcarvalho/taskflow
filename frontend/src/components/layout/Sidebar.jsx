@@ -21,7 +21,7 @@ export default function Sidebar({
       <div className="flex h-16 items-center justify-between px-3 mt-2">
         <Link to="/dashboard" className="flex min-w-0 items-center gap-2">
           {brandLogo ? (
-            <img src={brandLogo} alt={systemName} className="ml-3 h-16 max-w-[11rem] rounded-lg object-contain" />
+            <img src={brandLogo} alt={systemName} className="ml-3 max-w-[11rem] rounded-lg object-contain" />
           ) : (
             !collapsed ? <span className="block truncate font-heading text-sm font-semibold text-slate-900">{brandName}</span> : null
           )}

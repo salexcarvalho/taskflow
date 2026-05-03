@@ -4,6 +4,13 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  img, video {
+    max-width: 100%;
+    height: 102px;
+  }
+}
+
 :root {
   color-scheme: light;
 
