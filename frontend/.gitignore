@@ -39,4 +39,4 @@ coverage/
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
-test-results/
+test-results/*
