@@ -5,7 +5,7 @@ export default function PricingHeader({ logo, systemName }) {
     <header className="sticky top-0 z-50 flex items-center justify-between px-6 lg:px-16 py-4" style={{ background: 'rgba(246,250,249,0.92)', backdropFilter: 'blur(12px)', borderBottom: '1px solid #d9e5e4' }}>
       <Link to="/" className="flex items-center gap-3 no-underline">
         {logo ? (
-          <img src={logo} alt={systemName} className="h-9 max-w-[11rem] object-contain" />
+          <img src={logo} alt={systemName} className="max-w-[11rem] object-contain" />
         ) : (
           <span className="font-heading text-xl font-extrabold tracking-tight" style={{ color: '#1b6969' }}>{systemName}</span>
         )}

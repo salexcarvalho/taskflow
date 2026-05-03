@@ -41,7 +41,7 @@ export default function PublicLegalPage() {
       >
         <Link to="/" className="flex items-center gap-3 no-underline">
           {logo ? (
-            <img src={logo} alt={systemName} className="h-9 max-w-[11rem] object-contain" />
+            <img src={logo} alt={systemName} className="max-w-[11rem] object-contain" />
           ) : (
             <span className="font-heading text-xl font-extrabold tracking-tight" style={{ color: '#1b6969' }}>{systemName}</span>
           )}
