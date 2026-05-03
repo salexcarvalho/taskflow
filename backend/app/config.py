@@ -55,3 +55,10 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+_INSECURE_DEFAULTS = {"dev-secret-key-change-in-production", "secret", "changeme", ""}
+if settings.APP_ENV == "production" and settings.SECRET_KEY in _INSECURE_DEFAULTS:
+    raise RuntimeError(
+        "SECRET_KEY must be set to a strong random value in production. "
+        "Generate one with: python3 -c \"import secrets; print(secrets.token_hex(32))\""
+    )
