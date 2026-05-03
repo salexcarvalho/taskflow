@@ -1,6 +1,8 @@
 # TaskFlow — Product Design Document (PDR)
 
-> Sistema de Gestão de Tarefas e Planejamento — Documento de Design de Produto v1.0
+> Sistema de Gestão de Tarefas MicroSaaS — Documento de Design de Produto
+
+Data de referência: **2026-05-02**
 
 ---
 
@@ -8,330 +10,208 @@
 
 ### 1.1 Definição do Problema
 
-Equipes pequenas e médias enfrentam difficulties na gestão de tarefas diárias. As soluções existentes no mercado (Jira, Asana, Trello) ou são excessivamente complexas para times de 2-50 pessoas, ou não oferecem recursos suficientes para planejamento estratégico e relatórios detalhados.
+Equipes pequenas e médias enfrentam dificuldades na gestão de tarefas diárias. As soluções existentes no mercado (Jira, Asana, Trello) ou são excessivamente complexas para times de 2–50 pessoas, ou não oferecem governança operacional adequada, multi-tenancy real e controle de permissões por recurso.
 
-### 1.2 Solução Proposta
+### 1.2 Solução
 
-O TaskFlow é um sistema web de gestão de tarefas que combina:
-- Board visual Kanban para acompanhamento operacional diário
-- Área de planejamento estratégico com vínculo a tarefas
-- Relatórios em PDF para gestão e prestação de contas
-- Interface leve, rápida e intuitiva sem curva de aprendizado íngreme
+TaskFlow é um task manager MicroSaaS multi-tenant com foco em execução diária, isolamento por workspace e governança operacional enxuta. Oferece:
 
-### 1.3 Objetivo Principal
+- Board visual Kanban com drag & drop
+- Planejamento estratégico vinculado a tarefas
+- Modo Foco com timer e registro de sessões
+- IA integrada (OpenRouter) para priorização, detecção de bloqueios e sugestão de próximas ações
+- RBAC granular por workspace (owner / admin / member / viewer)
+- Auditoria de ações críticas e inbox de notificações
+- Dashboard executivo com métricas de execução, foco e IA
+- Relatórios operacionais exportáveis
 
-Fornecer uma ferramenta de produtividade que permita controle total de tarefas sem configuração excessiva, com foco em simplicidade operacional e facilidade de manutenção.
+### 1.3 Branding
+
+O produto é comercializado sob o nome **Planivus**.
 
 ---
 
 ## 2. Análise de Mercado
 
-### 2.1 Concorrentes Diretos
+### 2.1 Concorrentes
 
 | Concorrente | Pontos Fortes | Pontos Fracos |
-|-------------|---------------|---------------|
-| Jira | Funcionalidade completa, ecossistema robusto | Configuração complexa, custo elevado, curva de aprendizado íngreme |
-| Asana | Interface intuitiva, boa colaboração | Recursos de planejamento limitados, preço médio |
-| Trello | Simplicidade, board Kanban nativo | Sem planejamento estratégico, relatórios básicos |
+|---|---|---|
+| Jira | Funcionalidade completa, ecossistema robusto | Configuração complexa, custo elevado, curva íngreme |
+| Asana | Interface intuitiva, boa colaboração | Recursos de planejamento limitados |
+| Trello | Simplicidade, Kanban nativo | Sem multi-tenancy, sem planejamento estratégico |
 | ClickUp | Multifuncional | Interface sobrecarregada, performance variável |
+| Linear | UX excelente, foco em engenharia | Sem modo foco, sem IA integrada, caro |
 
-### 2.2 Diferenciação do TaskFlow
+### 2.2 Diferenciação
 
-- **Leveza**: Sem microsserviços, sem configuração de servidor elaborada
-- **Planejamento integrado**: Vinculação direta de tarefas a planos estratégicos
-- **PDF server-side**: Relatórios gerados no backend com controle total de layout
-- **Custo zero de licença**: Código aberto, deploy em qualquer VPS
+- **Multi-tenancy real**: workspaces isolados com RBAC granular por recurso/ação
+- **Modo Foco**: timer integrado com registro de sessões e histórico
+- **IA governada por plano**: cotas por feature, budget por workspace
+- **Deploy simples**: Docker Compose em qualquer VPS, sem dependência de cloud
+- **Auditoria nativa**: trilha de auditoria em ações críticas desde o início
 
-### 2.3 Oportunidades de Mercado
+### 2.3 Oportunidades
 
-- Agências, consultorias e software houses pequenas com entregas por cliente
-- Startups B2B e pequenas empresas que precisam de controle sem overhead
-- Equipes de operações/implantação que precisam de relatórios simples
-- Times que querem sair de planilhas, Trello solto e WhatsApp sem adotar uma suite enterprise
+- Agências, consultorias e software houses com múltiplos clientes/workspaces
+- Startups B2B que precisam de controle sem overhead enterprise
+- Times que querem sair de planilhas e Trello sem adotar suite enterprise
+- Founders/solopreneurs que precisam de foco e planejamento integrados
 
 ---
 
 ## 3. Personas
 
-### 3.1 Persona Primária: Ana — Gestora de Operações/Entrega
+### 3.1 Ana — Gestora de Operações
 
-- **Idade**: 35 anos
-- **Perfil**: Coordena entregas em agência, consultoria ou software house pequena
-- **Dor principal**: "Preciso saber o que está atrasado e prestar contas sem montar relatório manual"
-- **Necessidade**: Ver projetos por cliente, distribuir tarefas, acompanhar gargalos e exportar relatório
+- **Perfil**: Coordena entregas em agência ou software house pequena
+- **Dor**: "Preciso saber o que está atrasado e prestar contas sem montar relatório manual"
+- **Necessidade**: Ver projetos por cliente, distribuir tarefas, acompanhar gargalos, exportar relatório
 - **Comportamento**: Alterna entre dashboard, Kanban, clientes e relatórios
 - **Meta**: Manter previsibilidade de entrega e visibilidade para cliente/diretoria
 
-### 3.2 Persona Secundária: João — Tech Lead/Founder Operacional
+### 3.2 João — Tech Lead / Founder Operacional
 
-- **Idade**: 32 anos
 - **Perfil**: Lidera time de 5 a 15 pessoas em startup ou software house
-- **Dor principal**: "Ferramentas grandes viram trabalho extra antes de ajudar"
+- **Dor**: "Ferramentas grandes viram trabalho extra antes de ajudar"
 - **Necessidade**: Criar tarefas rápido, mover board, acompanhar foco e priorizar o dia
 - **Comportamento**: Usa teclado, quer atalhos e telas objetivas
 - **Meta**: Entregar mais com menos reunião e menos configuração
 
-### 3.3 Persona Terciária: Maria — Product/Ops Manager
+### 3.3 Maria — Product / Ops Manager
 
-- **Idade**: 34 anos
-- **Perfil**: Gerencia prioridades, stakeholders e relatórios em empresa de 20 a 50 pessoas
-- **Dor principal**: "Preciso provar progresso sem depender de prints e planilhas"
+- **Perfil**: Gerencia prioridades, stakeholders e relatórios em empresa de 20–50 pessoas
+- **Dor**: "Preciso provar progresso sem depender de prints e planilhas"
 - **Necessidade**: Criar projetos, vincular tarefas, revisar métricas e controlar permissões
-- **Comportamento**: Gosta de dashboards visuais, filtros e exportação
 - **Meta**: Demonstrar valor entregue e planejar próximos ciclos
 
 ---
 
 ## 4. Jobs to Be Done
 
-### 4.1 Jobs Funcionais
-
-| Job | Contexto | Resultado Esperado |
-|-----|----------|-------------------|
-| Criar tarefa | Estou trabalhando em uma feature | Nova tarefa aparece no board |
-| Mover tarefa | Terminei uma tarefa | Arrastei para "Done", status atualizado |
-| Atribuir tarefa | Tenho uma task para um membro | Selecionei assignee, ele foi notificado |
-| Criar planejamento | Preciso planejar o Q2 | Plano criado com objetivos |
-| Vincular tarefa a plano | Esta task faz parte do Sprint Q2 | Task vinculada ao plano |
-| Exportar relatório | Preciso enviar progresso para diretoria | PDF baixado com filtros aplicados |
-
-### 4.2 Jobs Emocionais
-
-| Job | Emotion | Solução |
-|-----|---------|--------|
-| Ver progresso do time | Orgulho | Dashboard com métricas claras |
-| Não parecer desorganizado | Confiança | Board visual proof of work |
-| Ser eficiente | Satisfação | UI rápida, sem load times |
-| Entender o todo | Clareza | Planejamento mostra contexto |
-
-### 4.3 Jobs Sociais
-
-| Job | Contexto | Impacto |
-|-----|----------|---------|
-| Mostrar trabalho | Reunião de standup | Board visível para todos |
-| Delegar | Preciso passar tarefa | Atribuição clara |
-| Feedback | Terminei uma task | Notificação para reporter |
+| Job | Contexto | Resultado |
+|---|---|---|
+| Criar tarefa | Trabalhando em uma feature | Task aparece no board no workspace correto |
+| Mover tarefa no Kanban | Tarefa concluída | Status atualizado, coluna refletida |
+| Iniciar sessão de foco | Quero executar sem distração | Timer ativo, tarefa registrada |
+| Priorizar o dia com IA | Tenho muitas tarefas abertas | IA sugere top 3 com justificativa |
+| Ver tarefas bloqueadas | Reunião de sync | Dashboard mostra stuck tasks com dias em atraso |
+| Controlar permissões | Novo membro no workspace | Admin atribui papel, RBAC aplicado imediatamente |
+| Auditar uma ação | Algo mudou no workspace | Log de auditoria com ator, recurso e timestamp |
+| Exportar relatório | Prestação de contas | Relatório de execução filtrado por período |
 
 ---
 
 ## 5. Proposta de Valor
 
-### 5.1 Proposta de Valor Principal
+> TaskFlow entrega produtividade real com governança operacional enxuta. Board visual, planejamento, foco e IA — isolados por workspace, com permissões granulares e auditoria nativa.
 
-> TaskFlow entrega produtividade real sem configuração excessiva. Board visual, planejamento estruturado e relatórios em PDF — tudo em um sistema leve, rápido e fácil de manter.
-
-### 5.2 Pilares de Valor
-
-| Pilar | Descrição | Métrica |
-|-------|-----------|--------|
-| Simplicidade | Zero configuração, deploy em minutos | Tempo de setup < 30 min |
-| Leveza | Sistema rápido, sem recursos pesados | Load < 2s |
-| Funcionalidade | Board + Planejamento + PDF | Cobertura de features |
-| Manutenção | Código limpo, estrutura simples | LOC por featurer |
-
-### 5.3 Diferenciadores Competitivos
-
-1. **Planejamento integrado com tarefas**: Não existe em boards simples como Trello
-2. **PDF server-side**: Relatórios com controle total de layout, não limitada como tools
-3. **Monolítico mas escalável**: Cresce com o time, migração para PostgreSQL ready
+| Pilar | Descrição |
+|---|---|
+| Simplicidade | Deploy em Docker Compose, setup em minutos |
+| Multi-tenancy | Isolamento real por workspace desde o modelo de dados |
+| Foco | Timer integrado com histórico de sessões |
+| IA prática | Priorização, stuck detection e sugestão de próxima ação com budget controlado |
+| Governança | RBAC granular + auditoria de ações críticas |
 
 ---
 
-## 6. Product Scope
+## 6. Estado Atual das Features
 
-### 6.1 Escopo do MVP (v1.0)
-
-**Incluído:**
-- Autenticação (e-mail/senha, JWT)
-- CRUD completo de tarefas
-- Board Kanban com drag & drop
-- Área de planejamento com vínculo a tarefas
-- Exportação de relatórios em PDF com filtros
-- Dashboard com métricas básicas
-
-**Não Included (Future):**
-- Comentários em tarefas
-- Notificações em tempo real
-- Automações (webhooks, triggers)
--API pública
-- Integrações (Slack, GitHub)
-- Template de projetos
-
-### 6.2 Critérios de Pronto (Definition of Ready)
-
-Uma feature está pronta para release quando:
-- [ ] Implementada no backend com testes unitários
-- [ ] Implementada no frontend com Estados de loading/error
-- [ ] Documentação de API atualizada
-- [ ] Review de código realizada
-- [ ] Teste manual em ambiente local
-
-### 6.3 Critérios de Done (Definition of Done)
-
-Uma feature está completa quando:
-- [ ] Unit tests passando (>80% coverage)
-- [ ] Integration tests passando
-- [ ] Homologação em ambiente de staging
-- [ ] Documentação atualizada
-- [ ] Aprovada pelo Product Owner
+| Área | Status | Observação |
+|---|---|---|
+| Auth JWT (login / refresh / logout) | ✅ Implementado | Refresh token persistido em DB |
+| CRUD usuários (admin) | ✅ Implementado | `/users` com controle de admin |
+| Workspaces, membros, convites | ✅ Implementado | `/workspaces`, `/members`, `/invites` |
+| Multi-tenancy core | ✅ Implementado | `workspace_id` em boards, tasks, plans |
+| RBAC por recurso/ação | ✅ Implementado | `require_permission` + introspecção `/rbac/me` |
+| Transferência de ownership | ✅ Implementado | Protege último owner ativo |
+| Kanban board + drag & drop | ✅ Implementado | Colunas configuráveis, tarefas por coluna |
+| CRUD tarefas e planejamento | ✅ Implementado | `/tasks` e `/plans` funcionais |
+| Modo Foco | ✅ Implementado | Sessões persistidas, tela dedicada, atalhos |
+| Dashboard executivo | ✅ Implementado | Métricas de execução, foco, IA, atrasos |
+| Relatórios operacionais | ✅ Implementado | Execução, foco, IA |
+| IA OpenRouter | ✅ Implementado | Priorização, stuck, next action, breakdown, budget |
+| Audit logs | ✅ Implementado | Filtros avançados, paginação, gravação em ações críticas |
+| Notificações | ⚠️ Parcial | Inbox no frontend; worker de dispatch incompleto |
+| Billing / assinaturas | ⚠️ Parcial | Estrutura e planos prontos; sem gateway real |
+| Testes automatizados | ⚠️ Parcial | pytest backend (RBAC/policy); E2E básico com Playwright |
 
 ---
 
-## 7. User Stories
+## 7. Arquitetura Resumida
 
-### 7.1 Autenticação
+**Backend**: FastAPI monolítico modular (routers / services / models / schemas)
+- SQLAlchemy + Alembic, JWT access + refresh, RBAC central em `authorization_service`
+- PostgreSQL em produção, SQLite em dev
+- IA via OpenRouter (`ai_service.py`)
+- Worker de notificações assíncrono (asyncio, controlado por env var)
 
-| ID | User Story | Critério de Aceitação |
-|----|-----------|----------------------|
-| AUTH-01 | Como usuário, quero fazer login com e-mail e senha | Recebo access token válido por 8h |
-| AUTH-02 | Como usuário, quero manter a sessão ativa | Token refresh funciona por 7 dias |
-| AUTH-03 | Como admin, quero gerenciar usuários | Posso criar, editar, desativar usuários |
+**Frontend**: React 18 + Vite + TanStack Query + Tailwind CSS
+- Axios com header de workspace; React Hook Form + Zod; @dnd-kit para drag & drop
+- Dark mode; sidebar colapsável
 
-### 7.2 Board Kanban
-
-| ID | User Story | Critério de Aceitação |
-|----|-----------|----------------------|
-| BOARD-01 | Como usuário, quero visualizar o board | Colunas renderizadas com tarefas |
-| BOARD-02 | Como usuário, quero criar uma tarefa | Task aparece na coluna correta |
-| BOARD-03 | Como usuário, quiero mover tarefa com drag & drop | Column_id e position atualizados |
-| BOARD-04 | Como usuário, quero visualizar detalhes da tarefa | Modal abre com todos os campos |
-
-### 7.3 Planejamento
-
-| ID | User Story | Critério de Aceitação |
-|----|-----------|----------------------|
-| PLAN-01 | Como usuário, quero criar um plano | Plano salvo com status "draft" |
-| PLAN-02 | Como usuário, quero adicionar objetivos | Objetivos aparecem no detail |
-| PLAN-03 | Como usuário, quero vincular tarefas | Tugas vinculadas ao plano |
-| PLAN-04 | Como usuário, quero ver progresso % | Progress calculado em tempo real |
-
-### 7.4 Relatórios
-
-| ID | User Story | Critério de Aceitação |
-|----|-----------|----------------------|
-| REPORT-01 | Como usuário, quero filtrar por período | PDF contém apenas tarefas do período |
-| REPORT-02 | Como usuário, quiero filtrar por status | PDF segregado por status |
-| REPORT-03 | Como usuário, querer exportar PDF | Arquivo baixado automaticamente |
+**Infra**: Docker Compose por ambiente (`dev` / `stg` / `prod`)
+- Healthchecks em todos os serviços
+- Deploy por git pull via SSH (GitHub Actions)
 
 ---
 
-## 8. Métricas de Produto
+## 8. Modelo de Negócio
 
-### 8.1 North Star Metric
+### 8.1 Planos (estrutura preparada, gateway pendente)
 
-**Tempo Médio de Setup**: < 30 minutos do clone ao primeiro uso
+| Plano | Público-alvo | Diferencial |
+|---|---|---|
+| Free | Individual / teste | Workspace único, features básicas |
+| Pro | Times pequenos | Múltiplos workspaces, IA com cota maior |
+| Business | Empresas | RBAC avançado, auditoria completa, suporte |
 
-### 8.2 métricas de Engajamento
+### 8.2 Monetização Futura
 
-| Métrica | Target | Como Medir |
-|---------|--------|------------|
-| TASks criadas/dia/usuario | > 5 | Eventos de criação |
-| Movimentações no board | > 10/dia | Eventos de move |
-| Planos criados/mês | > 2 | Contagem mensal |
-| PDFs exportados/semana | > 3 | Contagem semanal |
-
-### 8.3 métricas de Retenção
-
-| Métrica | Target | Como Medir |
-|---------|--------|------------|
-| Day 1 Retention | > 60% | Usuários que voltam no dia 2 |
-| Day 7 Retention | > 40% | Usuários que voltam na semana |
-| Day 30 Retention | > 25% | Usuários que voltam no mês |
-
-### 8.4 métricas Técnicas
-
-| Métrica | Target | Como Medir |
-|---------|--------|------------|
-| API Response Time | < 200ms | P95 em produção |
-| Frontend Load Time | < 3s | Lighthouse score |
-| Uptime | > 99.5% | Monitoramento |
-| Error Rate | < 1% | Sentry |
+- Stripe / Pagar.me como gateway
+- Cotas de IA por plano com enforcement em tempo real
+- Entitlements por feature controlados em `plan_entitlements`
 
 ---
 
-## 9. Roadmap de Features
+## 9. Métricas de Produto
 
-### 9.1 Fase 1 — MVP Core (Semanas 1-4)
-
-- [ ] Autenticação completa
-- [ ] CRUD de tarefas
-- [ ] Board Kanban básico
-- [ ] Dashboard com métricas
-
-### 9.2 Fase 2 — Board Plus (Semanas 5-8)
-
-- [ ] Drag & drop completo
-- [ ] Colunas configuráveis
-- [ ] WIP limits
-- [ ] Filtros no board
-
-### 9.3 Fase 3 — Planejamento (Semanas 9-12)
-
-- [ ] Módulo de planos
-- [ ] Objetivos
-- [ ] Vínculo tarefa-plano
-- [ ] Progress tracking
-
-### 9.4 Fase 4 — Relatórios (Semanas 13-16)
-
-- [ ] 5 tipos de relatório
-- [ ] Filtros avançados
-- [ ] Exportação PDF
-- [ ] Agendamento (future)
-
-### 9.5 Fase 5 — Expansão (Semanas 17-20)
-
-- [ ] Comentários
-- [ ] Notificações
-- [ ] Automações
-- [ ] API pública
+| Métrica | Target |
+|---|---|
+| API Response Time (P95) | < 200ms |
+| Frontend Load Time | < 3s |
+| Uptime | > 99.5% |
+| Day 7 Retention | > 40% |
+| Tasks criadas / usuário / dia | > 5 |
+| Sessões de foco / usuário / semana | > 3 |
 
 ---
 
-## 10. Riscos e Mitigações
+## 10. Riscos
 
 | Risco | Probabilidade | Impacto | Mitigação |
-|-------|--------------|---------|----------|
-| Escopo muito grande | Alta | Alto | MVP estrito, feature freeze |
-| Performance SQLite | Média | Médio | Query optimization, indexes |
-| Complexidade drag & drop | Alta | Usar @dnd-kit bem testado |
-| Geração de PDF | Média | Alto | WeasyPrint com templates simples |
-| Manutenibilidade | Média | Alto | Estrutura limpa, testes |
+|---|---|---|---|
+| Gateway de pagamento não finalizado | Alta | Alto | Billing scaffolded; priorizar Fase 6 do roadmap |
+| Worker de notificações incompleto | Média | Médio | Infraestrutura ready; completar dispatch |
+| Ausência de testes E2E multi-tenant | Alta | Alto | Priorizar Fase 7 do roadmap |
+| Escalabilidade com SQLite em dev | Baixa | Baixo | PostgreSQL em staging/prod; migração validada |
 
 ---
 
-## 11. Orçamento e Recursos
+## 11. Roadmap Macro
 
-### 11.1 Recursos Necessários
+Veja [ROADMAP.md](./ROADMAP.md) para o detalhamento completo.
 
-| Recurso | Quantidade | Custo Estimado |
-|---------|------------|----------------|
-| Desenvolvedor Full-Stack | 1 | R$ 8.000/mês |
-| Servidor VPS | 1 | R$ 150/mês |
-| Domínio | 1 | R$ 50/ano |
-
-### 11.2 Estimativa de Esforço
-
-| Fase | Horas Totais |
-|------|-------------|
-| Fase 1 | 160h |
-| Fase 2 | 120h |
-| Fase 3 | 80h |
-| Fase 4 | 80h |
-| Total | 440h |
+| Fase | Descrição | Status |
+|---|---|---|
+| 1–3 | Multi-tenant, RBAC, Kanban, UX, qualidade | ✅ Concluído |
+| 4 | Operação SaaS (auditoria, RBAC hardening, notificações) | ⚠️ Parcial |
+| 4.5 | Infraestrutura de deploy (Docker, healthchecks, CI/CD) | ✅ Concluído |
+| 5 | IA governada por plano (entitlements, quotas, cache) | 🔲 Pendente |
+| 6 | Monetização real (gateway, webhooks, enforcement) | 🔲 Pendente |
+| 7 | Qualidade de produção (E2E, observabilidade, SSL) | 🔲 Pendente |
 
 ---
 
-## 12. Próximos Passos
-
-1. **Revisão de PDR**: Validar com stakeholder
-2. **Criação de SPECS**: Detalhar cada feature
-3. **Setup do projeto**: Repositório, CI/CD básico
-4. **Desenvolvimento da Fase 1**: Autenticação + CRUD
-5. **Testes de usabilidade**: Validar com personas
-
----
-
-> Documento aprovado para início de desenvolvimento.
-> Versão: 1.0
-> Data: Abril 2026
+> Versão: 2.0 — Atualizado para refletir o estado real do produto em produção.
