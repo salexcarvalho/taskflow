@@ -3,6 +3,7 @@ import asyncio
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db, SessionLocal
@@ -27,6 +28,7 @@ from app.routers import (
 )
 from app.mcp.server import router as mcp_router
 from app.services.bootstrap_service import ensure_default_admin
+from app.services.metrics_service import MetricsMiddleware, metrics
 from app.services.notification_service import process_outbox_batch
 
 
@@ -100,6 +102,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(MetricsMiddleware)
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
@@ -141,3 +144,8 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
+
+@app.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)
+def get_metrics():
+    return metrics.render_prometheus()

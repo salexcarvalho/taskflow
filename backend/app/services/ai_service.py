@@ -16,6 +16,14 @@ from app.models.ai import (
     WorkspaceAIUsageDaily,
 )
 from app.models.task import Task
+from app.services.ai_entitlement_service import (
+    complete_ai_request,
+    enforce_ai_entitlement_or_raise,
+    ensure_ai_feature_enabled_or_raise,
+    get_cached_response,
+    record_ai_request,
+    record_cached_hit,
+)
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -730,7 +738,45 @@ def generate_next_action(
     if not task:
         return {"error": "Tarefa não encontrada"}
 
+    input_hash = _hash_input(
+        {
+            "feature": "next_action",
+            "task_id": task.id,
+            "title": task.title,
+            "description": task.description or "",
+            "status": task.status,
+            "priority": task.priority,
+        }
+    )
+    ensure_ai_feature_enabled_or_raise(db, workspace_id=workspace_id, feature="next_action")
+    cached_response = get_cached_response(
+        db,
+        workspace_id=workspace_id,
+        feature="next_action",
+        input_hash=input_hash,
+    )
+    if cached_response:
+        record_cached_hit(
+            db,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            feature="next_action",
+            input_hash=input_hash,
+        )
+        db.commit()
+        return cached_response.payload_json
+
+    enforce_ai_entitlement_or_raise(db, workspace_id=workspace_id, feature="next_action")
+    ai_request = record_ai_request(
+        db,
+        workspace_id=workspace_id,
+        user_id=user_id,
+        feature="next_action",
+        input_hash=input_hash,
+    )
+
     if _is_hard_limit_reached(db, workspace_id):
+        complete_ai_request(db, request=ai_request, status_value="blocked_budget")
         log_ai_usage(
             db,
             workspace_id=workspace_id,
@@ -757,6 +803,7 @@ def generate_next_action(
     result = call_ai(db, system_prompt, user_prompt)
 
     if result.get("fallback"):
+        complete_ai_request(db, request=ai_request, status_value="error")
         log_ai_usage(
             db,
             workspace_id=workspace_id,
@@ -778,6 +825,19 @@ def generate_next_action(
     if not actions:
         actions = _fallback_next_actions(task.title)
 
+    payload = {"next_actions": actions}
+    complete_ai_request(
+        db,
+        request=ai_request,
+        status_value="success",
+        payload=payload,
+        provider=result.get("provider") or provider_config["provider"],
+        model=result.get("model") or provider_config.get("default_model") or "unknown",
+        prompt_tokens=result.get("prompt_tokens"),
+        completion_tokens=result.get("completion_tokens"),
+        estimated_cost_usd=result.get("estimated_cost_usd"),
+        latency_ms=result.get("latency_ms"),
+    )
     log_ai_usage(
         db,
         workspace_id=workspace_id,
@@ -792,7 +852,7 @@ def generate_next_action(
         user_id=user_id,
     )
 
-    return {"next_actions": actions}
+    return payload
 
 
 def generate_task_breakdown(
@@ -803,7 +863,42 @@ def generate_task_breakdown(
     user_id: Optional[int] = None,
 ) -> dict:
     provider_config = get_ai_provider_config(db)
+    input_hash = _hash_input(
+        {
+            "feature": "task_breakdown",
+            "title": str(title or "").strip(),
+            "objective": str(objective or "").strip(),
+        }
+    )
+    ensure_ai_feature_enabled_or_raise(db, workspace_id=workspace_id, feature="task_breakdown")
+    cached_response = get_cached_response(
+        db,
+        workspace_id=workspace_id,
+        feature="task_breakdown",
+        input_hash=input_hash,
+    )
+    if cached_response:
+        record_cached_hit(
+            db,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            feature="task_breakdown",
+            input_hash=input_hash,
+        )
+        db.commit()
+        return cached_response.payload_json
+
+    enforce_ai_entitlement_or_raise(db, workspace_id=workspace_id, feature="task_breakdown")
+    ai_request = record_ai_request(
+        db,
+        workspace_id=workspace_id,
+        user_id=user_id,
+        feature="task_breakdown",
+        input_hash=input_hash,
+    )
+
     if _is_hard_limit_reached(db, workspace_id):
+        complete_ai_request(db, request=ai_request, status_value="blocked_budget")
         log_ai_usage(
             db,
             workspace_id=workspace_id,
@@ -825,6 +920,7 @@ def generate_task_breakdown(
     result = call_ai(db, system_prompt, user_prompt)
 
     if result.get("fallback"):
+        complete_ai_request(db, request=ai_request, status_value="error")
         log_ai_usage(
             db,
             workspace_id=workspace_id,
@@ -846,6 +942,19 @@ def generate_task_breakdown(
     if not subtasks:
         subtasks = _fallback_subtasks(title, objective)
 
+    payload = {"subtasks": subtasks}
+    complete_ai_request(
+        db,
+        request=ai_request,
+        status_value="success",
+        payload=payload,
+        provider=result.get("provider") or provider_config["provider"],
+        model=result.get("model") or provider_config.get("default_model") or "unknown",
+        prompt_tokens=result.get("prompt_tokens"),
+        completion_tokens=result.get("completion_tokens"),
+        estimated_cost_usd=result.get("estimated_cost_usd"),
+        latency_ms=result.get("latency_ms"),
+    )
     log_ai_usage(
         db,
         workspace_id=workspace_id,
@@ -860,7 +969,7 @@ def generate_task_breakdown(
         user_id=user_id,
     )
 
-    return {"subtasks": subtasks}
+    return payload
 
 
 def get_workspace_budget(db: Session, workspace_id: int) -> dict:

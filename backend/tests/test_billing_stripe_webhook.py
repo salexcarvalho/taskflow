@@ -92,7 +92,7 @@ def test_webhook_checkout_completed_updates_subscription(db_session, monkeypatch
     }
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "construct_webhook_event",
         lambda payload, signature: event,
     )
@@ -142,7 +142,7 @@ def test_webhook_invoice_failed_blocks_subscription(db_session, monkeypatch):
     }
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "construct_webhook_event",
         lambda payload, signature: event,
     )
@@ -186,7 +186,7 @@ def test_webhook_duplicate_event_is_ignored(db_session, monkeypatch):
     }
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "construct_webhook_event",
         lambda payload, signature: event,
     )
@@ -272,7 +272,7 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
     captured_checkout = {}
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "create_checkout_session",
         lambda **kwargs: captured_checkout.update(kwargs) or {
             "checkout_url": "https://checkout.stripe.test/session_1",
@@ -305,7 +305,7 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
     assert checkout_event.amount_usd == 49.0
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "retrieve_subscription",
         lambda subscription_id: {
             "id": subscription_id,

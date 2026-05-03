@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.ai import WorkspaceAIUsageDaily
-from app.models.billing import WorkspacePlan
+from app.models.billing import SubscriptionLimit, WorkspacePlan
 from app.models.focus import FocusSession
 from app.models.task import Task
 from app.models.workspace import MemberStatus, WorkspaceInvitation, WorkspaceMember
@@ -130,3 +130,34 @@ def enforce_limit_or_raise(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail=detail,
         )
+
+
+def sync_subscription_limit(
+    db: Session,
+    *,
+    workspace_id: int,
+    resource_type: str,
+) -> SubscriptionLimit:
+    current_value = get_current_usage(db, workspace_id, resource_type)
+    limit_value = get_limit_value(db, workspace_id, resource_type)
+    row = (
+        db.query(SubscriptionLimit)
+        .filter(
+            SubscriptionLimit.workspace_id == workspace_id,
+            SubscriptionLimit.resource_type == resource_type,
+        )
+        .first()
+    )
+    if not row:
+        row = SubscriptionLimit(
+            workspace_id=workspace_id,
+            resource_type=resource_type,
+        )
+        db.add(row)
+
+    row.current_value = current_value
+    row.limit_value = limit_value
+    if resource_type.endswith("_per_day"):
+        row.reset_at = datetime.now(UTC).replace(hour=23, minute=59, second=59, microsecond=0)
+    db.flush()
+    return row

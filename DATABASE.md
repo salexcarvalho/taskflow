@@ -1,6 +1,6 @@
 # DATABASE — Estratégia de Modelagem e Evolução
 
-Data de referência: **2026-04-19**.
+Data de referência: **2026-05-03**.
 
 ## 1) Estado Atual (Real)
 
@@ -88,8 +88,24 @@ source venv/bin/activate
 PYTHONPATH=. DATABASE_URL=postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow python scripts/seed_test_data.py --reset
 ```
 
-## 7) Próximos Ajustes Recomendados
+## 7) Validação Oficial em PostgreSQL
+
+Use `scripts/validate-postgres.sh` para validar o fluxo de produção antes de deploy:
+
+```bash
+./scripts/validate-postgres.sh
+```
+
+O script sobe PostgreSQL/backend via Docker Compose, aplica `alembic upgrade head`, recria o seed técnico e roda o subset crítico de billing, IA governada por plano/cache e isolamento multi-tenant.
+
+Fluxo recomendado:
+1. Desenvolver localmente com SQLite quando for mais rápido.
+2. Antes de merge/deploy, executar a validação PostgreSQL.
+3. Corrigir diferenças de dialeto em migrations, JSON, datas, índices e constraints.
+4. Promover somente builds que passam no subset PostgreSQL.
+
+## 8) Próximos Ajustes Recomendados
 
 1. Remover uso de migrations com `create_all` no médio prazo e migrar para DDL explícito por revisão.
 2. Introduzir `DateTime(timezone=True)` progressivamente.
-3. Criar testes de migração (SQLite -> PostgreSQL) no pipeline.
+3. Conectar `scripts/validate-postgres.sh` ao pipeline de CI.

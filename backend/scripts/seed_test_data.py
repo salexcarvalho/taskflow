@@ -895,6 +895,14 @@ def seed_mock_data(db: Session, *, password: str, reset: bool) -> dict[str, obje
             message="A tarefa 'Desbloquear webhook de cobrança' segue bloqueada e precisa de decisão do owner.",
             notification_type="warning",
         )
+        ensure_notification(
+            db,
+            workspace_id=acme.id,
+            user_id=owner.id,
+            title="Fatura processada no ambiente de teste",
+            message="O evento invoice.paid seedado está disponível para validação da auditoria de billing.",
+            notification_type="info",
+        )
 
         db.commit()
         return {

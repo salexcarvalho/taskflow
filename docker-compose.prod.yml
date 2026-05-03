@@ -71,7 +71,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        - VITE_API_URL=${VITE_API_URL:-https://api.taskflow.com}
+        - VITE_API_URL=${VITE_API_URL:-}
     container_name: taskflow-frontend-prod
     depends_on:
       backend:
