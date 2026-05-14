@@ -453,3 +453,24 @@ def test_webhook_requires_signature_when_secret_is_configured(db_session, monkey
         )
 
     assert exc.value.status_code == 400
+
+
+def test_webhook_requires_secret_when_signature_validation_is_unavailable(db_session, monkeypatch):
+    monkeypatch.setattr(billing_router.stripe_service.settings, "STRIPE_WEBHOOK_SECRET", None)
+    monkeypatch.setattr(
+        billing_router.stripe_service.settings,
+        "STRIPE_ALLOW_INSECURE_WEBHOOKS",
+        False,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            billing_router.handle_stripe_webhook(
+                request=DummyRequest(body=b'{"id":"evt_1","type":"invoice.paid","data":{"object":{}}}'),
+                stripe_signature=None,
+                db=db_session,
+            )
+        )
+
+    assert exc.value.status_code == 400
+    assert "STRIPE_WEBHOOK_SECRET" in exc.value.detail
