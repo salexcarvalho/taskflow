@@ -10,7 +10,7 @@ INPUT=$(cat)
 _json() { printf '%s' "$INPUT" | python3 -c "$1" 2>/dev/null || echo ""; }
 
 TOOL_NAME=$(_json "import sys,json; print(json.load(sys.stdin).get('tool_name',''))")
-FILE_PATH=$(_json "import sys,json; print(json.load(sys.stdin).get('tool_input',{}).get('path',''))")
+FILE_PATH=$(_json "import sys,json; data=json.load(sys.stdin).get('tool_input',{}); print(data.get('file_path') or data.get('path') or '')")
 
 case "$TOOL_NAME" in
   Write|Edit|MultiEdit|str_replace_based_edit_tool) ;;

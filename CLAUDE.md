@@ -2,6 +2,19 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Shared AI Project Structure
+
+The repository now includes a standardized agent layer for persistent context and reusable automation assets.
+
+- `AGENTS.md` — cross-agent operating guide for the repository
+- `.ai/` — shared persistent context (`project`, `architecture`, `conventions`, `decisions`, `roadmap`, `context`)
+- `.claude/` — Claude-specific hooks, commands, settings, and reusable skills
+- `.codex/` — Codex-specific config, prompts, hooks, and skills
+- `agents/` — specialized domain agents
+- `specs/`, `prompts/`, `sessions/`, `results/`, `docs/` — reusable delivery and traceability surfaces
+
+When a task is non-trivial, read `.ai/project.md`, `.ai/architecture.md`, and `.ai/conventions.md` before expanding scope.
+
 ## Commands
 
 ### Backend

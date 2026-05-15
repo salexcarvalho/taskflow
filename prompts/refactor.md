@@ -1,0 +1,1 @@
+Refatore a area indicada preservando comportamento. Comece pelo ponto que realmente concentra a complexidade, aplique a menor mudanca reversivel, valide logo apos a primeira edicao e registre qualquer risco residual ou contrato alterado.

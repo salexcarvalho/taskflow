@@ -1,0 +1,1 @@
+Revise as mudancas com foco em bugs, regressao, seguranca, quebra de contrato e testes ausentes. Priorize findings por severidade, cite os arquivos relevantes, aponte o risco e proponha a menor validacao capaz de confirmar o problema.

@@ -1,0 +1,42 @@
+#:schema https://developers.openai.com/codex/config-schema.json
+
+model = "gpt-5.4"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+file_opener = "vscode"
+personality = "pragmatic"
+developer_instructions = """
+Read AGENTS.md and the .ai context files before non-trivial tasks.
+Preserve workspace_id isolation, backend-enforced authorization, and the documented validation flow.
+"""
+
+[features]
+hooks = true
+plugin_hooks = false
+
+[[hooks.SessionStart]]
+matcher = "startup|resume|clear"
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = '"$(git rev-parse --show-toplevel)/.codex/hooks/session_context.sh"'
+timeout = 10
+statusMessage = "Loading TaskFlow context"
+
+[[hooks.PreToolUse]]
+matcher = "Bash"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = '"$(git rev-parse --show-toplevel)/.codex/hooks/pre_tool_use_guard.sh"'
+timeout = 10
+statusMessage = "Checking shell policy"
+
+[[hooks.PostToolUse]]
+matcher = "Edit|Write|apply_patch"
+
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = '"$(git rev-parse --show-toplevel)/.codex/hooks/post_tool_use_review.sh"'
+timeout = 20
+statusMessage = "Reviewing changed files"
