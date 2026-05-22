@@ -28,7 +28,9 @@ htmlcov/
 coverage/
 node_modules/
 dist/
+dist_old/
 build/
+frontend/dist_old/
 frontend/playwright-report/
 frontend/test-results/
 backups/
