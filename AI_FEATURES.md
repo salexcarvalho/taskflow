@@ -1,24 +1,24 @@
 # AI_FEATURES — IA Útil com OpenRouter
 
-Data de referência: **2026-04-19**.
+Data de referência: **2026-05-22** (auditoria — ver `AUDIT-REPORT.md` §5.4).
 
-## 1) Estado Atual (Real)
+## 1) Estado Atual (Real, com evidência)
 
-Implementado:
+Implementado (em `backend/app/services/ai_service.py` e `backend/app/routers/ai.py`):
 - provider padrão: **OpenRouter**
 - health check e configuração (`/ai/health`, `/ai/config`)
 - priorização local (`/ai/priorities/today`)
 - detecção de tarefas travadas (`/ai/tasks/stuck`)
 - próxima ação (`/ai/next-action`) com fallback local
 - quebra de tarefas (`/ai/task-breakdown`) com fallback local
-- orçamento por workspace (`/ai/budget`, `/ai/budget/limits`)
+- orçamento por workspace (`/ai/budget`, `/ai/budget/limits`) — tabelas `workspace_ai_budgets`, `workspace_ai_usage_daily`
 - logs de uso/custo/latência (`ai_usage_logs`, `/ai/usage`, observability)
 - bloqueio por hard limit de orçamento
+- **Cache persistente por `input_hash`** — migration `backend/migrations/versions/20260503_0017_ai_entitlements_requests_responses.py`, coberto por `backend/tests/test_ai_entitlements_cache.py`
 
 Parcial:
-- governança avançada por plano (feature entitlement de IA) ainda não conectada ponta a ponta
-- redaction avançada de payload sensível ainda não consolidada
-- cache persistente por `input_hash` ainda não implementado
+- governança avançada por plano (`PlanAIEntitlement` em `backend/app/models/ai.py` + `ai_entitlement_service.py`) — gating em rotas existe; conectar enforcement completo (cobertura E2E) é P2
+- redaction avançada de payload sensível antes do envio — pendente (P1.6 em `BACKLOG.md`)
 
 ## 2) Princípios Mantidos
 

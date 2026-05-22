@@ -1,0 +1,1 @@
+Gere testes para o fluxo indicado priorizando comportamento observavel, auth, RBAC, tenantizacao e regressao. Escolha o menor nivel de teste que cubra o risco real e evite mocks excessivos.

@@ -31,7 +31,7 @@ from app.services.task_service import (
     delete_task,
     get_task_history,
 )
-from app.services.plan_limit_service import enforce_limit_or_raise
+from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -100,6 +100,7 @@ def create_new_task(
             detail="Board legado sem workspace_id. Migração de tenant pendente para este board.",
         )
     require_permission(db, current_user, board.workspace_id, "task", "create")
+    require_active_subscription(db, workspace_id=board.workspace_id)
     enforce_limit_or_raise(
         db,
         workspace_id=board.workspace_id,

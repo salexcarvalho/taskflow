@@ -1,6 +1,19 @@
 # ROADMAP — Execução e Próximos Passos
 
-Data de referência: **2026-05-02**.
+Data de referência: **2026-05-22** (auditoria sênior — ver `AUDIT-REPORT.md` §4.3 para status real por fase).
+
+> **Observação 2026-05-22:** Este documento contém duplicação interna (mesmas fases listadas duas vezes). Pendência registrada como item P2.2 em `BACKLOG.md`. Status real consolidado:
+>
+> | Fase | Declarado | Real | Evidência |
+> |---|---|---|---|
+> | 1 Multi-tenant + RBAC | Concluída | ✅ | migration `0003`, `authorization_service.py` |
+> | 2 Contrato Front/Back | Concluída | ✅ | tenant header em axios, BoardPage funcional |
+> | 3 Qualidade + docs | Concluída | ✅ | 233 testes pytest + 57 Vitest passam |
+> | 4 Operação SaaS | Parcial | 🟡 | audit completo; notificações dispatch incompleto |
+> | 4.5 Infra deploy | Concluída | ✅ | compose stg/prod + workflows SSH |
+> | 5 IA por plano | Futura | 🟡 **adiantada** | `PlanAIEntitlement` + cache `input_hash` migration `0017` já em produção |
+> | 6 Monetização real | Futura | 🟡 **adiantada** | scaffolding Stripe completo (`stripe_service.py`, webhook, idempotência `BillingEvent.external_event_id`) |
+> | 7 Qualidade produção | Futura | ⏳ | sem observabilidade, sem reverse proxy SSL |
 
 ## Fases Executadas
 

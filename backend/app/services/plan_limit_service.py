@@ -10,6 +10,9 @@ from app.models.focus import FocusSession
 from app.models.task import Task
 from app.models.workspace import MemberStatus, WorkspaceInvitation, WorkspaceMember
 
+BLOCKING_SUBSCRIPTION_STATUSES = {"past_due", "unpaid", "cancelled", "canceled", "incomplete_expired"}
+
+
 PLAN_LIMITS = {
     "free": {
         "members": 3,
@@ -111,6 +114,46 @@ def get_current_usage(db: Session, workspace_id: int, resource_type: str) -> int
         return usage.total_requests if usage else 0
 
     return 0
+
+
+def require_active_subscription(
+    db: Session,
+    *,
+    workspace_id: int,
+) -> None:
+    """Bloqueia criacao de recursos quando a assinatura esta em mora.
+
+    Politica (gate suave): retorna HTTP 402 quando o `WorkspacePlan`
+    do workspace tem `is_blocked=1` ou `status` em `BLOCKING_SUBSCRIPTION_STATUSES`.
+    Workspaces sem assinatura (free puro) e workspaces com status `active`/`trialing`
+    passam livremente. Read e operacoes destrutivas (update/delete) nao sao
+    bloqueadas por esta funcao — apenas criacao de novos recursos pagos.
+
+    Aplicacao: chamada explicitamente nos handlers POST das rotas tenantizadas
+    (boards, tasks, plans, projects, clients, focus, ai). Rotas de billing
+    nunca chamam esta funcao (usuario precisa conseguir pagar para destravar).
+    """
+    subscription = (
+        db.query(WorkspacePlan)
+        .filter(WorkspacePlan.workspace_id == workspace_id)
+        .first()
+    )
+    if not subscription:
+        return
+
+    is_blocked = bool(subscription.is_blocked)
+    normalized_status = str(subscription.status or "").lower()
+    if not is_blocked and normalized_status not in BLOCKING_SUBSCRIPTION_STATUSES:
+        return
+
+    reason = subscription.blocked_reason or normalized_status or "subscription_blocked"
+    raise HTTPException(
+        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+        detail=(
+            "Assinatura do workspace bloqueada para novas operacoes. "
+            f"Motivo: {reason}. Regularize o pagamento em /settings/billing."
+        ),
+    )
 
 
 def enforce_limit_or_raise(

@@ -1,7 +1,19 @@
 .worktrees/
 tmp-test-screenshots/
+# Env files — todos os formatos comuns são bloqueados, exceto *.example.
+# Reforço defensivo: variantes específicas (pdr, local, production) listadas
+# explicitamente para deixar a intenção clara, embora .env.* já as cubra.
 .env
 .env.*
+.env.local
+.env.development
+.env.staging
+.env.production
+.env.pdr
+**/.env
+**/.env.*
+**/.env.local
+**/.env.production
 !.env.example
 !.env.*.example
 !**/.env.example
@@ -16,7 +28,9 @@ htmlcov/
 coverage/
 node_modules/
 dist/
+dist_old/
 build/
+frontend/dist_old/
 frontend/playwright-report/
 frontend/test-results/
 backups/

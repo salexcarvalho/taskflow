@@ -1,0 +1,1 @@
+Investigue o bug sem assumir a causa. Formule uma hipotese falsificavel, encontre o ponto controlador do comportamento, corrija a causa raiz, valide com o teste mais estreito possivel e registre a lacuna restante se nao houver cobertura automatizada.

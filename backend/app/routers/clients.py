@@ -12,6 +12,7 @@ from app.services.authorization_service import (
     require_permission,
     resolve_workspace_id,
 )
+from app.services.plan_limit_service import require_active_subscription
 
 DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user_dep)]
@@ -57,6 +58,7 @@ def create_client(
 ):
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "client", "create")
+    require_active_subscription(db, workspace_id=resolved_workspace_id)
 
     client = Client(workspace_id=resolved_workspace_id, **client_data.model_dump())
     db.add(client)

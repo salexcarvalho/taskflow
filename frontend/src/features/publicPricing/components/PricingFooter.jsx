@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { mailto, SUPPORT_EMAIL } from '../../../lib/branding'
+import CookiePreferencesLink from '../../../components/consent/CookiePreferencesLink'
 
 export default function PricingFooter({ logo, systemName }) {
   return (
@@ -16,6 +17,7 @@ export default function PricingFooter({ logo, systemName }) {
       <div className="flex items-center gap-6">
         <Link to="/privacy" className="hover:underline" style={{ color: 'inherit' }}>Privacidade</Link>
         <Link to="/terms" className="hover:underline" style={{ color: 'inherit' }}>Termos de Uso</Link>
+        <CookiePreferencesLink style={{ color: 'inherit' }} />
         <a href={mailto(SUPPORT_EMAIL)} className="hover:underline" style={{ color: 'inherit' }}>Suporte</a>
         <Link to="/login" className="hover:underline" style={{ color: 'inherit' }}>Login</Link>
       </div>

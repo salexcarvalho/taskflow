@@ -1,0 +1,1 @@
+Prepare uma revisao de release cobrindo mudancas funcionais, riscos de deploy, migrations, variaveis de ambiente, testes executados, rollback e pendencias operacionais. Destaque tudo que exige confirmacao humana antes de publicar.

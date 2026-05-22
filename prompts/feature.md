@@ -1,0 +1,1 @@
+Implemente a feature a partir da spec indicada. Divida backend, frontend, dados, seguranca e docs no menor slice funcional possivel. Nao pule validacao. Se houver lacunas de escopo, registre-as antes de expandir a implementacao.

@@ -13,6 +13,7 @@ from app.services.authorization_service import (
     require_permission,
     resolve_workspace_id,
 )
+from app.services.plan_limit_service import require_active_subscription
 from app.services.task_service import resolve_board_column_status
 
 router = APIRouter(prefix="/boards", tags=["boards"])
@@ -70,6 +71,7 @@ def create_board(
 ):
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "board", "create")
+    require_active_subscription(db, workspace_id=resolved_workspace_id)
 
     board = Board(
         name=board_data.name,

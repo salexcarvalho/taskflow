@@ -84,10 +84,12 @@ VITE_API_URL=http://<VPS_HOST>:8090/api/v1
 
 ## Checklist Rápido para Staging
 
-- [ ] Criar secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_PASSPHRASE`, `VPS_PORT`, `VPS_SSH_FINGERPRINT_ECDSA`.
-- [ ] Criar environment `staging` em Settings → Environments.
-- [ ] Clonar repositório na VPS: `git clone -b staging https://github.com/salexcarvalho/taskflow /srv/planivus/staging`.
-- [ ] Criar `/srv/planivus/staging/backend/.env` e `frontend/.env` na VPS.
+> Workflows (`deploy-staging.yml`, `deploy-prod.yml`) e estrutura `docker-compose.stg.yml` / `docker-compose.prod.yml` já estão prontos no repositório (verificado em auditoria 2026-05-22, ver `AUDIT-REPORT.md` §5.9). Os checkboxes abaixo dependem de provisionamento manual no GitHub/VPS e não podem ser executados automaticamente.
+
+- [ ] Criar secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_PASSPHRASE`, `VPS_PORT`, `VPS_SSH_FINGERPRINT_ECDSA` _(ação manual no GitHub)_.
+- [ ] Criar environment `staging` em Settings → Environments _(ação manual no GitHub)_.
+- [ ] Clonar repositório na VPS: `git clone -b staging https://github.com/salexcarvalho/taskflow /srv/planivus/staging` _(ação manual na VPS)_.
+- [ ] Criar `/srv/planivus/staging/backend/.env` e `frontend/.env` na VPS com `SECRET_KEY` forte (não usar placeholder — backend recusa subir com `dev-secret-key-change-in-production` em `APP_ENV=production`, ver `backend/app/config.py`) e `STRIPE_ALLOW_INSECURE_WEBHOOKS=false` _(ação manual na VPS)_.
 - [ ] Disparar deploy via `workflow_dispatch` ou merge em `staging`.
 - [ ] Confirmar health: `curl http://<VPS_HOST>:8090/health`.
 - [ ] Confirmar frontend: `http://<VPS_HOST>:3200`.
