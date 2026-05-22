@@ -7,6 +7,7 @@ import * as billingApi from '../api/billing'
 import { normalizePlanCatalog } from '../lib/planCatalog'
 import { SALES_EMAIL, formatSystemVersion, mailto } from '../lib/branding'
 import OnboardingPlanCard from '../features/billing/components/OnboardingPlanCard'
+import CookiePreferencesLink from '../components/consent/CookiePreferencesLink'
 
 export default function OnboardingPlansPage() {
   const [feedback, setFeedback] = useState('')
@@ -170,6 +171,8 @@ export default function OnboardingPlansPage() {
         <span className="mr-4 cursor-pointer hover:underline">POLÍTICA DE PRIVACIDADE</span>
         <span className="mr-4">•</span>
         <span className="mr-4 cursor-pointer hover:underline">TERMOS DE SERVIÇO</span>
+        <span className="mr-4">•</span>
+        <CookiePreferencesLink className="mr-4 cursor-pointer" />
         <span className="mr-4">•</span>
         <span>© {new Date().getFullYear()} {systemName.toUpperCase()}</span>
       </footer>
