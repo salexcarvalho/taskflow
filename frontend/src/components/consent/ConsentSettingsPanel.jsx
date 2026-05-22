@@ -69,7 +69,6 @@ export default function ConsentSettingsPanel({ onBack }) {
           >
             Preferências de Cookies
           </h2>
-          <span aria-hidden="true" className="text-xl opacity-25">🍪</span>
         </div>
 
         <p className="mb-5 text-xs text-[color:var(--text-muted)]">
@@ -104,18 +103,18 @@ export default function ConsentSettingsPanel({ onBack }) {
                 disabled={meta.required}
                 onClick={() => toggle(key)}
                 className={[
-                  'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-primary-dark)] focus-visible:ring-offset-1',
+                  'relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2',
                   meta.required
-                    ? 'cursor-not-allowed bg-slate-300'
+                    ? 'cursor-not-allowed bg-slate-200'
                     : categories[key]
-                      ? 'bg-teal-600'
-                      : 'bg-slate-300',
+                      ? 'bg-blue-600'
+                      : 'bg-slate-300 hover:bg-slate-400',
                 ].join(' ')}
               >
                 <span
                   className={[
-                    'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                    categories[key] ? 'translate-x-4' : 'translate-x-0.5',
+                    'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200',
+                    categories[key] ? 'translate-x-5' : 'translate-x-0.5',
                   ].join(' ')}
                 />
               </button>

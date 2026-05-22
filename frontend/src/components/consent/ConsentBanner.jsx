@@ -38,9 +38,6 @@ export default function ConsentBanner() {
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 lg:px-8">
         {/* Text */}
         <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-          <span className="mt-0.5 shrink-0 text-xl sm:mt-0" aria-hidden="true">
-            🍪
-          </span>
           <div>
             <p
               id="consent-banner-title"
@@ -61,13 +58,6 @@ export default function ConsentBanner() {
               </a>
             </p>
           </div>
-          {/* Icon on the right — requested via "Insira um ícone a direita" */}
-          <span
-            className="ml-auto hidden shrink-0 text-2xl opacity-20 sm:block"
-            aria-hidden="true"
-          >
-            🔒
-          </span>
         </div>
 
         {/* Actions */}
