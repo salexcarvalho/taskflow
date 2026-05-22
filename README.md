@@ -2,24 +2,24 @@
 
 TaskFlow é um task manager para MicroSaaS com foco em execução diária, tenantização por workspace e governança operacional enxuta. A marca user-facing em frontend/deploy é **Planivus**.
 
-Data de revisão técnica: **2026-05-22** (ver `AUDIT-REPORT.md` para auditoria sênior completa e `BACKLOG.md` para priorização P0/P1/P2/P3).
+Data de revisão técnica: **2026-05-22** (ver `docs/audits/2026-05-22-senior-audit.md` para a auditoria sênior completa e `docs/planning/backlog.md` para a priorização P0/P1/P2/P3).
 
 ## Como Validar Localmente
 
 ```bash
 # Backend (FastAPI)
 cd backend && source venv/bin/activate
-PYTHONPATH=. rtk pytest -q                # esperado: 233 passing
-rtk ruff check app tests                  # 25 issues triviais auto-fixáveis
+PYTHONPATH=. pytest -q --cov=app --cov-report=term --cov-report=xml
+ruff check app tests
 
 # Frontend (React/Vite)
 cd frontend
-rtk npm run lint                          # esperado: 0 warnings
-rtk npm run test -- --run                 # esperado: 57 passing
-rtk npm run build
+npm run lint
+npm run test:coverage
+npm run build
 
 # Stack completo
-docker-compose up --build                 # backend + postgres + frontend + minio
+docker compose up --build                 # backend + postgres + frontend + minio
 ```
 
 Antes de subir staging/prod, gere uma `SECRET_KEY` forte:
@@ -43,7 +43,7 @@ O backend recusa subir em `APP_ENV=production` com `SECRET_KEY` placeholder ou `
 | CRUD tarefas e planejamento | Implementado | `/tasks` e `/plans` funcionais |
 | Modo Foco | Implementado (com pendências) | sessões persistidas + tela dedicada |
 | IA OpenRouter | Implementado (com pendências) | prioridades, stuck, next action, breakdown, budget |
-| Billing por plano | Parcial | estrutura pronta, sem gateway real |
+| Billing por plano | Parcial | checkout, portal e webhook Stripe existem; falta validacao operacional completa |
 | Audit logs | Implementado (consulta + gravação em ações críticas de workspace) | `/audit/logs` + `audit_service` |
 | Notificações | Parcial | models existem; operação completa pendente |
 | Migrations Alembic | Implementado (inicial) | revisões 0001, 0002, 0003 |
@@ -67,19 +67,14 @@ O backend recusa subir em `APP_ENV=production` com `SECRET_KEY` placeholder ou `
    - ampliação de testes RBAC
    - documentação técnica atualizada
 
-## Documentação
+## Documentacao
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md)
-- [ROADMAP.md](./ROADMAP.md)
-- [FEATURES.md](./FEATURES.md)
-- [PERMISSIONS.md](./PERMISSIONS.md)
-- [FOCUS_MODE.md](./FOCUS_MODE.md)
-- [AI_FEATURES.md](./AI_FEATURES.md)
-- [DATABASE.md](./DATABASE.md)
-- [MCP.md](./MCP.md)
-- [MCP_AUDIT.md](./MCP_AUDIT.md)
-- [CICD_STAGING.md](./CICD_STAGING.md)
-- [ICP.md](./ICP.md)
+- [docs/README.md](./docs/README.md) centraliza a documentacao viva
+- [docs/features/feature-status.md](./docs/features/feature-status.md) resume o estado implementado, parcial e ausente
+- [docs/planning/roadmap.md](./docs/planning/roadmap.md) mostra a sequencia atual de fases
+- [docs/planning/backlog.md](./docs/planning/backlog.md) concentra pendencias acionaveis
+- [docs/audits/2026-05-22-senior-audit.md](./docs/audits/2026-05-22-senior-audit.md) guarda a auditoria tecnica de 2026-05-22
+- [docs/archive/README.md](./docs/archive/README.md) preserva material historico e legado
 
 ## Seeders de Teste
 
@@ -168,7 +163,7 @@ O deploy é feito por **git pull na VPS** — sem publicação de imagens em GHC
 
 Secrets necessários: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_PASSPHRASE`, `VPS_PORT`, `VPS_SSH_FINGERPRINT_ECDSA`.
 
-Veja o guia completo em [CICD_STAGING.md](./CICD_STAGING.md) e [DOCKER_DEPLOYMENT.md](./DOCKER_DEPLOYMENT.md).
+Veja o guia completo em [docs/development/ci-cd-staging.md](./docs/development/ci-cd-staging.md) e [docs/development/docker-deployment.md](./docs/development/docker-deployment.md).
 
 ## Próximo Marco
 

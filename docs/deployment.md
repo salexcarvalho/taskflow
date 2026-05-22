@@ -2,8 +2,8 @@
 
 ## Referencias canonicas
 
-- `CICD_STAGING.md`
-- `DOCKER_DEPLOYMENT.md`
+- `docs/development/ci-cd-staging.md`
+- `docs/development/docker-deployment.md`
 - `.github/workflows/`
 
 ## Ambientes
@@ -15,3 +15,8 @@
 ## Regra operacional
 
 Nenhum deploy, rollback ou migration deve ser executado automaticamente sem confirmacao humana.
+
+## Observacoes
+
+- o fluxo atual principal e deploy por SSH com `git pull` + `docker compose up --build`
+- `.github/workflows/cd.yml` publica imagens no GHCR, mas nao e o caminho primario usado hoje

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import CookiePreferencesLink from '../consent/CookiePreferencesLink'
 import { isActivePath, navGroups } from './layoutNavigation'
 
 export default function Sidebar({
@@ -108,6 +109,13 @@ export default function Sidebar({
           </div>
         ) : null}
       </nav>
+
+      <div className="border-t border-[color:var(--border)] px-4 py-3">
+        <CookiePreferencesLink
+          iconOnly={collapsed}
+          className={`text-xs text-slate-400 hover:text-slate-600 ${collapsed ? 'mx-auto flex justify-center text-base' : ''}`}
+        />
+      </div>
     </aside>
   )
 }

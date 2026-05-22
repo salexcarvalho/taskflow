@@ -84,7 +84,7 @@ VITE_API_URL=http://<VPS_HOST>:8090/api/v1
 
 ## Checklist Rápido para Staging
 
-> Workflows (`deploy-staging.yml`, `deploy-prod.yml`) e estrutura `docker-compose.stg.yml` / `docker-compose.prod.yml` já estão prontos no repositório (verificado em auditoria 2026-05-22, ver `AUDIT-REPORT.md` §5.9). Os checkboxes abaixo dependem de provisionamento manual no GitHub/VPS e não podem ser executados automaticamente.
+> Workflows (`deploy-staging.yml`, `deploy-prod.yml`) e estrutura `docker-compose.stg.yml` / `docker-compose.prod.yml` já estão prontos no repositório (verificado em auditoria 2026-05-22, ver `docs/audits/2026-05-22-senior-audit.md` §5.9). Os checkboxes abaixo dependem de provisionamento manual no GitHub/VPS e não podem ser executados automaticamente.
 
 - [ ] Criar secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_PASSPHRASE`, `VPS_PORT`, `VPS_SSH_FINGERPRINT_ECDSA` _(ação manual no GitHub)_.
 - [ ] Criar environment `staging` em Settings → Environments _(ação manual no GitHub)_.
@@ -100,4 +100,3 @@ VITE_API_URL=http://<VPS_HOST>:8090/api/v1
 - Integração com Portainer ou Coolify para gestão visual de contêineres.
 - Smoke tests automatizados pós-deploy no workflow.
 - Notificação de resultado no Discord/Slack.
-

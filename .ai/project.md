@@ -27,7 +27,7 @@
 - Backend MCP stdio: `backend/mcp_server.py`
 - Frontend SPA: `frontend/src/main.*`
 - Root compose: `docker-compose.yml`
-- Docs tecnicas legadas: `README.md`, `ARCHITECTURE.md`, `PERMISSIONS.md`, `MCP.md`, `DOCKER_DEPLOYMENT.md`, `CICD_STAGING.md`
+- Docs tecnicas organizadas: `docs/README.md`, `docs/development/`, `docs/features/`, `docs/planning/`, `docs/audits/`
 
 ## Areas criticas
 

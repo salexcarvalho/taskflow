@@ -23,9 +23,9 @@
 ## Riscos atuais conhecidos
 
 - Segredos e credenciais de desenvolvimento previsiveis em exemplos e compose.
-- `STRIPE_ALLOW_INSECURE_WEBHOOKS` habilitado por default no backend.
 - Billing e notificacoes ainda nao fecham o ciclo completo.
-- Existem docs legadas na raiz; a estrutura nova deve conviver sem perder rastreabilidade.
+- A documentacao tecnica ativa foi consolidada em `docs/`; preserve links e rastreabilidade ao reorganizar.
+- Refresh tokens ainda sao persistidos sem hash no banco.
 
 ## Regra de ouro
 

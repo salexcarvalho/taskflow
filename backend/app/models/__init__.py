@@ -29,6 +29,7 @@ from app.models.billing import (
 )
 from app.models.client import Client
 from app.models.favorite import WorkspaceFavorite
+from app.models.legal import LegalDocument, UserLegalAcceptance
 
 __all__ = [
     "User",
@@ -66,4 +67,6 @@ __all__ = [
     "SubscriptionLimit",
     "Client",
     "WorkspaceFavorite",
+    "LegalDocument",
+    "UserLegalAcceptance",
 ]

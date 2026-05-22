@@ -8,7 +8,7 @@ Avaliar decisoes de estrutura, modularizacao, fronteiras, acoplamento e impacto 
 
 - `.ai/architecture.md`
 - `.ai/decisions.md`
-- `ARCHITECTURE.md`
+- `docs/development/architecture-reference.md`
 
 ## Entregas esperadas
 

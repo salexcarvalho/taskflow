@@ -9,8 +9,8 @@ Projetar, revisar e alterar o backend FastAPI sem violar auth, RBAC, tenantizaca
 - `.ai/project.md`
 - `.ai/architecture.md`
 - `.ai/conventions.md`
-- `PERMISSIONS.md`
-- `MCP.md` quando a tarefa tocar agentes externos
+- `docs/development/permissions.md`
+- `docs/development/mcp.md` quando a tarefa tocar agentes externos
 
 ## Entregas esperadas
 

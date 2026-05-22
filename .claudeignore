@@ -19,6 +19,8 @@ node_modules/
 .venv/
 venv/
 env/
+frontend/venv/
+backend/venv/
 
 # Python caches and reports
 __pycache__/
@@ -28,6 +30,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+coverage.xml
 coverage/
 htmlcov/
 

@@ -1,6 +1,6 @@
 # FEATURES — Estado Real e Escopo Futuro
 
-Data de referência: **2026-05-22** (auditoria sênior — ver `AUDIT-REPORT.md`).
+Data de referência: **2026-05-22** (auditoria sênior — ver `docs/audits/2026-05-22-senior-audit.md`).
 
 ## 1) Implementadas (com evidência)
 
@@ -24,16 +24,16 @@ Data de referência: **2026-05-22** (auditoria sênior — ver `AUDIT-REPORT.md`
 - Rotas operacionais de notificações (list/mark-read/mark-all-read) — `backend/app/routers/notifications.py`
 - Cache de resposta IA por `input_hash` — migration `backend/migrations/versions/20260503_0017_ai_entitlements_requests_responses.py`, testado em `backend/tests/test_ai_entitlements_cache.py`
 - Hardenings de produção (auditoria 2026-05-22) — guarda `SECRET_KEY` placeholder em `APP_ENV=production` e default seguro `STRIPE_ALLOW_INSECURE_WEBHOOKS=False` em `backend/app/config.py`
-- Suite automatizada: **233 testes pytest passam + 57 testes Vitest passam** (medido em 2026-05-22)
+- Suite automatizada backend/frontend validada localmente neste ciclo de limpeza (pytest + Vitest com coverage gate)
 
 ## 2) Parcialmente Implementadas
 
 - Kanban frontend D&D — `@dnd-kit/sortable` instalado, lógica em `BoardPage.jsx`; falta verificação de reorder consistente cross-coluna
 - Modo foco — alertas 30/60 min no frontend; sem worker backend dedicado
-- **Billing Stripe** — scaffolding completo + idempotência + testes; **falta** middleware de gating por `WorkspacePlan.status` (block `past_due`/`cancelled`) e configurar `stripe_price_id` por plano em produção (gerido via `/api/v1/billing/plans/catalog`)
+- **Billing Stripe** — checkout, portal, webhook com assinatura, idempotência e gating por `WorkspacePlan.status` já existem; falta validar operação real, preencher `stripe_price_id` por plano em produção e endurecer a trilha de auditoria
 - Notificações ponta a ponta — outbox worker no lifespan (`backend/app/main.py`); dispatch de canais externos incompleto
 - Entitlements de IA por plano — model `PlanAIEntitlement` + `ai_entitlement_service.py`; gating real em produção parcialmente conectado
-- Suite E2E — 8 specs Playwright (login/auth-guard/boards/dashboard/forgot-password); falta E2E para Stripe live, isolamento cross-tenant e billing/permissions
+- Suite E2E — multiplas specs Playwright ativas (auth, boards, dashboard, onboarding, settings, notifications, tasks); falta E2E para Stripe live e cobertura cross-tenant mais profunda
 
 ## 3) Ausentes
 
@@ -41,15 +41,14 @@ Data de referência: **2026-05-22** (auditoria sênior — ver `AUDIT-REPORT.md`
 - Redaction/classificação de dados sensíveis antes do envio ao provider IA
 - Rate limiting por workspace nas rotas IA (além do budget hard limit)
 - Refresh tokens armazenados em hash (atualmente texto plano em `RefreshToken.token`)
-- Middleware de bloqueio de features quando `WorkspacePlan.is_blocked=1` ou `status=past_due`
 
-## 4) Priorização Recomendada (sincronizada com `BACKLOG.md`)
+## 4) Priorização Recomendada (sincronizada com `docs/planning/backlog.md`)
 
-Ver `BACKLOG.md` P0/P1/P2/P3 com esforço estimado e arquivos. Highlights:
+Ver `docs/planning/backlog.md` P0/P1/P2/P3 com esforço estimado e arquivos. Highlights:
 
-1. **P1** — Middleware de gating por status de assinatura (Stripe ↔ acesso a features pagas)
-2. **P1** — Hash do refresh_token em DB
-3. **P1** — Coverage threshold em CI
-4. **P1** — Redaction antes do envio à OpenRouter
-5. **P2** — Suite E2E Stripe e cross-tenant
-6. **P2** — Smoke test pós-deploy
+1. **P1** — Hash do refresh token em DB
+2. **P1** — Corrigir fallback `actor_user_id=1` no audit de billing
+3. **P1** — Redaction antes do envio à OpenRouter
+4. **P1** — Suite E2E Stripe e cross-tenant
+5. **P2** — Smoke test pós-deploy
+6. **P2** — Rate limiting por workspace nas rotas IA

@@ -9,6 +9,7 @@ pnpm-debug.log*
 dist/
 build/
 *.tsbuildinfo
+.vite/
 
 # IDE
 .vscode/
@@ -31,6 +32,7 @@ Thumbs.db
 .nyc_output/
 coverage/
 .jest/
+playwright-report/
 
 # Misc
 *.bak
@@ -39,3 +41,5 @@ coverage/
 yarn.lock
 pnpm-lock.yaml
 test-results/*
+venv/
+.venv/

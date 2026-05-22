@@ -179,7 +179,7 @@ Para rodar o servidor MCP como serviço Docker, descomente o serviço `mcp` no `
 
 ## SonarQube MCP (qualidade de código)
 
-Este repositório também inclui um exemplo em [`.mcp.example.json`](./.mcp.example.json) para conectar agentes ao MCP oficial do SonarQube via Docker (`mcp/sonarqube`).
+Este repositório também inclui um exemplo em [`.mcp.example.json`](../../.mcp.example.json) para conectar agentes ao MCP oficial do SonarQube via Docker (`mcp/sonarqube`).
 
 Use quando quiser que o agente consulte issues, métricas e quality gate do SonarCloud/SonarQube durante revisão de código.
 
@@ -190,7 +190,7 @@ Variáveis necessárias para SonarCloud:
 
 Para SonarQube Server self-hosted, use `SONARQUBE_URL` no lugar de `SONARQUBE_ORG`.
 
-Mais detalhes em [MCP_AUDIT.md](./MCP_AUDIT.md).
+Mais detalhes historicos em [docs/archive/MCP_AUDIT.md](../archive/MCP_AUDIT.md).
 
 ---
 

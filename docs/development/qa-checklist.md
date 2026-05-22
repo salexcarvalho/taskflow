@@ -13,7 +13,7 @@ Checklist operacional para validar o TaskFlow antes de merge, release ou handoff
 - Backend disponível e respondendo em `/api`
 - Frontend disponível em `http://localhost:3200` ou `http://localhost:3000`
 - Base com seed aplicada para perfis de teste
-- Pelo menos 4 perfis validados: `owner`, `admin`, `member`, `viewer`
+- Pelo menos 4 perfis validados: `owner`, `admin`, `manager`, `member` (e `guest` quando o fluxo exigir)
 
 ## Smoke crítico
 
@@ -53,8 +53,9 @@ Checklist operacional para validar o TaskFlow antes de merge, release ou handoff
 
 - `owner` acessa configurações administrativas
 - `admin` acessa o que a política permite
+- `manager` acessa operações intermediárias permitidas pela matriz
 - `member` não acessa telas administrativas restritas
-- `viewer` não consegue mutar dados protegidos
+- `guest` não consegue mutar dados protegidos fora do escopo permitido
 - Erros de permissão retornam feedback adequado na UI
 
 ## Operação principal

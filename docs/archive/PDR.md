@@ -201,7 +201,7 @@ O produto é comercializado sob o nome **Planivus**.
 
 ## 11. Roadmap Macro
 
-Veja [ROADMAP.md](./ROADMAP.md) para o detalhamento completo.
+Veja [docs/planning/roadmap.md](../planning/roadmap.md) para o detalhamento completo.
 
 | Fase | Descrição | Status |
 |---|---|---|
