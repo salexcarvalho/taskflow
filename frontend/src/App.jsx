@@ -20,6 +20,7 @@ import PermissionsPage from './pages/PermissionsPage'
 import BillingPage from './pages/BillingPage'
 import AdminPlansPage from './pages/AdminPlansPage'
 import AdminContentPage from './pages/AdminContentPage'
+import AdminLegalPage from './pages/AdminLegalPage'
 import OnboardingPlansPage from './pages/OnboardingPlansPage'
 import PublicPricingPage from './pages/PublicPricingPage'
 import PublicLegalPage from './pages/PublicLegalPage'
@@ -83,6 +84,7 @@ export default function App() {
         <Route path="/billing" element={<BillingPage />} />
         <Route path="/admin/plans" element={<AdminPlansPage />} />
         <Route path="/admin/content" element={<AdminContentPage />} />
+        <Route path="/admin/legal" element={<AdminLegalPage />} />
         <Route path="/onboarding/plans" element={<OnboardingPlansPage />} />
       </Route>
 

@@ -7,6 +7,8 @@ import { AuthProvider } from './context/AuthContext'
 import { UIProvider } from './context/UIContext'
 import { ConsentProvider } from './context/ConsentContext'
 import { ConsentBanner } from './components/consent'
+import FloatingCookieButton from './components/consent/FloatingCookieButton'
+import LegalAcceptanceGate from './components/legal/LegalAcceptanceGate'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -26,7 +28,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <AuthProvider>
             <UIProvider>
               <App />
+              <LegalAcceptanceGate />
               <ConsentBanner />
+              <FloatingCookieButton />
             </UIProvider>
           </AuthProvider>
         </ConsentProvider>
