@@ -25,6 +25,7 @@ from app.routers import (
     rbac,
     audit,
     notifications,
+    legal_documents,
 )
 from app.mcp.server import router as mcp_router
 from app.services.bootstrap_service import ensure_default_admin
@@ -120,6 +121,7 @@ app.include_router(clients.router, prefix="/api/v1")
 app.include_router(rbac.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
+app.include_router(legal_documents.router, prefix="/api/v1")
 app.include_router(mcp_router, prefix="/api/v1/mcp")
 
 
