@@ -32,6 +32,17 @@ export default defineConfig({
         '*.config.*',
         'src/main.jsx',
       ],
+      // Coverage gate (P1.4). Baseline medido em 2026-05-22:
+      // 17.2% statements / 18.19% lines / 9.16% functions / 11.21% branches.
+      // Thresholds fixados ligeiramente abaixo do baseline para evitar
+      // regressao. Subir conforme P2.10 (testes de BillingPage, Focus,
+      // Permissions, etc.) for entregue.
+      thresholds: {
+        statements: 15,
+        lines: 15,
+        functions: 8,
+        branches: 10,
+      },
     },
   },
 })

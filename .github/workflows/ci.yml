@@ -92,8 +92,16 @@ jobs:
       - name: Run Alembic migrations
         run: alembic upgrade head
 
-      - name: Run backend test suite
-        run: pytest -q
+      - name: Run backend test suite with coverage gate
+        run: pytest -q --cov=app --cov-report=term --cov-report=xml --cov-fail-under=65
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: ignore
 
   frontend-build:
     name: Frontend Build
@@ -120,8 +128,16 @@ jobs:
       - name: Lint with ESLint
         run: npm run lint
 
-      - name: Run frontend tests
-        run: npm run test
+      - name: Run frontend tests with coverage gate
+        run: npm run test -- --run --coverage
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/lcov.info
+          if-no-files-found: ignore
 
       - name: Build frontend
         run: npm run build
