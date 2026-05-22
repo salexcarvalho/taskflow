@@ -22,9 +22,25 @@
 
 7. Billing e notificacoes seguem como trilhas parciais, nao fechadas.
    - Motivo: o nucleo do produto e a operacao multi-tenant foram priorizados primeiro.
+   - Atualizacao 2026-05-22: scaffolding Stripe esta mais completo do que `FEATURES.md` afirmava
+     (webhook com assinatura, idempotencia via `BillingEvent.external_event_id`, 6 event types,
+     customer portal, testes). Falta apenas middleware de gating por status. Ver `AUDIT-REPORT.md`.
+
+8. Backend recusa subir em `APP_ENV=production` com `SECRET_KEY` placeholder ou com
+   `STRIPE_ALLOW_INSECURE_WEBHOOKS=true` (decisao 2026-05-22, reverte intencao do commit
+   `cf8413d`). Defaults seguros, opt-out via env quando necessario para casos de teste local.
+   - Motivo: impedir regressoes de seguranca em deploy. Ver `backend/app/config.py`.
+
+## Auditorias
+
+- **2026-05-22** — Auditoria senior completa: 23 dimensoes auditadas, 290 testes passam
+  (233 pytest + 57 vitest), Stripe validado estaticamente, P0 de seguranca corrigidos
+  (decisao 8 acima), docs atualizadas. Detalhes em `AUDIT-REPORT.md` e backlog priorizado
+  em `BACKLOG.md`.
 
 ## Decisoes futuras provaveis
 
 - Consolidar documentacao operacional em `docs/` mantendo os arquivos legados como referencia.
 - Expandir cobertura E2E para fluxos cross-tenant, billing e notificacoes.
-- Endurecer defaults de desenvolvimento que hoje aceitam segredos/placeholders previsiveis.
+- Endurecer defaults de desenvolvimento que hoje aceitam segredos/placeholders previsiveis
+  (parcialmente feito 2026-05-22 — ver decisao 8).

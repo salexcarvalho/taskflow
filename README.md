@@ -1,8 +1,34 @@
 # TaskFlow
 
-TaskFlow é um task manager para MicroSaaS com foco em execução diária, tenantização por workspace e governança operacional enxuta.
+TaskFlow é um task manager para MicroSaaS com foco em execução diária, tenantização por workspace e governança operacional enxuta. A marca user-facing em frontend/deploy é **Planivus**.
 
-Data de revisão técnica: **2026-04-19**.
+Data de revisão técnica: **2026-05-22** (ver `AUDIT-REPORT.md` para auditoria sênior completa e `BACKLOG.md` para priorização P0/P1/P2/P3).
+
+## Como Validar Localmente
+
+```bash
+# Backend (FastAPI)
+cd backend && source venv/bin/activate
+PYTHONPATH=. rtk pytest -q                # esperado: 233 passing
+rtk ruff check app tests                  # 25 issues triviais auto-fixáveis
+
+# Frontend (React/Vite)
+cd frontend
+rtk npm run lint                          # esperado: 0 warnings
+rtk npm run test -- --run                 # esperado: 57 passing
+rtk npm run build
+
+# Stack completo
+docker-compose up --build                 # backend + postgres + frontend + minio
+```
+
+Antes de subir staging/prod, gere uma `SECRET_KEY` forte:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
+
+O backend recusa subir em `APP_ENV=production` com `SECRET_KEY` placeholder ou `STRIPE_ALLOW_INSECURE_WEBHOOKS=true` (ver `backend/app/config.py`).
 
 ## Estado Atual (Real)
 

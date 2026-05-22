@@ -1,6 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DATABASE_NAME = "".join(("task", "flow"))
+DEV_SECRET_KEY_PLACEHOLDER = "dev-secret-key-change-in-production"
 
 
 class Settings(BaseSettings):
@@ -9,7 +10,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = (
         f"postgresql+psycopg://{DEFAULT_DATABASE_NAME}:{DEFAULT_DATABASE_NAME}@localhost:5432/{DEFAULT_DATABASE_NAME}"
     )
-    SECRET_KEY: str = "dev-secret-key-change-in-production"
+    SECRET_KEY: str = DEV_SECRET_KEY_PLACEHOLDER
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -40,7 +41,7 @@ class Settings(BaseSettings):
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_PRICE_ID: str = ""
     STRIPE_PUBLISHABLE_KEY: str = ""
-    STRIPE_ALLOW_INSECURE_WEBHOOKS: bool = True
+    STRIPE_ALLOW_INSECURE_WEBHOOKS: bool = False
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
@@ -55,3 +56,20 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def _is_production(env_value: str) -> bool:
+    return str(env_value or "").strip().lower() in {"production", "prod"}
+
+
+if _is_production(settings.APP_ENV):
+    if not settings.SECRET_KEY or settings.SECRET_KEY == DEV_SECRET_KEY_PLACEHOLDER:
+        raise RuntimeError(
+            "SECRET_KEY ausente ou usando o placeholder de desenvolvimento em APP_ENV=production. "
+            "Configure SECRET_KEY com uma chave forte e única antes de subir o backend."
+        )
+    if settings.STRIPE_ALLOW_INSECURE_WEBHOOKS:
+        raise RuntimeError(
+            "STRIPE_ALLOW_INSECURE_WEBHOOKS=True em produção. "
+            "Configure STRIPE_WEBHOOK_SECRET e mantenha STRIPE_ALLOW_INSECURE_WEBHOOKS=False."
+        )
