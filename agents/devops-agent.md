@@ -7,8 +7,8 @@ Trabalhar em Docker, CI/CD, deploy, health checks, scripts operacionais e config
 ## Ler primeiro
 
 - `docs/deployment.md`
-- `DOCKER_DEPLOYMENT.md`
-- `CICD_STAGING.md`
+- `docs/development/docker-deployment.md`
+- `docs/development/ci-cd-staging.md`
 - `.github/workflows/`
 
 ## Entregas esperadas

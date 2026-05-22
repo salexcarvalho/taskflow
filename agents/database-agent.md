@@ -6,7 +6,7 @@ Analisar schema, migrations, seeds, compatibilidade SQLite/PostgreSQL e risco de
 
 ## Ler primeiro
 
-- `DATABASE.md`
+- `docs/development/database.md`
 - `.ai/decisions.md`
 - `backend/migrations/`
 - `backend/scripts/`

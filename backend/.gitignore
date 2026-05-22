@@ -44,6 +44,9 @@ env/
 .coverage
 htmlcov/
 .tox/
+coverage.xml
+.ruff_cache/
+.mypy_cache/
 
 # Database
 *.db
@@ -68,3 +71,5 @@ logs/
 .DS_Store
 *.bak
 *.tmp
+uploads/
+data/

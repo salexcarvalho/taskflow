@@ -1,5 +1,15 @@
 .worktrees/
 tmp-test-screenshots/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local runtime/storage
+backend/uploads/
+backend/data/
+
 # Env files — todos os formatos comuns são bloqueados, exceto *.example.
 # Reforço defensivo: variantes específicas (pdr, local, production) listadas
 # explicitamente para deixar a intenção clara, embora .env.* já as cubra.
@@ -24,6 +34,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
 coverage/
 node_modules/

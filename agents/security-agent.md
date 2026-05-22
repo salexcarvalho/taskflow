@@ -7,7 +7,7 @@ Auditar auth, autorizacao, segredos, webhooks, uploads, MCP e superficies expost
 ## Ler primeiro
 
 - `.ai/context.md`
-- `PERMISSIONS.md`
+- `docs/development/permissions.md`
 - `docs/security.md`
 - `backend/app/config.py`
 

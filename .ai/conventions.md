@@ -4,7 +4,7 @@
 
 - Backend Python: arquivos em `snake_case`, services por dominio, routers por recurso, schemas por agregado.
 - Frontend React: componentes e paginas em `PascalCase`, utilitarios em `camelCase` ou `lowerCamelCase` por modulo.
-- Docs legadas de raiz: nomes em maiusculas com underscore, por exemplo `ARCHITECTURE.md` e `DOCKER_DEPLOYMENT.md`.
+- Docs tecnicas ativas: preferir `docs/` com nomes em minusculas e kebab-case, por exemplo `docs/development/docker-deployment.md`.
 - Estrutura nova de agentes: nomes em minusculas e caminho sem ambiguidade, por exemplo `agents/backend-agent.md` e `prompts/code-review.md`.
 
 ## Convencoes de arquitetura
