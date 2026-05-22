@@ -1,6 +1,6 @@
 # AI_FEATURES — IA Útil com OpenRouter
 
-Data de referência: **2026-05-22** (auditoria — ver `AUDIT-REPORT.md` §5.4).
+Data de referência: **2026-05-22** (auditoria — ver `docs/audits/2026-05-22-senior-audit.md` §5.4).
 
 ## 1) Estado Atual (Real, com evidência)
 
@@ -18,7 +18,7 @@ Implementado (em `backend/app/services/ai_service.py` e `backend/app/routers/ai.
 
 Parcial:
 - governança avançada por plano (`PlanAIEntitlement` em `backend/app/models/ai.py` + `ai_entitlement_service.py`) — gating em rotas existe; conectar enforcement completo (cobertura E2E) é P2
-- redaction avançada de payload sensível antes do envio — pendente (P1.6 em `BACKLOG.md`)
+- redaction avançada de payload sensível antes do envio — pendente (P1.6 em `docs/planning/backlog.md`)
 
 ## 2) Princípios Mantidos
 

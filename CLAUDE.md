@@ -25,21 +25,21 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
 # Run dev server
-uvicorn app.main:app --reload
+rtk uvicorn app.main:app --reload
 
 # Run all tests
-pytest
+rtk pytest
 
 # Run single test file
-pytest tests/test_rbac.py -v
+rtk pytest tests/test_workspace_rbac.py -v
 
 # Run single test
-pytest tests/test_rbac.py::test_function_name -v
+rtk pytest tests/test_workspace_rbac.py::test_resolve_workspace_id_uses_active_membership -v
 
 # Migrations
-alembic upgrade head
-alembic revision --autogenerate -m "description"
-alembic downgrade -1
+rtk alembic upgrade head
+rtk alembic revision --autogenerate -m "description"
+rtk alembic downgrade -1
 ```
 
 ### Frontend
@@ -48,15 +48,15 @@ alembic downgrade -1
 cd frontend
 npm install
 
-npm run dev      # dev server (Vite)
-npm run build    # production build
-npm run preview  # preview production build
+rtk npm run dev      # dev server (Vite)
+rtk npm run build    # production build
+rtk npm run preview  # preview production build
 ```
 
 ### Docker (full stack)
 
 ```bash
-docker-compose up --build
+rtk docker compose up --build
 ```
 
 ### Seed data
@@ -89,7 +89,7 @@ FastAPI app with all routes under `/api/v1`. Entry point: `main.py`.
 
 **Multi-tenancy:** Every core entity (`boards`, `tasks`, `plans`, `projects`, `focus_sessions`) is scoped by `workspace_id`. All router handlers resolve the active workspace and pass it to services.
 
-**RBAC:** `authorization_service.require_permission(resource, action)` is called in every protected endpoint. Roles live in `WorkspaceMember.role` (owner/admin/member/viewer). Platform-level super_admin bypasses workspace RBAC.
+**RBAC:** `authorization_service.require_permission(resource, action)` is called in every protected endpoint. Roles live in `WorkspaceMember.role` (`owner` alias, `admin`, `manager`, `member`, `guest`). Platform-level `super_admin` bypasses workspace RBAC.
 
 **Auth:** JWT access + refresh tokens. Refresh tokens persisted in DB. `auth_service.get_current_user` is the FastAPI dependency used across routers.
 
@@ -101,7 +101,7 @@ FastAPI app with all routes under `/api/v1`. Entry point: `main.py`.
 
 ### Frontend (`frontend/src/`)
 
-React 18 SPA built with Vite. No test suite currently.
+React 18 SPA built with Vite. The frontend has Vitest unit tests and Playwright specs.
 
 **Key patterns:**
 - **API layer:** Axios instance with workspace tenant header resolution; TanStack Query (`@tanstack/react-query`) for server state
@@ -131,7 +131,7 @@ React 18 SPA built with Vite. No test suite currently.
 | `OPENROUTER_API_KEY` | AI features via OpenRouter |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Billing (scaffolded) |
 | `NOTIFICATION_OUTBOX_WORKER_ENABLED` | Enable background notification worker |
-| `VITE_API_BASE_URL` | Frontend → backend API URL |
+| `VITE_API_URL` | Frontend → backend API URL |
 
 See `backend/.env.example` and `frontend/.env.example` for full lists.
 
@@ -146,8 +146,8 @@ See `backend/.env.example` and `frontend/.env.example` for full lists.
 | Dashboard, reports | Complete |
 | Audit logs | Complete |
 | Notifications | Partial — outbox infra ready, dispatch incomplete |
-| Billing/Stripe | Partial — structure ready, no real gateway |
-| E2E tests | Missing — backend has RBAC/policy unit tests only |
+| Billing/Stripe | Partial — checkout, portal and webhook exist; production validation still pending |
+| E2E tests | Partial — Playwright exists, but coverage is still narrow |
 
 <!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands

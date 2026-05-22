@@ -69,7 +69,7 @@ Entidades principais:
 
 ## 6) Gaps Arquiteturais Ainda Abertos
 
-1. Billing sem integração real com gateway.
+1. Billing com integração Stripe parcial; falta validação operacional completa e cobertura E2E específica.
 2. Cobertura de testes ainda baixa para fluxos cross-tenant e integração completa end-to-end.
 3. Geração automática de notificações por domínio ainda parcial (há APIs de leitura/controle já operacionais).
 
@@ -96,7 +96,7 @@ O backend expõe um servidor MCP que permite que agentes LLM (Claude, GPT, etc.)
 - `GET /api/v1/mcp/sse` — Server-Sent Events
 
 Todas as ferramentas respeitam o RBAC por workspace do usuário autenticado.
-Documentação completa: [`MCP.md`](./MCP.md).
+Documentação completa: [`mcp.md`](./mcp.md).
 
 ## 9) Qualidade de Código (SonarQube / SonarCloud)
 
@@ -126,4 +126,3 @@ Documentação completa: [`MCP.md`](./MCP.md).
 - aumentar separação em application/domain/repository conforme crescimento
 - consolidar observabilidade e trilha de auditoria
 - migrar produção para PostgreSQL como padrão SaaS
-

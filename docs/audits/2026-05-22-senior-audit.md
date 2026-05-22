@@ -5,6 +5,8 @@
 **Auditor:** Claude (Opus 4.7), sessão automatizada
 **Escopo:** auditoria sênior end-to-end (arquitetura, segurança, RBAC, multi-tenancy, Stripe, IA, testes, CI/CD, docs) + correções P0 + atualização de docs com evidência.
 
+> Nota de organização: os arquivos auditados originalmente estavam mais espalhados na raiz; a documentação ativa correspondente foi reorganizada depois em `docs/development/`, `docs/features/`, `docs/planning/` e `docs/product/`.
+
 ---
 
 ## 1. Identidade e Stack Confirmada
