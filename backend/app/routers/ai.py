@@ -23,7 +23,7 @@ from app.models.user import User
 from app.models.workspace import WorkspaceMember, MemberStatus
 from app.services.authorization_service import get_current_user_dep, is_platform_admin
 from app.services import ai_service
-from app.services.plan_limit_service import enforce_limit_or_raise
+from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -151,6 +151,7 @@ def generate_next_action(
     current_user: User = Depends(get_current_user_dep),
 ):
     _require_workspace_member(db, workspace_id, current_user)
+    require_active_subscription(db, workspace_id=workspace_id)
 
     result = ai_service.generate_next_action(
         db, workspace_id, task_id, current_user.id
@@ -172,6 +173,7 @@ def generate_task_breakdown(
     current_user: User = Depends(get_current_user_dep),
 ):
     _require_workspace_member(db, workspace_id, current_user)
+    require_active_subscription(db, workspace_id=workspace_id)
 
     result = ai_service.generate_task_breakdown(
         db, workspace_id, title, objective, current_user.id
@@ -192,6 +194,7 @@ def refine_text(
     current_user: User = Depends(get_current_user_dep),
 ):
     _require_workspace_member(db, workspace_id, current_user)
+    require_active_subscription(db, workspace_id=workspace_id)
     enforce_limit_or_raise(
         db,
         workspace_id=workspace_id,

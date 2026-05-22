@@ -17,7 +17,7 @@ from app.services.authorization_service import (
     require_permission,
     require_task_access,
 )
-from app.services.plan_limit_service import enforce_limit_or_raise
+from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 
 router = APIRouter(prefix="/focus", tags=["focus"])
 
@@ -119,6 +119,7 @@ def start_session(
 
     workspace_id = _resolve_workspace_id_for_task(db, task.id, current_user)
     require_permission(db, current_user, workspace_id, "focus", "use")
+    require_active_subscription(db, workspace_id=workspace_id)
     enforce_limit_or_raise(
         db,
         workspace_id=workspace_id,
