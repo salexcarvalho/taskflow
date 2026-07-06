@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import * as authApi from '../api/auth'
 import * as workspacesApi from '../api/workspaces'
+import * as rbacApi from '../api/rbac'
 import { parseSecurityPreferences } from '../lib/securityPreferences'
 
 const AuthContext = createContext(null)
@@ -18,6 +19,7 @@ export function AuthProvider({ children }) {
     const stored = localStorage.getItem('active_workspace_id')
     return stored ? Number(stored) : null
   })
+  const [rbacMe, setRbacMe] = useState(null)
 
   const bootstrap = user?.bootstrap || null
 
@@ -133,6 +135,33 @@ export function AuthProvider({ children }) {
     setActiveWorkspaceIdState(null)
   }, [])
 
+  useEffect(() => {
+    if (!user || !activeWorkspaceId) {
+      setRbacMe(null)
+      return undefined
+    }
+    let cancelled = false
+    rbacApi.getRbacMe(activeWorkspaceId)
+      .then((data) => {
+        if (!cancelled) setRbacMe(data)
+      })
+      .catch(() => {
+        if (!cancelled) setRbacMe(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user, activeWorkspaceId])
+
+  const platformRole = rbacMe?.platform_role || null
+  const membershipRole = rbacMe?.membership?.role || null
+  const effectiveRole = membershipRole === 'owner' ? 'admin' : membershipRole
+
+  const can = useCallback((resource, action) => {
+    if (platformRole === 'super_admin') return true
+    return Boolean(rbacMe?.permissions?.[resource]?.[action])
+  }, [platformRole, rbacMe])
+
   const requiresBootstrapOnboarding = Boolean(bootstrap?.should_complete_onboarding) && !seedOnboardingSeen
 
   useEffect(() => {
@@ -186,6 +215,10 @@ export function AuthProvider({ children }) {
     bootstrap,
     requiresBootstrapOnboarding,
     completeBootstrapOnboarding,
+    rbacMe,
+    platformRole,
+    role: effectiveRole,
+    can,
   }), [
     user,
     setUser,
@@ -199,6 +232,10 @@ export function AuthProvider({ children }) {
     bootstrap,
     requiresBootstrapOnboarding,
     completeBootstrapOnboarding,
+    rbacMe,
+    platformRole,
+    effectiveRole,
+    can,
   ])
 
   return (

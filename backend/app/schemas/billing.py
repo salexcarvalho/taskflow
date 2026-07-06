@@ -116,3 +116,51 @@ class BillingEventResponse(BaseModel):
     amount_usd: Optional[float]
     status: str
     created_at: datetime
+
+
+class BillingSubscriberResponse(BaseModel):
+    workspace_id: int
+    workspace_name: str
+    owner_email: Optional[str] = None
+    plan_code: str
+    status: str
+    monthly_price_usd: float
+    currency: str = "BRL"
+    is_blocked: bool = False
+    current_period_start: Optional[datetime] = None
+    current_period_end: Optional[datetime] = None
+
+
+class BillingSubscribersPageResponse(BaseModel):
+    items: list[BillingSubscriberResponse]
+    total: int
+    page: int
+    limit: int
+    pages: int
+
+
+class BillingDisputeResponse(BaseModel):
+    id: int
+    workspace_id: int
+    workspace_name: str
+    event_type: str
+    amount_usd: Optional[float]
+    status: str
+    created_at: datetime
+
+
+class BillingDisputesPageResponse(BaseModel):
+    items: list[BillingDisputeResponse]
+    total: int
+    page: int
+    limit: int
+    pages: int
+
+
+class BillingInvoiceResponse(BaseModel):
+    id: int
+    workspace_id: int
+    event_type: str
+    amount_usd: Optional[float]
+    status: str
+    created_at: datetime

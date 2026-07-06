@@ -9,7 +9,12 @@ from app.schemas.billing import (
     BillingCatalogAdminPlanResponse,
     BillingCatalogPlanResponse,
     BillingCatalogPlanUpdateRequest,
+    BillingDisputeResponse,
+    BillingDisputesPageResponse,
+    BillingInvoiceResponse,
     BillingPlanResponse,
+    BillingSubscriberResponse,
+    BillingSubscribersPageResponse,
     CheckoutSessionRequest,
     CheckoutSessionResponse,
     FeatureEntitlementResponse,
@@ -20,6 +25,7 @@ from app.schemas.billing import (
     PortalSessionResponse,
 )
 from app.models.user import User
+from app.models.workspace import Workspace
 from app.models.ai import PlanAIEntitlement
 from app.models.billing import (
     BillingCatalogPlan,
@@ -28,7 +34,11 @@ from app.models.billing import (
     BillingEvent,
     SubscriptionLimit,
 )
-from app.services.authorization_service import get_current_user_dep, require_permission
+from app.services.authorization_service import (
+    get_current_user_dep,
+    is_platform_admin,
+    require_permission,
+)
 from app.services import stripe_service
 from app.services.audit_service import log_audit_event
 from app.services.ai_entitlement_service import ensure_default_entitlements
@@ -42,8 +52,6 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 
 PLAN_LIMITS = plan_limit_service.PLAN_LIMITS
 PAYMENT_GATEWAY = get_payment_gateway("stripe")
-
-CATALOG_EDITOR_ROLES = {"admin", "super_admin"}
 
 DEFAULT_PLAN_CATALOG = (
     {
@@ -303,7 +311,7 @@ def _resolve_plan_code_from_price_id(db: Session, price_id: Optional[str]) -> Op
 
 
 def _require_catalog_editor(current_user: User) -> None:
-    if str(current_user.role or "").lower() in CATALOG_EDITOR_ROLES:
+    if is_platform_admin(current_user):
         return
 
     raise HTTPException(
@@ -396,10 +404,10 @@ def _audit_billing_event(
     )
 
 
-def _subscription_audit_actor_id(subscription: WorkspacePlan) -> int:
+def _subscription_audit_actor_id(subscription: WorkspacePlan) -> Optional[int]:
     if subscription.workspace and subscription.workspace.owner_id:
         return subscription.workspace.owner_id
-    return 1
+    return None
 
 
 def _apply_subscription_snapshot(
@@ -735,7 +743,7 @@ async def handle_stripe_webhook(
             .first()
         )
         if duplicated_event:
-            actor_user_id = duplicated_event.workspace.owner_id if duplicated_event.workspace else 1
+            actor_user_id = duplicated_event.workspace.owner_id if duplicated_event.workspace else None
             _audit_billing_event(
                 db,
                 workspace_id=duplicated_event.workspace_id,
@@ -966,6 +974,16 @@ def upgrade_plan(
             detail="Este plano requer contato com vendas e não pode ser aplicado por upgrade direto.",
         )
 
+    target_price = float(selected_plan.monthly_price_brl or 0.0)
+    if target_price > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Planos pagos exigem checkout via Stripe. "
+                "Use POST /billing/checkout/session para assinar este plano."
+            ),
+        )
+
     subscription = _get_or_create_subscription(db, workspace_id)
 
     old_plan = subscription.plan_code
@@ -1055,6 +1073,131 @@ def get_billing_events(
     )
     return [
         BillingEventResponse(
+            id=e.id,
+            workspace_id=e.workspace_id,
+            event_type=e.event_type,
+            amount_usd=e.amount_usd,
+            status=e.status,
+            created_at=e.created_at,
+        )
+        for e in events
+    ]
+
+
+DISPUTE_EVENT_TYPES = {"invoice.payment_failed", "charge.dispute.created", "charge.dispute.updated"}
+INVOICE_EVENT_TYPES = {"invoice.paid", "invoice.payment_failed"}
+
+
+def _require_platform_admin(current_user: User) -> None:
+    if not is_platform_admin(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Somente admins da plataforma podem acessar esta visão cross-tenant.",
+        )
+
+
+@router.get("/subscribers", response_model=BillingSubscribersPageResponse)
+def list_subscribers(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_platform_admin(current_user)
+
+    query = db.query(WorkspacePlan, Workspace, User).join(
+        Workspace, WorkspacePlan.workspace_id == Workspace.id
+    ).outerjoin(User, Workspace.owner_id == User.id)
+
+    total = query.count()
+    pages = (total + limit - 1) // limit if total else 0
+    rows = (
+        query.order_by(WorkspacePlan.created_at.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+
+    items = [
+        BillingSubscriberResponse(
+            workspace_id=plan.workspace_id,
+            workspace_name=workspace.name,
+            owner_email=owner.email if owner else None,
+            plan_code=plan.plan_code,
+            status=plan.status,
+            monthly_price_usd=plan.monthly_price_usd or 0.0,
+            currency=plan.currency or "BRL",
+            is_blocked=bool(plan.is_blocked),
+            current_period_start=plan.current_period_start,
+            current_period_end=plan.current_period_end,
+        )
+        for plan, workspace, owner in rows
+    ]
+
+    return BillingSubscribersPageResponse(items=items, total=total, page=page, limit=limit, pages=pages)
+
+
+@router.get("/disputes", response_model=BillingDisputesPageResponse)
+def list_disputes(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_platform_admin(current_user)
+
+    query = (
+        db.query(BillingEvent, Workspace)
+        .join(Workspace, BillingEvent.workspace_id == Workspace.id)
+        .filter(BillingEvent.event_type.in_(DISPUTE_EVENT_TYPES))
+    )
+
+    total = query.count()
+    pages = (total + limit - 1) // limit if total else 0
+    rows = (
+        query.order_by(BillingEvent.created_at.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+
+    items = [
+        BillingDisputeResponse(
+            id=event.id,
+            workspace_id=event.workspace_id,
+            workspace_name=workspace.name,
+            event_type=event.event_type,
+            amount_usd=event.amount_usd,
+            status=event.status,
+            created_at=event.created_at,
+        )
+        for event, workspace in rows
+    ]
+
+    return BillingDisputesPageResponse(items=items, total=total, page=page, limit=limit, pages=pages)
+
+
+@router.get("/invoices", response_model=list[BillingInvoiceResponse])
+def list_invoices(
+    workspace_id: int = Query(..., ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    _require_owner_or_admin(db, workspace_id, current_user)
+
+    events = (
+        db.query(BillingEvent)
+        .filter(
+            BillingEvent.workspace_id == workspace_id,
+            BillingEvent.event_type.in_(INVOICE_EVENT_TYPES),
+        )
+        .order_by(BillingEvent.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        BillingInvoiceResponse(
             id=e.id,
             workspace_id=e.workspace_id,
             event_type=e.event_type,

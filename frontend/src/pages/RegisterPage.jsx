@@ -1,12 +1,14 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import api from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import AuthShell from '../components/auth/AuthShell'
 import RegisterFields from '../features/auth/register/components/RegisterFields'
 import { useViaCEP } from '../features/auth/register/hooks/useViaCEP'
 import { normalizeRegisterPayload, registerDefaultValues } from '../features/auth/register/utils/registerForm'
+import { registerSchema } from '../features/auth/register/utils/registerSchema'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
@@ -22,6 +24,7 @@ export default function RegisterPage() {
     setValue,
   } = useForm({
     defaultValues: registerDefaultValues,
+    resolver: zodResolver(registerSchema),
   })
 
   const addressZipcode = watch('address_zipcode')

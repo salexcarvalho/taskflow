@@ -35,6 +35,14 @@ PLAN_LIMITS = {
         "focus_sessions_per_day": 500,
         "ai_requests_per_day": 1000,
     },
+    # 0 means "no limit enforced" (see enforce_limit_or_raise / get_limit_value below).
+    "enterprise": {
+        "members": 0,
+        "workspaces": 0,
+        "tasks": 0,
+        "focus_sessions_per_day": 0,
+        "ai_requests_per_day": 0,
+    },
 }
 
 

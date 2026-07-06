@@ -5,10 +5,36 @@ from typing import List
 from app.database import get_db
 from app.schemas.auth import UserCreate, UserResponse, UserUpdate
 from app.models.user import User
+from app.models.workspace import WorkspaceMember, MemberStatus
 from app.services.auth_service import get_password_hash
 from app.services.authorization_service import require_admin
+from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+def _log_user_role_change(db: Session, actor: User, target: User, old_role: str, new_role: str) -> None:
+    membership = (
+        db.query(WorkspaceMember)
+        .filter(
+            WorkspaceMember.user_id == target.id,
+            WorkspaceMember.status == MemberStatus.ACTIVE.value,
+        )
+        .order_by(WorkspaceMember.id.asc())
+        .first()
+    )
+    if not membership:
+        return
+    log_audit_event(
+        db,
+        workspace_id=membership.workspace_id,
+        actor_user_id=actor.id,
+        action="user.role_changed",
+        resource_type="user",
+        resource_id=target.id,
+        metadata={"old_role": old_role, "new_role": new_role},
+    )
+    db.commit()
 
 
 @router.get("", response_model=List[UserResponse])
@@ -80,7 +106,7 @@ def update_user(
     user_id: int,
     user_data: UserUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_admin),
 ):
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
@@ -88,11 +114,16 @@ def update_user(
             status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado"
         )
 
-    for field, value in user_data.model_dump(exclude_unset=True).items():
+    update_data = user_data.model_dump(exclude_unset=True)
+    old_role = user.role
+    for field, value in update_data.items():
         setattr(user, field, value)
 
     db.commit()
     db.refresh(user)
+
+    if "role" in update_data and update_data["role"] != old_role:
+        _log_user_role_change(db, current_user, user, old_role, user.role)
     return UserResponse(
         id=user.id,
         name=user.name,

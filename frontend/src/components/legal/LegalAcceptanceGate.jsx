@@ -9,6 +9,8 @@ import LegalAcceptanceModal from './LegalAcceptanceModal'
  *
  * Deve ser renderizado dentro de AuthProvider, fora do Layout.
  */
+const ACCEPTANCE_STATUS_POLL_INTERVAL_MS = 5 * 60 * 1000
+
 export default function LegalAcceptanceGate() {
   const { user } = useAuth()
   const [pending, setPending] = useState(null) // null = ainda não carregou
@@ -16,21 +18,28 @@ export default function LegalAcceptanceGate() {
   useEffect(() => {
     if (!user) {
       setPending(null)
-      return
+      return undefined
     }
 
     let cancelled = false
-    getAcceptanceStatus()
-      .then((data) => {
-        if (cancelled) return
-        setPending(data.requires_acceptance ? data.pending : [])
-      })
-      .catch(() => {
-        if (!cancelled) setPending([])
-      })
+
+    function checkAcceptanceStatus() {
+      getAcceptanceStatus()
+        .then((data) => {
+          if (cancelled) return
+          setPending(data.requires_acceptance ? data.pending : [])
+        })
+        .catch(() => {
+          if (!cancelled) setPending((prev) => prev ?? [])
+        })
+    }
+
+    checkAcceptanceStatus()
+    const intervalId = window.setInterval(checkAcceptanceStatus, ACCEPTANCE_STATUS_POLL_INTERVAL_MS)
 
     return () => {
       cancelled = true
+      window.clearInterval(intervalId)
     }
   }, [user])
 

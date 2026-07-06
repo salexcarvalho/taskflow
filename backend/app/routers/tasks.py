@@ -32,6 +32,7 @@ from app.services.task_service import (
     get_task_history,
 )
 from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
+from app.services.notification_service import enqueue_notification
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -159,6 +160,19 @@ def create_new_task(
         current_user.id,
         workspace_id=board.workspace_id,
     )
+
+    if task.assignee_id and task.assignee_id != current_user.id:
+        enqueue_notification(
+            db,
+            workspace_id=board.workspace_id,
+            user_id=task.assignee_id,
+            event_type="task.assigned",
+            title="Nova tarefa atribuída a você",
+            message=f'Você foi atribuído à tarefa "{task.title}".',
+            dedup_key=f"task.assigned:{task.id}:{task.assignee_id}",
+        )
+        db.commit()
+
     return TaskResponse.model_validate(task)
 
 

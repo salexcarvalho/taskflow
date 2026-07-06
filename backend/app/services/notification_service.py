@@ -164,15 +164,46 @@ def _render_email_body(*, event_type: str, title: str, message: str) -> str:
     )
 
 
-def process_outbox_batch(db: Session, *, limit: int = 50, now: Optional[datetime] = None) -> dict[str, int]:
+STUCK_PROCESSING_TIMEOUT_MINUTES = 10
+
+
+def _reclaim_stuck_processing_rows(
+    db: Session, *, workspace_id: Optional[int], now: datetime
+) -> None:
+    cutoff = now - timedelta(minutes=STUCK_PROCESSING_TIMEOUT_MINUTES)
+    query = db.query(NotificationOutbox).filter(
+        NotificationOutbox.status == "processing",
+        NotificationOutbox.updated_at <= cutoff,
+    )
+    if workspace_id is not None:
+        query = query.filter(NotificationOutbox.workspace_id == workspace_id)
+
+    for row in query.all():
+        row.status = "failed"
+        row.last_error = "Processamento anterior não concluído (timeout); reenfileirado"
+        row.next_retry_at = now
+
+
+def process_outbox_batch(
+    db: Session,
+    *,
+    workspace_id: Optional[int] = None,
+    limit: int = 50,
+    now: Optional[datetime] = None,
+) -> dict[str, int]:
     now = now or datetime.now(UTC).replace(tzinfo=None)
+
+    _reclaim_stuck_processing_rows(db, workspace_id=workspace_id, now=now)
+
+    query = db.query(NotificationOutbox).filter(
+        NotificationOutbox.status.in_(["pending", "failed"]),
+        ((NotificationOutbox.next_retry_at.is_(None)) | (NotificationOutbox.next_retry_at <= now)),
+    )
+    if workspace_id is not None:
+        query = query.filter(NotificationOutbox.workspace_id == workspace_id)
+
     rows = (
-        db.query(NotificationOutbox)
-        .filter(
-            NotificationOutbox.status.in_(["pending", "failed"]),
-            ((NotificationOutbox.next_retry_at.is_(None)) | (NotificationOutbox.next_retry_at <= now)),
-        )
-        .order_by(NotificationOutbox.created_at.asc(), NotificationOutbox.id.asc())
+        query.order_by(NotificationOutbox.created_at.asc(), NotificationOutbox.id.asc())
         .limit(limit)
         .all()
     )
@@ -208,7 +239,6 @@ def process_outbox_batch(db: Session, *, limit: int = 50, now: Optional[datetime
                 result["sent"] += 1
 
             elif row.channel == "email":
-                # Busca do e-mail do usuário de forma leve via join implícito com Notification existente não é necessário.
                 # O envio de e-mail depende da configuração SMTP de ambiente.
                 from app.models.user import User
 
@@ -254,85 +284,7 @@ def process_outbox_for_workspace(
     limit: int = 50,
     now: Optional[datetime] = None,
 ) -> dict[str, int]:
-    now = now or datetime.now(UTC).replace(tzinfo=None)
-    rows = (
-        db.query(NotificationOutbox)
-        .filter(
-            NotificationOutbox.workspace_id == workspace_id,
-            NotificationOutbox.status.in_(["pending", "failed"]),
-            ((NotificationOutbox.next_retry_at.is_(None)) | (NotificationOutbox.next_retry_at <= now)),
-        )
-        .order_by(NotificationOutbox.created_at.asc(), NotificationOutbox.id.asc())
-        .limit(limit)
-        .all()
-    )
-
-    result = {"processed": 0, "sent": 0, "failed": 0, "skipped": 0}
-
-    for row in rows:
-        result["processed"] += 1
-        row.status = "processing"
-        row.attempts = (row.attempts or 0) + 1
-
-        payload = row.payload_json or {}
-        title = payload.get("title") or "Notificação"
-        message = payload.get("message") or ""
-        notification_type = payload.get("notification_type") or "info"
-
-        try:
-            if row.channel == "in_app":
-                notification = Notification(
-                    workspace_id=row.workspace_id,
-                    user_id=row.user_id,
-                    title=title,
-                    message=message,
-                    notification_type=notification_type,
-                    is_read=0,
-                )
-                db.add(notification)
-                db.flush()
-                row.notification_id = notification.id
-                row.status = "sent"
-                row.last_error = None
-                row.next_retry_at = None
-                result["sent"] += 1
-
-            elif row.channel == "email":
-                from app.models.user import User
-
-                user = db.query(User).filter(User.id == row.user_id).first()
-                if not user or not user.email:
-                    row.status = "failed"
-                    row.last_error = "Usuário sem e-mail válido"
-                    row.next_retry_at = now + timedelta(minutes=15)
-                    result["failed"] += 1
-                    continue
-
-                email_body = _render_email_body(
-                    event_type=row.event_type,
-                    title=title,
-                    message=message,
-                )
-                _send_email(user.email, title, email_body)
-                row.status = "sent"
-                row.last_error = None
-                row.next_retry_at = None
-                result["sent"] += 1
-            else:
-                row.status = "failed"
-                row.last_error = f"Canal inválido: {row.channel}"
-                row.next_retry_at = now + timedelta(minutes=15)
-                result["failed"] += 1
-
-        except Exception as exc:  # noqa: BLE001
-            row.status = "failed"
-            row.last_error = str(exc)
-            delay_minutes = min(60, 5 * (row.attempts or 1))
-            row.next_retry_at = now + timedelta(minutes=delay_minutes)
-            result["failed"] += 1
-
-    db.flush()
-    return result
+    return process_outbox_batch(db, workspace_id=workspace_id, limit=limit, now=now)
 
 
 def get_outbox_stats(db: Session, *, workspace_id: int) -> dict:

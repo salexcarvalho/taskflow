@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 import httpx
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.ai import (
@@ -522,20 +523,34 @@ def get_priorities_today(
             elif days_until_due <= 2:
                 score += 0.25
 
-        insight = AIInsight(
-            workspace_id=workspace_id,
-            task_id=task.id,
-            user_id=task.assignee_id,
-            insight_type="priority_score",
-            score=score,
-            payload_json={
-                "priority": task.priority,
-                "due_days": days_until_due,
-            },
-            source="local",
-            confidence=0.8,
+        today = datetime.utcnow().date()
+        existing_insight = (
+            db.query(AIInsight)
+            .filter(
+                AIInsight.workspace_id == workspace_id,
+                AIInsight.task_id == task.id,
+                AIInsight.insight_type == "priority_score",
+                func.date(AIInsight.created_at) == today,
+            )
+            .first()
         )
-        db.add(insight)
+        payload = {"priority": task.priority, "due_days": days_until_due}
+        if existing_insight:
+            existing_insight.score = score
+            existing_insight.payload_json = payload
+        else:
+            db.add(
+                AIInsight(
+                    workspace_id=workspace_id,
+                    task_id=task.id,
+                    user_id=task.assignee_id,
+                    insight_type="priority_score",
+                    score=score,
+                    payload_json=payload,
+                    source="local",
+                    confidence=0.8,
+                )
+            )
 
         results.append(
             {
@@ -571,17 +586,33 @@ def get_stuck_tasks(
     )
 
     results = []
+    today = datetime.utcnow().date()
     for task in tasks:
-        insight = AIInsight(
-            workspace_id=workspace_id,
-            task_id=task.id,
-            insight_type="stuck_detection",
-            score=1.0,
-            payload_json={"days_without_update": days_without_update},
-            source="local",
-            confidence=0.9,
+        existing_insight = (
+            db.query(AIInsight)
+            .filter(
+                AIInsight.workspace_id == workspace_id,
+                AIInsight.task_id == task.id,
+                AIInsight.insight_type == "stuck_detection",
+                func.date(AIInsight.created_at) == today,
+            )
+            .first()
         )
-        db.add(insight)
+        payload = {"days_without_update": days_without_update}
+        if existing_insight:
+            existing_insight.payload_json = payload
+        else:
+            db.add(
+                AIInsight(
+                    workspace_id=workspace_id,
+                    task_id=task.id,
+                    insight_type="stuck_detection",
+                    score=1.0,
+                    payload_json=payload,
+                    source="local",
+                    confidence=0.9,
+                )
+            )
 
         results.append(
             {
@@ -1014,8 +1045,13 @@ def get_workspace_budget(db: Session, workspace_id: int) -> dict:
 
     daily_spent = float(daily_usage.estimated_cost_usd if daily_usage else 0.0)
 
-    soft_limit = budget.daily_limit_usd * (budget.soft_limit_percent / 100)
-    hard_limit = budget.daily_limit_usd * (budget.hard_limit_percent / 100)
+    daily_soft_limit = budget.daily_limit_usd * (budget.soft_limit_percent / 100)
+    daily_hard_limit = budget.daily_limit_usd * (budget.hard_limit_percent / 100)
+    monthly_soft_limit = budget.monthly_limit_usd * (budget.soft_limit_percent / 100)
+    monthly_hard_limit = budget.monthly_limit_usd * (budget.hard_limit_percent / 100)
+
+    soft_limit_reached = daily_spent >= daily_soft_limit or monthly_spent >= monthly_soft_limit
+    hard_limit_reached = daily_spent >= daily_hard_limit or monthly_spent >= monthly_hard_limit
 
     return {
         "workspace_id": workspace_id,
@@ -1025,8 +1061,8 @@ def get_workspace_budget(db: Session, workspace_id: int) -> dict:
         "monthly_spent_usd": monthly_spent,
         "daily_remaining_usd": max(0.0, budget.daily_limit_usd - daily_spent),
         "monthly_remaining_usd": max(0.0, budget.monthly_limit_usd - monthly_spent),
-        "soft_limit_reached": daily_spent >= soft_limit,
-        "hard_limit_reached": daily_spent >= hard_limit,
+        "soft_limit_reached": soft_limit_reached,
+        "hard_limit_reached": hard_limit_reached,
     }
 
 

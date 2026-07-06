@@ -45,8 +45,8 @@ export default function BillingPage() {
       </div>
 
       {activeTab === 'overview' && <OverviewTab workspaceId={activeWorkspaceId} canManageBilling={canManageBilling} />}
-      {activeTab === 'subscribers' && <SubscribersTab workspaceId={activeWorkspaceId} />}
-      {activeTab === 'chargebacks' && <ChargebacksTab workspaceId={activeWorkspaceId} />}
+      {activeTab === 'subscribers' && <SubscribersTab />}
+      {activeTab === 'chargebacks' && <ChargebacksTab />}
     </div>
   )
 }

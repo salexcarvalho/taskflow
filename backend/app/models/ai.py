@@ -24,7 +24,7 @@ class AIUsageLog(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"))
     feature = Column(String(100), nullable=False)
     provider = Column(String(50), nullable=False)
@@ -45,8 +45,8 @@ class AIInsight(Base):
     __tablename__ = "ai_insights"
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
-    task_id = Column(Integer, ForeignKey("tasks.id"))
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"))
     user_id = Column(Integer, ForeignKey("users.id"))
     insight_type = Column(String(50), nullable=False)
     score = Column(Float)
@@ -65,7 +65,7 @@ class WorkspaceAIBudget(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     workspace_id = Column(
-        Integer, ForeignKey("workspaces.id"), unique=True, nullable=False
+        Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     daily_limit_usd = Column(Float, default=10.0)
     monthly_limit_usd = Column(Float, default=100.0)
@@ -80,7 +80,7 @@ class WorkspaceAIUsageDaily(Base):
     __tablename__ = "workspace_ai_usage_daily"
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     date = Column(String(10), nullable=False)
     total_requests = Column(Integer, default=0)
     total_tokens = Column(Integer, default=0)
@@ -113,7 +113,7 @@ class AIRequest(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     feature = Column(String(100), nullable=False)
     input_hash = Column(String(64), nullable=False)
@@ -132,8 +132,8 @@ class AIResponse(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
-    request_id = Column(Integer, ForeignKey("ai_requests.id"), nullable=False)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    request_id = Column(Integer, ForeignKey("ai_requests.id", ondelete="CASCADE"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     feature = Column(String(100), nullable=False)
     input_hash = Column(String(64), nullable=False)
     payload_json = Column(JSON, nullable=False)

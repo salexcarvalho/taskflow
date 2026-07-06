@@ -85,6 +85,8 @@ export default function TasksPage() {
     mutationFn: tasksApi.createTask,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      queryClient.invalidateQueries({ queryKey: ['board'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setShowModal(false)
       reset()
     },
@@ -94,6 +96,8 @@ export default function TasksPage() {
     mutationFn: ({ taskId, payload }) => tasksApi.updateTask(taskId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      queryClient.invalidateQueries({ queryKey: ['board'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       setShowModal(false)
       setEditingTask(null)
       reset()
@@ -104,6 +108,8 @@ export default function TasksPage() {
     mutationFn: tasksApi.deleteTask,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      queryClient.invalidateQueries({ queryKey: ['board'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 

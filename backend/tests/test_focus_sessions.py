@@ -391,7 +391,7 @@ def test_get_active_session_returns_running(db_session):
         current_user=owner,
     )
 
-    active = focus_router.get_active_session(db=db_session, current_user=owner)
+    active = focus_router.get_active_session(workspace_id=ws.id, db=db_session, current_user=owner)
     assert active is not None
     assert active.status == FocusSessionStatus.RUNNING.value
 
@@ -408,15 +408,16 @@ def test_get_active_session_returns_paused_when_no_running(db_session):
     )
     focus_router.pause_session(session_id=session.id, db=db_session, current_user=owner)
 
-    active = focus_router.get_active_session(db=db_session, current_user=owner)
+    active = focus_router.get_active_session(workspace_id=ws.id, db=db_session, current_user=owner)
     assert active is not None
     assert active.status == FocusSessionStatus.PAUSED.value
 
 
 def test_get_active_session_returns_none_when_no_sessions(db_session):
     owner = make_user(db_session, "Owner", "owner-focus20@test.com")
+    ws = make_workspace(db_session, owner)
 
-    active = focus_router.get_active_session(db=db_session, current_user=owner)
+    active = focus_router.get_active_session(workspace_id=ws.id, db=db_session, current_user=owner)
     assert active is None
 
 
@@ -453,6 +454,7 @@ def test_list_sessions_returns_completed_and_cancelled(db_session):
     )
 
     history = focus_router.list_sessions(
+        workspace_id=ws.id,
         task_id=None,
         from_date=None,
         to_date=None,
@@ -488,6 +490,7 @@ def test_list_sessions_filters_by_task_id(db_session):
     focus_router.finish_session(session_id=s2.id, db=db_session, current_user=owner)
 
     history = focus_router.list_sessions(
+        workspace_id=ws.id,
         task_id=task_a.id,
         from_date=None,
         to_date=None,
@@ -498,3 +501,51 @@ def test_list_sessions_filters_by_task_id(db_session):
     )
     assert history.total == 1
     assert history.items[0].task_id == task_a.id
+
+
+def test_list_sessions_scoped_to_workspace(db_session):
+    owner = make_user(db_session, "Owner", "owner-focus23@test.com")
+    ws1 = make_workspace(db_session, owner, slug_suffix="-a")
+    ws2 = make_workspace(db_session, owner, slug_suffix="-b")
+    task1 = make_board_and_task(db_session, ws1, owner)
+    task2 = make_board_and_task(db_session, ws2, owner)
+
+    s1 = focus_router.start_session(
+        session_data=FocusSessionCreate(task_id=task1.id), db=db_session, current_user=owner
+    )
+    focus_router.finish_session(session_id=s1.id, db=db_session, current_user=owner)
+
+    s2 = focus_router.start_session(
+        session_data=FocusSessionCreate(task_id=task2.id), db=db_session, current_user=owner
+    )
+    focus_router.finish_session(session_id=s2.id, db=db_session, current_user=owner)
+
+    history_ws1 = focus_router.list_sessions(
+        workspace_id=ws1.id,
+        task_id=None,
+        from_date=None,
+        to_date=None,
+        page=1,
+        limit=20,
+        db=db_session,
+        current_user=owner,
+    )
+    assert history_ws1.total == 1
+    assert history_ws1.items[0].task_id == task1.id
+
+
+def test_get_active_session_scoped_to_workspace(db_session):
+    owner = make_user(db_session, "Owner", "owner-focus24@test.com")
+    ws1 = make_workspace(db_session, owner, slug_suffix="-a")
+    ws2 = make_workspace(db_session, owner, slug_suffix="-b")
+    task1 = make_board_and_task(db_session, ws1, owner)
+
+    focus_router.start_session(
+        session_data=FocusSessionCreate(task_id=task1.id), db=db_session, current_user=owner
+    )
+
+    active_ws1 = focus_router.get_active_session(workspace_id=ws1.id, db=db_session, current_user=owner)
+    assert active_ws1 is not None
+
+    active_ws2 = focus_router.get_active_session(workspace_id=ws2.id, db=db_session, current_user=owner)
+    assert active_ws2 is None

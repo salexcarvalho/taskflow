@@ -299,14 +299,22 @@ def list_workspaces(
 
 @router.get("/public/brand", response_model=PublicBrandingResponse)
 def get_public_branding(db: Session = Depends(get_db)):
-    workspace = (
+    # Sem um domínio/slug de tenant explícito na requisição pública, não há como
+    # resolver "o workspace do visitante" com segurança. Só expomos branding quando
+    # o deployment é single-tenant (exatamente um workspace ativo); caso contrário,
+    # retornar o branding do workspace de menor id vazaria dados de um tenant
+    # arbitrário para visitantes não autenticados de outros tenants.
+    active_workspaces = (
         db.query(Workspace)
         .filter(Workspace.is_active == 1)
         .order_by(Workspace.id.asc())
-        .first()
+        .limit(2)
+        .all()
     )
-    if not workspace:
+    if len(active_workspaces) != 1:
         return PublicBrandingResponse()
+
+    workspace = active_workspaces[0]
 
     return PublicBrandingResponse(
         system_name=workspace.branding_system_name,
@@ -633,6 +641,7 @@ def delete_workspace(
             resource_id=workspace.id,
             metadata={"name": workspace.name},
         )
+        db.flush()
         db.delete(workspace)
         db.commit()
 

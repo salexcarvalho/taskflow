@@ -3,6 +3,7 @@ from fastapi import HTTPException
 
 from app.models.board import Board, BoardColumn
 from app.models.billing import WorkspacePlan
+from app.models.plan import Plan
 from app.models.task import Task, TaskComment
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
@@ -372,13 +373,17 @@ def test_create_task_places_in_first_column_when_no_column_given(db_session):
 
     first_col = min(board.columns, key=lambda c: c.position)
 
+    project = Plan(title="Project", workspace_id=ws.id, owner_id=owner.id)
+    db_session.add(project)
+    db_session.commit()
+    db_session.refresh(project)
+
     task_data = TaskCreate(
         title="My Task",
         board_id=board.id,
         column_id=first_col.id,
         priority="high",
-        # task_service doesn't validate project existence; use a placeholder ID
-        project_id=99999,
+        project_id=project.id,
     )
 
     task = create_task(
@@ -401,8 +406,14 @@ def test_create_task_auto_assigns_first_column_when_column_id_is_none(db_session
     first_col = make_column(db_session, board, "First", position=0)
     make_column(db_session, board, "Second", position=1)
 
-    # task_service doesn't validate project existence; use a placeholder ID
-    task_data = TaskCreate(title="Auto Column Task", board_id=board.id, column_id=None, project_id=99999)
+    project = Plan(title="Project", workspace_id=ws.id, owner_id=owner.id)
+    db_session.add(project)
+    db_session.commit()
+    db_session.refresh(project)
+
+    task_data = TaskCreate(
+        title="Auto Column Task", board_id=board.id, column_id=None, project_id=project.id
+    )
     task = create_task(db=db_session, task_data=task_data, reporter_id=owner.id, workspace_id=ws.id)
 
     assert task.column_id == first_col.id

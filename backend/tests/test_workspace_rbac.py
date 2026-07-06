@@ -244,3 +244,24 @@ def test_admin_can_create_and_rename_custom_role(db_session):
 
     updated_matrix = rbac_router.get_matrix(workspace.id, db_session, owner)
     assert updated_matrix.role_labels["observador_plus"] == "Observador Estratégico"
+
+
+def test_update_matrix_rejects_removing_last_manager_of_workspace_members(db_session):
+    owner = create_user(db_session, "Owner", "owner-rbac10@test.com", "password123")
+    workspace = create_workspace(db_session, owner)
+
+    with pytest.raises(HTTPException) as exc:
+        rbac_router.update_matrix(
+            RBACMatrixUpdateRequest(
+                role="admin",
+                resource="workspace_members",
+                action="manage",
+                allowed=False,
+            ),
+            workspace.id,
+            db_session,
+            owner,
+        )
+
+    assert exc.value.status_code == 400
+    assert "workspace_members" in exc.value.detail
