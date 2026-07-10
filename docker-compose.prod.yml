@@ -19,7 +19,7 @@ services:
     environment:
       - POSTGRES_DB=${DB_NAME:-taskflow}
       - POSTGRES_USER=${DB_USER:-taskflow}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-changeMe123!}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskflow} -d ${DB_NAME:-taskflow}"]
       interval: 10s
@@ -43,15 +43,47 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+    # O worker de outbox roda no lifespan; mantenha um processo até existir
+    # coordenação distribuída/locking para múltiplos consumidores.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
     environment:
-      - DATABASE_URL=postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD:-changeMe123!}@postgres:5432/${DB_NAME:-taskflow}
-      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - DATABASE_URL=postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD:?DB_PASSWORD is required}@postgres:5432/${DB_NAME:-taskflow}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is required}
       - ALGORITHM=HS256
       - ACCESS_TOKEN_EXPIRE_MINUTES=480
       - REFRESH_TOKEN_EXPIRE_DAYS=7
-      - DEBUG=False
-      - ENVIRONMENT=production
+      - APP_ENV=production
+      - APP_BASE_URL=${APP_BASE_URL:?APP_BASE_URL is required}
+      - BACKEND_CORS_ORIGINS=${BACKEND_CORS_ORIGINS:?BACKEND_CORS_ORIGINS is required}
+      - BACKEND_CORS_ALLOW_REGEX=
+      - AUTO_INIT_DB=false
+      - ENABLE_DEFAULT_ADMIN_SEED=false
+      - ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS=false
+      - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
+      - UPLOADS_DIR=/app/uploads
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-}
+      - MINIO_PUBLIC_ENDPOINT=${MINIO_PUBLIC_ENDPOINT:-}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-}
+      - MINIO_BUCKET=${MINIO_BUCKET:-taskflow-avatars}
+      - MINIO_SECURE=${MINIO_SECURE:-true}
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
+      - STRIPE_ALLOW_INSECURE_WEBHOOKS=false
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - SMTP_TLS=${SMTP_TLS:-true}
+      - NOTIFICATION_OUTBOX_WORKER_ENABLED=${NOTIFICATION_OUTBOX_WORKER_ENABLED:-true}
+      - NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS=${NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS:-30}
+      - NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE=${NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE:-50}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - OPENROUTER_DEFAULT_MODEL=${OPENROUTER_DEFAULT_MODEL:-google/gemini-2.0-flash-exp-1219}
+      - MCP_ALLOW_QUERY_TOKEN=false
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()\""]
       interval: 15s
@@ -61,6 +93,8 @@ services:
     networks:
       - taskflow-prod
     restart: always
+    volumes:
+      - uploads_prod:/app/uploads
     # Não exponha a porta diretamente (acesso via reverse proxy)
     # ports:
     #   - "8000:8000"
@@ -110,6 +144,8 @@ services:
 
 volumes:
   pgdata_prod:
+    driver: local
+  uploads_prod:
     driver: local
 
 networks:

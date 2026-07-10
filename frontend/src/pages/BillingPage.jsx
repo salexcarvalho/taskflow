@@ -10,7 +10,7 @@ import { BILLING_TABS } from '../features/billing/constants/billingDisplay'
 
 export default function BillingPage() {
   const [activeTab, setActiveTab] = useState('overview')
-  const { activeWorkspaceId } = useAuth()
+  const { activeWorkspaceId, platformRole } = useAuth()
 
   const { data: rbacMe } = useQuery({
     queryKey: ['rbac', 'me', activeWorkspaceId],
@@ -19,6 +19,10 @@ export default function BillingPage() {
   })
 
   const canManageBilling = Boolean(rbacMe?.permissions?.billing?.manage)
+  const isPlatformAdmin = platformRole === 'super_admin'
+  const availableTabs = isPlatformAdmin
+    ? BILLING_TABS
+    : BILLING_TABS.filter((tab) => tab.id === 'overview')
 
   return (
     <div className="space-y-6">
@@ -28,7 +32,7 @@ export default function BillingPage() {
       </Card>
 
       <div className="flex gap-1 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-elevated)] p-1 w-fit">
-        {BILLING_TABS.map((tab) => (
+        {availableTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -45,8 +49,8 @@ export default function BillingPage() {
       </div>
 
       {activeTab === 'overview' && <OverviewTab workspaceId={activeWorkspaceId} canManageBilling={canManageBilling} />}
-      {activeTab === 'subscribers' && <SubscribersTab />}
-      {activeTab === 'chargebacks' && <ChargebacksTab />}
+      {isPlatformAdmin && activeTab === 'subscribers' && <SubscribersTab />}
+      {isPlatformAdmin && activeTab === 'chargebacks' && <ChargebacksTab />}
     </div>
   )
 }

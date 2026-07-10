@@ -1,9 +1,10 @@
 """
 MCP authentication helpers.
 
-Supports two authentication modes:
+Supports three authentication modes:
 1. Bearer JWT (same token issued by /auth/login)
-2. API key via X-API-Key header or ``api_key`` query param
+2. API key via X-API-Key header
+3. ``api_key`` query param when explicitly enabled
 
 The resolve_user() helper returns the authenticated User or raises
 HTTPException(401) so it can be used as a FastAPI dependency.
@@ -12,6 +13,7 @@ HTTPException(401) so it can be used as a FastAPI dependency.
 from fastapi import Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import User
 from app.services.auth_service import get_current_user
@@ -19,6 +21,7 @@ from app.services.auth_service import get_current_user
 
 def resolve_user(
     authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
     api_key: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> User:
@@ -26,7 +29,8 @@ def resolve_user(
 
     Accepts:
     - ``Authorization: Bearer <jwt>``
-    - ``?api_key=<jwt>`` query parameter (convenience for SSE clients)
+    - ``X-API-Key: <jwt>``
+    - ``?api_key=<jwt>`` only when ``MCP_ALLOW_QUERY_TOKEN=true``
     """
     token: str | None = None
 
@@ -35,7 +39,10 @@ def resolve_user(
         if len(parts) == 2 and parts[0].lower() == "bearer":
             token = parts[1]
 
-    if not token and api_key:
+    if not token and x_api_key:
+        token = x_api_key
+
+    if not token and api_key and settings.MCP_ALLOW_QUERY_TOKEN:
         token = api_key
 
     if not token:

@@ -41,8 +41,6 @@ export default function PublicLegalPage() {
       .finally(() => setLoading(false))
   }, [type])
 
-  const displayContent = content ?? meta.fallback
-
   return (
     <div className="flex flex-col min-h-screen" style={{ background: '#f6faf9', color: '#2a3434' }}>
       <header

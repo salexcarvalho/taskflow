@@ -206,7 +206,7 @@ class TestDashboardDoneThisWeek:
         ws = make_workspace(db_session, user)
         board, col = make_board_col(db_session, ws, user)
 
-        task = make_task(db_session, ws, board, col, user, status="done", assignee=user)
+        make_task(db_session, ws, board, col, user, status="done", assignee=user)
         # Force updated_at within last 7 days (it's already recent by default)
 
         week_ago = datetime.now() - timedelta(days=7)

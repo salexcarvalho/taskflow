@@ -25,9 +25,11 @@ O servidor MCP é implementado nativamente sobre FastAPI, sem dependência do SD
 
 Todas as chamadas requerem um token JWT válido do TaskFlow, obtido via `POST /api/v1/auth/login`.
 
-O token pode ser passado de duas formas:
+O token pode ser passado pelos headers:
 - **Header**: `Authorization: Bearer <token>`
-- **Query param**: `?api_key=<token>` (conveniente para clientes SSE)
+- **Header alternativo**: `X-API-Key: <token>`
+
+O query param `?api_key=<token>` fica desabilitado por padrão para evitar vazamento em logs, histórico e proxies. Habilite `MCP_ALLOW_QUERY_TOKEN=true` somente para um cliente legado que não suporte headers e após avaliar o risco.
 
 ---
 
@@ -59,7 +61,8 @@ Content-Type: application/json
 
 ### Server-Sent Events (SSE)
 ```
-GET /api/v1/mcp/sse?api_key=<token>
+GET /api/v1/mcp/sse
+Authorization: Bearer <token>
 ```
 Conecta ao endpoint SSE. Útil para clientes HTTP que precisam manter conexão persistente.
 
@@ -198,4 +201,6 @@ Mais detalhes historicos em [docs/archive/MCP_AUDIT.md](../archive/MCP_AUDIT.md)
 
 - O servidor MCP reutiliza o sistema de autenticação JWT existente do TaskFlow.
 - Todas as operações respeitam o RBAC por workspace — um agente só pode acessar recursos para os quais o usuário autenticado tem permissão.
+- Criação e atualização reutilizam as validações tenant-aware da API, inclusive referências de board, coluna, projeto, parent, responsáveis e watchers.
+- Operações de escrita respeitam status da assinatura e limites do plano.
 - Nunca compartilhe seu token JWT. Tokens expiram de acordo com a configuração `ACCESS_TOKEN_EXPIRE_MINUTES` (padrão: 480 minutos).

@@ -84,7 +84,7 @@ O backend expõe um servidor MCP que permite que agentes LLM (Claude, GPT, etc.)
 
 **Módulo**: `backend/app/mcp/`
 - `server.py`: router FastAPI com endpoints de discovery, chamada de ferramentas e SSE.
-- `auth.py`: autenticação por JWT Bearer ou `?api_key=<token>`.
+- `auth.py`: autenticação por JWT Bearer ou `X-API-Key`; query token exige opt-in explícito.
 
 **Entrypoint stdio**: `backend/mcp_server.py` — para uso com Claude Desktop.
 

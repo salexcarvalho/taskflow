@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.user import User, RefreshToken, PasswordResetToken
-from app.schemas.auth import LoginRequest, TokenResponse, UserResponse
+from app.schemas.auth import LoginRequest, TokenResponse
 
 MAX_FAILED_LOGIN_ATTEMPTS = 5
 LOGIN_LOCKOUT_MINUTES = 15
@@ -143,6 +143,12 @@ def authenticate(db: Session, login_data: LoginRequest) -> Optional[TokenRespons
     if not user:
         return None
 
+    return issue_tokens_for_user(db, user)
+
+
+def issue_tokens_for_user(db: Session, user: User) -> TokenResponse:
+    """Issue and persist a token pair for an already authenticated user."""
+
     user_data = {"sub": str(user.id), "email": user.email, "role": user.role}
     access_token = create_access_token(user_data)
     refresh_token = create_refresh_token(user_data)
@@ -172,7 +178,7 @@ def refresh_access_token(db: Session, refresh_token: str) -> Optional[TokenRespo
         return None
 
     user_id = int(payload.get("sub"))
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
     if not user:
         return None
 
@@ -237,7 +243,7 @@ def consume_password_reset_token(db: Session, raw_token: str) -> Optional[User]:
     if not token_db or token_db.used_at is not None or token_db.expires_at < _now_utc_naive():
         return None
 
-    user = db.query(User).filter(User.id == token_db.user_id, User.is_active == True).first()
+    user = db.query(User).filter(User.id == token_db.user_id, User.is_active.is_(True)).first()
     if not user:
         return None
 
@@ -252,5 +258,5 @@ def get_current_user(db: Session, token: str) -> Optional[User]:
         return None
 
     user_id = int(payload.get("sub"))
-    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
     return user

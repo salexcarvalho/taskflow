@@ -13,7 +13,6 @@ from app.models.workspace import MemberRole, MemberStatus, Workspace, WorkspaceM
 from app.schemas.task import TaskCreate, TaskUpdate
 from app.services.auth_service import get_password_hash
 from app.services.authorization_service import (
-    require_permission,
     require_task_access,
 )
 from app.services.task_service import (

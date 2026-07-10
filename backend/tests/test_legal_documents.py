@@ -10,11 +10,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.database import Base, get_db
+from app.database import get_db
 from app.main import app
 from app.models.legal import (
     LegalDocument,
-    UserLegalAcceptance,
     STATUS_DRAFT,
     STATUS_PUBLISHED,
     STATUS_ARCHIVED,
@@ -25,6 +24,7 @@ from app.models.user import User
 from app.schemas.legal import LegalDocumentCreate, LegalDocumentUpdate
 from app.services import legal_document_service as svc
 from app.services.auth_service import create_access_token, get_password_hash
+from app.middleware import legal_acceptance as legal_middleware
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -152,7 +152,6 @@ class TestCreateAndUpdateDocument:
         assert exc.value.status_code == 409
 
     def test_invalid_doc_key_raises(self, db_session):
-        user = make_user(db_session)
         with pytest.raises(Exception):
             LegalDocumentCreate(
                 document_key="invalid_key",
@@ -323,6 +322,22 @@ class TestAdminEndpoints:
 # ────────────────────────────────────────────────────────────────────────────
 
 class TestAcceptanceEndpoints:
+    def test_pending_acceptance_blocks_protected_api(
+        self, client, db_session, monkeypatch
+    ):
+        admin = make_user(db_session, email="legal-admin@test.com")
+        document = make_doc(db_session, admin, status=STATUS_PUBLISHED)
+        user = make_user(db_session, email="legal-user@test.com", role="member")
+        monkeypatch.setattr(legal_middleware, "SessionLocal", lambda: db_session)
+
+        blocked = client.get("/api/v1/workspaces", headers=auth_headers(user))
+        assert blocked.status_code == 428
+        assert blocked.json()["code"] == "legal_acceptance_required"
+
+        svc.record_acceptance(db_session, user, document.id, "127.0.0.1", "test")
+        allowed = client.get("/api/v1/workspaces", headers=auth_headers(user))
+        assert allowed.status_code == 200
+
     def test_acceptance_status_unauthenticated(self, client):
         res = client.get("/api/v1/legal/acceptance-status")
         assert res.status_code in (401, 403)

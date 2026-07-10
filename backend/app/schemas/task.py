@@ -1,5 +1,5 @@
 from enum import Enum
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 from typing import Any, Optional, List
 from datetime import date, datetime
 import re
@@ -155,7 +155,7 @@ class TaskCreate(BaseModel):
     checklist: Optional[List[Any]] = []
     attachments: Optional[List[Any]] = []
     watcher_user_ids: Optional[List[int]] = []
-    project_id: int = Field(..., description="ID do projeto obrigatório")
+    project_id: Optional[int] = Field(None, description="ID do projeto, quando a tarefa estiver vinculada a um")
 
 
 class TaskUpdate(BaseModel):

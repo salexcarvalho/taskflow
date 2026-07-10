@@ -6,7 +6,6 @@ import pytest
 from fastapi import HTTPException
 
 from app.models.board import Board, BoardColumn
-from app.models.task import Task
 from app.models.user import User
 from app.models.workspace import MemberRole, MemberStatus, Workspace, WorkspaceMember
 from app.services.auth_service import get_password_hash

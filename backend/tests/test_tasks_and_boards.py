@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from app.models.board import Board, BoardColumn
 from app.models.billing import WorkspacePlan
 from app.models.plan import Plan
-from app.models.task import Task, TaskComment
+from app.models.task import Task
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
 from app.routers import boards as boards_router

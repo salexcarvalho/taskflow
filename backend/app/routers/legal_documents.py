@@ -158,7 +158,7 @@ def accept_document(
     # IP via header de proxy ou conexão direta
     forwarded_for = request.headers.get("X-Forwarded-For")
     ip = (
-        forwarded_for.split(",")[0].strip()
+        forwarded_for.split(",")[-1].strip()
         if forwarded_for
         else (request.client.host if request.client else None)
     )

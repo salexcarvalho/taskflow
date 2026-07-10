@@ -30,20 +30,17 @@ from app.models.ai import PlanAIEntitlement
 from app.models.billing import (
     BillingCatalogPlan,
     WorkspacePlan,
-    PlanEntitlement,
     BillingEvent,
-    SubscriptionLimit,
 )
 from app.services.authorization_service import (
     get_current_user_dep,
     is_platform_admin,
     require_permission,
 )
-from app.services import stripe_service
 from app.services.audit_service import log_audit_event
 from app.services.ai_entitlement_service import ensure_default_entitlements
 from app.services.payment_gateway import get_payment_gateway
-from app.services import plan_limit_service
+from app.services import plan_limit_service, stripe_service  # noqa: F401 - public test seam
 from app.services.stripe_service import StripeNotConfiguredError
 from app.config import settings
 

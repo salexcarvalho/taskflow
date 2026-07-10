@@ -154,9 +154,9 @@ export default function TaskFormModal({
               <select
                 id="task-project"
                 className="input"
-                {...register('project_id', { required: 'Selecione um projeto.' })}
+                {...register('project_id')}
               >
-                <option value="">Selecione um projeto</option>
+                <option value="">Sem projeto</option>
                 {projects.map((project) => (
                   <option key={project.id} value={project.id}>
                     {project.title}

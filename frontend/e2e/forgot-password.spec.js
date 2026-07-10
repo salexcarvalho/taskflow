@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test'
 
 test.describe('Forgot Password page', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/auth/forgot-password', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'ok' }) })
+    })
     await page.addInitScript(() => {
       localStorage.removeItem('access_token')
       localStorage.removeItem('refresh_token')

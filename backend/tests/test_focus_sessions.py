@@ -3,7 +3,7 @@ from fastapi import HTTPException
 
 from app.models.billing import WorkspacePlan
 from app.models.board import Board, BoardColumn
-from app.models.focus import FocusSession, FocusSessionStatus
+from app.models.focus import FocusSessionStatus
 from app.models.task import Task
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus

@@ -17,7 +17,6 @@ from app.schemas.rbac import (
 )
 from app.services.audit_service import log_audit_event
 from app.services.authorization_service import (
-    PLATFORM_ADMIN_ROLES,
     build_default_permission_matrix,
     build_workspace_capabilities,
     dump_workspace_permission_matrix,

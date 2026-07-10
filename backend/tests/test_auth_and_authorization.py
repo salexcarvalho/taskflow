@@ -99,6 +99,20 @@ def test_authenticate_refresh_and_revoke_flow(db_session):
     assert refresh_access_token(db_session, refreshed.refresh_token) is None
 
 
+def test_login_counts_one_failed_attempt_per_request(db_session):
+    user = create_user(db_session, "Lockout User", "lockout@test.com", "password123")
+
+    with pytest.raises(HTTPException) as exc:
+        auth_router.login(
+            LoginRequest(email=user.email, password="wrongpass"),
+            db_session,
+        )
+
+    db_session.refresh(user)
+    assert exc.value.status_code == 401
+    assert user.failed_login_attempts == 1
+
+
 def test_require_board_access_blocks_non_owner(db_session):
     owner = create_user(db_session, "Owner", "owner@test.com", "password123")
     other = create_user(db_session, "Other", "other@test.com", "password123")

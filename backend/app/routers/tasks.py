@@ -13,9 +13,8 @@ from app.schemas.task import (
     TaskCommentResponse,
 )
 from app.models.user import User
-from app.models.task import Task, TaskComment
+from app.models.task import TaskComment
 from app.models.board import BoardColumn
-from app.models.plan import Plan
 from app.services.authorization_service import (
     get_current_user_dep,
     require_permission,
@@ -30,6 +29,7 @@ from app.services.task_service import (
     move_task,
     delete_task,
     get_task_history,
+    validate_task_references,
 )
 from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 from app.services.notification_service import enqueue_notification
@@ -109,50 +109,12 @@ def create_new_task(
         detail="Limite de tarefas do plano atingido. Faça upgrade para criar novas tarefas.",
     )
 
-    if task_data.column_id is not None:
-        col = (
-            db.query(BoardColumn)
-            .filter(
-                BoardColumn.id == task_data.column_id,
-                BoardColumn.board_id == task_data.board_id,
-            )
-            .first()
-        )
-        if not col:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A coluna não pertence ao board informado",
-            )
-
-    if task_data.project_id:
-        project = db.query(Plan).filter(Plan.id == task_data.project_id).first()
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto não encontrado",
-            )
-        if project.workspace_id != board.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto pertence a outro workspace",
-            )
-
-    if task_data.parent_task_id is not None:
-        parent_task = (
-            db.query(Task)
-            .filter(Task.id == task_data.parent_task_id, Task.deleted_at.is_(None))
-            .first()
-        )
-        if not parent_task:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai não encontrada",
-            )
-        if parent_task.workspace_id != board.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai pertence a outro workspace",
-            )
+    validate_task_references(
+        db,
+        workspace_id=board.workspace_id,
+        board_id=task_data.board_id,
+        task_data=task_data,
+    )
 
     task = create_task(
         db,
@@ -195,55 +157,13 @@ def update_existing_task(
 ):
     task = require_task_access(db, current_user, task_id, write=True)
 
-    if task_data.column_id is not None:
-        col = (
-            db.query(BoardColumn)
-            .filter(
-                BoardColumn.id == task_data.column_id,
-                BoardColumn.board_id == task.board_id,
-            )
-            .first()
-        )
-        if not col:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A coluna não pertence ao board da tarefa",
-            )
-
-    if task_data.project_id is not None:
-        project = db.query(Plan).filter(Plan.id == task_data.project_id).first()
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto não encontrado",
-            )
-        if project.workspace_id != task.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto pertence a outro workspace",
-            )
-
-    if task_data.parent_task_id is not None:
-        if task_data.parent_task_id == task.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uma tarefa não pode ser pai dela mesma",
-            )
-        parent_task = (
-            db.query(Task)
-            .filter(Task.id == task_data.parent_task_id, Task.deleted_at.is_(None))
-            .first()
-        )
-        if not parent_task:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai não encontrada",
-            )
-        if parent_task.workspace_id != task.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai pertence a outro workspace",
-            )
+    validate_task_references(
+        db,
+        workspace_id=task.workspace_id,
+        board_id=task.board_id,
+        task_data=task_data,
+        task_id=task.id,
+    )
 
     task = update_task(db, task, task_data, current_user.id)
     return TaskResponse.model_validate(task)

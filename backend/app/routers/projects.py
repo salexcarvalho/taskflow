@@ -7,13 +7,9 @@ from app.schemas.plan import (
     PlanCreate,
     PlanUpdate,
     PlanResponse,
-    PlanObjectiveCreate,
-    PlanObjectiveUpdate,
-    PlanTaskLink,
     PlanObjectiveResponse,
     PlanMemberCreate,
     PlanMemberResponse,
-    PlanTaskResponse,
 )
 from app.models.user import User
 from app.models.plan import Plan, PlanMember

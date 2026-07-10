@@ -8,9 +8,10 @@
 
 ## High
 
-- **Refresh tokens persistidos sem hash**: se o DB for comprometido, tokens de longa duração ficam expostos em texto plano.
-- **MCP server sem autenticação reforçada**: ferramentas expostas para agentes externos precisam de controle de acesso estrito.
+- **Tokens no `localStorage`**: o refresh token já é persistido com hash no banco, mas o armazenamento no browser ainda amplia o impacto de um XSS; migrar refresh para cookie HttpOnly.
+- **MCP como superfície externa**: autenticação, RBAC e tenancy foram endurecidos, mas cada nova ferramenta precisa preservar as validações compartilhadas e os limites de plano.
 - **Worker de notificações incompleto**: a infraestrutura de outbox existe mas o dispatch ainda não está completo — mensagens podem se acumular silenciosamente.
+- **Enrollment 2FA sob política obrigatória**: um admin ainda sem 2FA pode ser bloqueado no login depois que outro owner habilitar `require_admin_2fa`; falta um token curto e fluxo pré-login para configuração.
 
 ## Medium
 
@@ -18,7 +19,7 @@
 - **SQLite em desenvolvimento vs PostgreSQL em produção**: comportamentos sutis de tipagem e transações podem causar bugs que só aparecem em prod.
 - **Suite E2E ainda parcial**: existem specs Playwright, mas faltam fluxos de billing real, cross-tenant e auditoria/notificações.
 - **Cobertura do frontend ainda baixa**: ha gate minimo no Vitest, mas a cobertura segue bem abaixo do backend.
-- **Segredos em variáveis de ambiente de desenvolvimento ainda previsiveis**: exemplos e compose continuam usando placeholders ou credenciais locais conhecidas.
+- **Segredos de desenvolvimento previsíveis**: exemplos locais ainda usam placeholders; staging/produção recusam `SECRET_KEY` fraca e o Compose de produção exige os valores críticos.
 
 ## Low
 
@@ -45,7 +46,7 @@
 ## Operational Risks
 
 - Deploy manual via SSH sem rollback automatizado documentado.
-- Ausência de health check padronizado para todos os serviços do compose.
+- O health check HTTP do backend agora valida conectividade com o banco, mas ainda faltam probes externos e alertas.
 - Backup não automatizado em produção (apenas script manual `scripts/backup.sh`).
 
 ## Data Risks

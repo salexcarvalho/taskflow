@@ -13,37 +13,67 @@ const ACCEPTANCE_STATUS_POLL_INTERVAL_MS = 5 * 60 * 1000
 
 export default function LegalAcceptanceGate() {
   const { user } = useAuth()
-  const [pending, setPending] = useState(null) // null = ainda não carregou
+  const [pending, setPending] = useState([])
+  const [checking, setChecking] = useState(false)
+  const [statusError, setStatusError] = useState('')
+  const [retryKey, setRetryKey] = useState(0)
 
   useEffect(() => {
     if (!user) {
-      setPending(null)
+      setPending([])
+      setChecking(false)
+      setStatusError('')
       return undefined
     }
 
     let cancelled = false
 
-    function checkAcceptanceStatus() {
+    function checkAcceptanceStatus(blocking = false) {
+      if (blocking) setChecking(true)
+      setStatusError('')
       getAcceptanceStatus()
         .then((data) => {
           if (cancelled) return
           setPending(data.requires_acceptance ? data.pending : [])
         })
         .catch(() => {
-          if (!cancelled) setPending((prev) => prev ?? [])
+          if (!cancelled) setStatusError('Não foi possível verificar os documentos legais pendentes.')
+        })
+        .finally(() => {
+          if (!cancelled && blocking) setChecking(false)
         })
     }
 
-    checkAcceptanceStatus()
-    const intervalId = window.setInterval(checkAcceptanceStatus, ACCEPTANCE_STATUS_POLL_INTERVAL_MS)
+    checkAcceptanceStatus(true)
+    const intervalId = window.setInterval(() => checkAcceptanceStatus(false), ACCEPTANCE_STATUS_POLL_INTERVAL_MS)
 
     return () => {
       cancelled = true
       window.clearInterval(intervalId)
     }
-  }, [user])
+  }, [retryKey, user])
 
-  if (!user || !pending || pending.length === 0) return null
+  if (!user) return null
+
+  if (checking || statusError) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="alertdialog" aria-modal="true">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
+          <h2 className="text-lg font-bold text-slate-900">Verificação de acesso</h2>
+          <p className="mt-2 text-sm text-slate-600">
+            {checking ? 'Verificando documentos legais...' : statusError}
+          </p>
+          {statusError ? (
+            <button type="button" className="btn btn-primary mt-5" onClick={() => setRetryKey((value) => value + 1)}>
+              Tentar novamente
+            </button>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+
+  if (pending.length === 0) return null
 
   return (
     <LegalAcceptanceModal

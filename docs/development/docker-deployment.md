@@ -1,6 +1,6 @@
 # Docker Deployment — TaskFlow
 
-Data de referência: **2026-05-02**.
+Data de referência: **2026-07-10**.
 
 ## Visão Geral
 
@@ -39,7 +39,7 @@ Acesse:
 # Primeiro deploy: clonar e configurar .env
 git clone -b staging https://github.com/salexcarvalho/taskflow /srv/planivus/staging
 cd /srv/planivus/staging
-# Criar backend/.env e frontend/.env (ver seção Variáveis de Ambiente)
+# Criar .env na raiz, backend/.env e frontend/.env (ver seção Variáveis de Ambiente)
 
 # Subir o stack
 docker compose -p taskflow-stg -f docker-compose.stg.yml up -d --build
@@ -54,35 +54,50 @@ docker compose -p taskflow-stg -f docker-compose.stg.yml ps
 ```bash
 git clone -b main https://github.com/salexcarvalho/taskflow /srv/planivus/production
 cd /srv/planivus/production
-# Criar backend/.env e frontend/.env
+# Criar .env na raiz (ver seção Variáveis de Ambiente)
 
 docker compose -p taskflow-prod -f docker-compose.prod.yml up -d --build
 ```
 
 ## Variáveis de Ambiente
 
-### backend/.env
+### Staging
+
+O Compose de staging lê `backend/.env` para as configurações da aplicação e usa o `.env` da raiz para interpolar `DB_PASSWORD`, imagens, portas e argumentos de build. O `VITE_API_URL` precisa estar no `.env` da raiz porque é aplicado durante o build do frontend.
 
 ```env
-DATABASE_URL=postgresql+psycopg://taskflow:<SENHA>@postgres:5432/taskflow
-SECRET_KEY=<JWT_SECRET_LONGO>
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=480
-REFRESH_TOKEN_EXPIRE_DAYS=7
-BACKEND_CORS_ORIGINS=http://<HOST>:3200
+# .env na raiz
 DB_USER=taskflow
-DB_PASSWORD=<SENHA>
+DB_PASSWORD=<SENHA_FORTE>
 DB_NAME=taskflow
-AUTO_INIT_DB=false
+BACKEND_CORS_ORIGINS=https://staging.exemplo.com
+VITE_API_URL=https://staging.exemplo.com/api/v1
 ```
-
-> O `docker-compose.stg.yml` e `docker-compose.prod.yml` sobrescrevem `DATABASE_URL` automaticamente usando o hostname `postgres` (service name do Docker). O valor no `.env` é ignorado para essa variável.
-
-### frontend/.env
 
 ```env
-VITE_API_URL=http://<HOST>:8090/api/v1
+# backend/.env
+SECRET_KEY=<JWT_SECRET_ALEATORIO_COM_32_OU_MAIS_CARACTERES>
+APP_BASE_URL=https://staging.exemplo.com
+AUTO_INIT_DB=false
+ENABLE_DEFAULT_ADMIN_SEED=false
 ```
+
+### Produção
+
+O Compose de produção não usa `env_file`: todas as variáveis são interpoladas a partir do `.env` da raiz ou do ambiente do processo. `DB_PASSWORD`, `SECRET_KEY`, `APP_BASE_URL` e `BACKEND_CORS_ORIGINS` são obrigatórias e o Compose falha antes de iniciar se estiverem ausentes.
+
+```env
+# .env na raiz
+DB_USER=taskflow
+DB_PASSWORD=<SENHA_FORTE>
+DB_NAME=taskflow
+SECRET_KEY=<JWT_SECRET_ALEATORIO_COM_32_OU_MAIS_CARACTERES>
+APP_BASE_URL=https://app.exemplo.com
+BACKEND_CORS_ORIGINS=https://app.exemplo.com
+VITE_API_URL=/api/v1
+```
+
+> Staging e produção constroem `DATABASE_URL` automaticamente com o hostname interno `postgres`. Não salve credenciais reais no repositório; injete integrações como Stripe, SMTP, OpenRouter e MinIO pelo ambiente seguro do deploy.
 
 ## Health Checks
 
@@ -99,11 +114,13 @@ O `backend` depende de `postgres: healthy`. O `frontend` depende de `backend: he
 
 ## Migrações
 
-As migrações Alembic **não rodam automaticamente** no compose. Execute manualmente após o primeiro deploy ou após migrations novas:
+O entrypoint do backend executa `alembic upgrade head` automaticamente antes de iniciar a aplicação quando `RUN_MIGRATIONS=true` (padrão). Antes de um deploy com migrations, revise a revision e confirme backup/rollback; para separar essa etapa do startup, defina `RUN_MIGRATIONS=false` e execute a migration de forma controlada:
 
 ```bash
 docker compose -p taskflow-stg -f docker-compose.stg.yml exec backend alembic upgrade head
 ```
+
+Não suba várias réplicas migrando simultaneamente. Em produção, o worker de notificações roda no lifespan e o Compose mantém um único processo Uvicorn até existir locking distribuído no outbox.
 
 ## Troubleshooting
 
@@ -136,4 +153,3 @@ docker compose -p taskflow-stg -f docker-compose.stg.yml exec postgres psql -U t
 - Publicação de imagens no GHCR para deploys sem rebuild na VPS.
 - Reverse proxy Nginx/Caddy com SSL/TLS automático (Let's Encrypt).
 - Volumes nomeados com backup automatizado.
-

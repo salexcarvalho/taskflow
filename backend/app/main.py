@@ -6,7 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.database import init_db, SessionLocal
+from sqlalchemy import text
+
+from app.database import engine, init_db, SessionLocal
 from app.config import settings
 from app.routers import (
     auth,
@@ -28,6 +30,7 @@ from app.routers import (
     legal_documents,
 )
 from app.mcp.server import router as mcp_router
+from app.middleware.legal_acceptance import LegalAcceptanceMiddleware
 from app.services.bootstrap_service import ensure_default_admin
 from app.services.metrics_service import MetricsMiddleware, metrics
 from app.services.notification_service import process_outbox_batch
@@ -91,6 +94,7 @@ uploads_dir = Path(settings.UPLOADS_DIR).resolve()
 uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/api/v1/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
+app.add_middleware(LegalAcceptanceMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -145,7 +149,9 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return {"status": "healthy", "database": "reachable"}
 
 
 @app.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)

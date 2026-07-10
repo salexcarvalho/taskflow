@@ -83,6 +83,7 @@ def _handle_request(db, user, request: dict) -> dict:
                 }
             )
         except Exception as exc:
+            db.rollback()
             return _response(
                 {
                     "content": [{"type": "text", "text": str(exc)}],

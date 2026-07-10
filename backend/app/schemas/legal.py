@@ -3,7 +3,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models.legal import VALID_DOCUMENT_KEYS, VALID_STATUSES
+from app.models.legal import VALID_DOCUMENT_KEYS
 
 
 class LegalDocumentCreate(BaseModel):

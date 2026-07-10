@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional, Literal
 import re
 
-from app.schemas.auth import _normalize_cpf, _normalize_phone, _normalize_zipcode
+from app.schemas.auth import _normalize_cpf
 
 
 class WorkspaceRole(str, Enum):

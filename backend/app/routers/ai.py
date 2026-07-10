@@ -314,7 +314,15 @@ def get_errors(
         .all()
     )
     
-    return [{"id": l.id, "error": l.error_message, "feature": l.feature, "created_at": l.created_at} for l in logs]
+    return [
+        {
+            "id": log.id,
+            "error": log.error_message,
+            "feature": log.feature,
+            "created_at": log.created_at,
+        }
+        for log in logs
+    ]
 
 
 @router.get("/observability/latency")
@@ -341,11 +349,11 @@ def get_latency(
     
     return [
         {
-            "id": l.id,
-            "feature": l.feature,
-            "model": l.model,
-            "latency_ms": l.latency_ms,
-            "created_at": l.created_at,
+            "id": log.id,
+            "feature": log.feature,
+            "model": log.model,
+            "latency_ms": log.latency_ms,
+            "created_at": log.created_at,
         }
-        for l in logs
+        for log in logs
     ]

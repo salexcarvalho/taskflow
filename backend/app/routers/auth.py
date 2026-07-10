@@ -2,7 +2,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from app.config import settings
 from app.database import get_db
@@ -13,7 +13,6 @@ from app.schemas.auth import (
     TokenResponse,
     UserResponse,
     UserProfileResponse,
-    UserCreate,
     UserRegisterRequest,
     UserProfileUpdateRequest,
     ChangePasswordRequest,
@@ -27,7 +26,6 @@ from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, MemberRole, MemberStatus
 from app.services.auth_service import (
     AccountLockedError,
-    authenticate,
     authenticate_user,
     consume_password_reset_token,
     create_password_reset_token,
@@ -36,8 +34,7 @@ from app.services.auth_service import (
     revoke_token,
     get_password_hash,
     verify_password,
-    create_access_token,
-    create_refresh_token,
+    issue_tokens_for_user,
     generate_totp_secret,
     build_totp_uri,
     verify_totp_code,
@@ -189,6 +186,11 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=f"Conta temporariamente bloqueada. Tente novamente em {exc.retry_after_seconds} segundos.",
         )
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credenciais inválidas",
+        )
     if user and _user_requires_2fa(db, user):
         if not user.two_factor_enabled or not user.two_factor_secret:
             raise HTTPException(
@@ -207,17 +209,7 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
                 detail="Código 2FA inválido",
             )
 
-    try:
-        result = authenticate(db, login_data)
-    except AccountLockedError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Conta temporariamente bloqueada. Tente novamente em {exc.retry_after_seconds} segundos.",
-        )
-    if not result:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciais inválidas"
-        )
+    result = issue_tokens_for_user(db, user)
     _log_security_event(db, user, "auth.login_succeeded")
     user_response = _build_user_response(user, db)
     result.user = user_response
@@ -347,7 +339,7 @@ def change_password(
 
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email, User.is_active == True).first()
+    user = db.query(User).filter(User.email == payload.email, User.is_active.is_(True)).first()
     if user:
         raw_token = create_password_reset_token(db, user)
         reset_url = f"{settings.APP_BASE_URL}/reset-password?token={raw_token}"
@@ -461,18 +453,6 @@ def register(
     db.commit()
     db.refresh(user)
 
-    user_data = {"sub": str(user.id), "email": user.email, "role": user.role}
-    access_token = create_access_token(user_data)
-    refresh_token = create_refresh_token(user_data)
-
-    expires_at = _now_utc_naive() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    from app.models.user import RefreshToken
-    from app.services.auth_service import _hash_token
-
-    db_token = RefreshToken(user_id=user.id, token_hash=_hash_token(refresh_token), expires_at=expires_at)
-    db.add(db_token)
-    db.commit()
-
     workspace = Workspace(
         name=register_data.workspace_name or f"{register_data.name}'s Workspace",
         slug=f"ws-{user.id}",
@@ -528,17 +508,6 @@ def register(
     db.commit()
     db.refresh(user)
 
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        token_type="bearer",
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserResponse(
-            id=user.id,
-            name=user.name,
-            email=user.email,
-            role=user.role,
-            is_active=user.is_active,
-            bootstrap=build_bootstrap_context(db, user),
-        ),
-    )
+    result = issue_tokens_for_user(db, user)
+    result.user = _build_user_response(user, db)
+    return result

@@ -16,16 +16,16 @@ Tools available:
   - list_notifications
 
 Authentication:
-  Every call must include a valid platform JWT either as the
-  ``Authorization: Bearer <token>`` header or the ``api_key`` query
-  parameter.
+  Every call must include a valid platform JWT in an ``Authorization:
+  Bearer <token>`` or ``X-API-Key: <token>`` header. Query-string tokens
+  require the explicit ``MCP_ALLOW_QUERY_TOKEN`` opt-in.
 
 Usage (HTTP/SSE transport):
   Mount this router on your FastAPI app:
       app.include_router(mcp_router, prefix="/api/v1/mcp")
 
   Then connect any MCP-compatible client to:
-      http://localhost:8000/api/v1/mcp/sse?api_key=<token>
+      http://localhost:8000/api/v1/mcp/sse
 
 Usage (stdio transport):
   Run ``python backend/mcp_server.py`` — useful for Claude Desktop.
@@ -36,27 +36,30 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.mcp.auth import resolve_user
 from app.models.audit import Notification
-from app.models.board import Board, BoardColumn
+from app.models.board import Board
 from app.models.plan import Plan
 from app.models.task import Task
 from app.models.user import User
 from app.models.workspace import MemberStatus, Workspace, WorkspaceMember
-from app.schemas.plan import PlanCreate
 from app.schemas.task import TaskCreate, TaskStatus, TaskUpdate
 from app.services.authorization_service import (
     require_permission,
+    require_task_access,
     resolve_workspace_id,
 )
+from app.services.notification_service import enqueue_notification
+from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 from app.services.task_service import (
     create_task as svc_create_task,
     get_tasks,
     update_task as svc_update_task,
+    validate_task_references,
 )
 
 router = APIRouter(tags=["mcp"])
@@ -147,6 +150,7 @@ CAPABILITIES = {
                     "assignee_id": {"type": "integer"},
                     "due_date": {"type": "string", "format": "date"},
                     "column_id": {"type": "integer"},
+                    "project_id": {"type": "integer"},
                 },
                 "required": ["title", "board_id"],
             },
@@ -261,10 +265,12 @@ def mcp_call(
         }
     """
     tool = body.get("tool")
-    inputs: dict = body.get("input", {})
+    inputs = body.get("input", {})
 
     if not tool:
         raise _err("Campo 'tool' obrigatório")
+    if not isinstance(inputs, dict):
+        raise _err("Campo 'input' deve ser um objeto")
 
     handler = _TOOL_HANDLERS.get(tool)
     if handler is None:
@@ -420,12 +426,13 @@ def _tool_create_task(db: Session, user: User, inputs: dict) -> dict:
         raise _err("Board sem workspace associado")
 
     require_permission(db, user, board.workspace_id, "task", "create")
-
-    # project_id is required (non-Optional int) by the TaskCreate schema.
-    # When the MCP caller does not supply it, we pass 0. The task router
-    # treats any falsy project_id as "no project" (``if task_data.project_id:``),
-    # so 0 is effectively equivalent to None here.
-    project_id_value: int = inputs.get("project_id") or 0
+    require_active_subscription(db, workspace_id=board.workspace_id)
+    enforce_limit_or_raise(
+        db,
+        workspace_id=board.workspace_id,
+        resource_type="tasks",
+        detail="Limite de tarefas do plano atingido.",
+    )
 
     task_data = TaskCreate(
         title=inputs["title"],
@@ -435,24 +442,29 @@ def _tool_create_task(db: Session, user: User, inputs: dict) -> dict:
         assignee_id=inputs.get("assignee_id"),
         due_date=inputs.get("due_date"),
         column_id=inputs.get("column_id"),
-        project_id=project_id_value,
+        project_id=inputs.get("project_id"),
     )
-
-    if task_data.column_id is not None:
-        col = (
-            db.query(BoardColumn)
-            .filter(
-                BoardColumn.id == task_data.column_id,
-                BoardColumn.board_id == task_data.board_id,
-            )
-            .first()
-        )
-        if not col:
-            raise _err("Coluna não pertence ao board informado")
+    validate_task_references(
+        db,
+        workspace_id=board.workspace_id,
+        board_id=board.id,
+        task_data=task_data,
+    )
 
     task = svc_create_task(
         db, task_data, user.id, workspace_id=board.workspace_id
     )
+    if task.assignee_id and task.assignee_id != user.id:
+        enqueue_notification(
+            db,
+            workspace_id=board.workspace_id,
+            user_id=task.assignee_id,
+            event_type="task.assigned",
+            title="Nova tarefa atribuída a você",
+            message=f'Você foi atribuído à tarefa "{task.title}".',
+            dedup_key=f"task.assigned:{task.id}:{task.assignee_id}",
+        )
+        db.commit()
     return _ok(
         {
             "id": task.id,
@@ -470,12 +482,7 @@ def _tool_update_task(db: Session, user: User, inputs: dict) -> dict:
     if not task_id:
         raise _err("Campo 'task_id' obrigatório")
 
-    task = db.query(Task).filter(Task.id == task_id, Task.deleted_at.is_(None)).first()
-    if not task:
-        raise _err("Tarefa não encontrada", 404)
-
-    if task.workspace_id:
-        require_permission(db, user, task.workspace_id, "task", "write_any")
+    task = require_task_access(db, user, task_id, write=True)
 
     update_data = TaskUpdate(
         **{
@@ -483,6 +490,13 @@ def _tool_update_task(db: Session, user: User, inputs: dict) -> dict:
             for k, v in inputs.items()
             if k != "task_id" and v is not None
         }
+    )
+    validate_task_references(
+        db,
+        workspace_id=task.workspace_id,
+        board_id=task.board_id,
+        task_data=update_data,
+        task_id=task.id,
     )
     task = svc_update_task(db, task, update_data, user.id)
     return _ok(
@@ -566,6 +580,7 @@ def _tool_create_plan(db: Session, user: User, inputs: dict) -> dict:
 
     workspace_id = _workspace_id(db, user, inputs.get("workspace_id"))
     require_permission(db, user, workspace_id, "plan", "create")
+    require_active_subscription(db, workspace_id=workspace_id)
 
     plan = Plan(
         title=inputs["title"],

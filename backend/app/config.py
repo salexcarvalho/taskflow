@@ -2,6 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_DATABASE_NAME = "".join(("task", "flow"))
 DEV_SECRET_KEY_PLACEHOLDER = "dev-secret-key-change-in-production"
+UNSAFE_SECRET_MARKERS = ("change-me", "replace-me", "placeholder", "example", "changeme")
 
 
 class Settings(BaseSettings):
@@ -54,6 +55,8 @@ class Settings(BaseSettings):
     NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS: int = 30
     NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE: int = 50
 
+    MCP_ALLOW_QUERY_TOKEN: bool = False
+
 
 settings = Settings()
 
@@ -62,10 +65,19 @@ def _is_development(env_value: str) -> bool:
     return str(env_value or "").strip().lower() in {"development", "dev", "local", "test", "testing"}
 
 
+def _is_unsafe_secret(secret: str) -> bool:
+    normalized = str(secret or "").strip().lower()
+    return (
+        len(normalized) < 32
+        or normalized == DEV_SECRET_KEY_PLACEHOLDER
+        or any(marker in normalized for marker in UNSAFE_SECRET_MARKERS)
+    )
+
+
 if not _is_development(settings.APP_ENV):
-    if not settings.SECRET_KEY or settings.SECRET_KEY == DEV_SECRET_KEY_PLACEHOLDER:
+    if _is_unsafe_secret(settings.SECRET_KEY):
         raise RuntimeError(
-            f"SECRET_KEY ausente ou usando o placeholder de desenvolvimento em APP_ENV={settings.APP_ENV!r}. "
+            f"SECRET_KEY ausente, curta ou usando placeholder em APP_ENV={settings.APP_ENV!r}. "
             "Configure SECRET_KEY com uma chave forte e única antes de subir o backend. "
             "Os defaults inseguros só são permitidos com APP_ENV=development."
         )

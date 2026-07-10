@@ -628,7 +628,7 @@ def delete_workspace(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    actor_member = _require_workspace_admin(db, workspace_id, current_user)
+    _require_workspace_admin(db, workspace_id, current_user)
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if workspace:

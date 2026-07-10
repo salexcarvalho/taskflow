@@ -1,10 +1,18 @@
+from __future__ import annotations
+
 import json
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlparse
 
-from minio import Minio
-from minio.error import S3Error
+try:
+    from minio import Minio
+    from minio.error import S3Error
+except ImportError:  # MinIO is optional when local storage is selected.
+    Minio = None
+
+    class S3Error(Exception):
+        pass
 
 from app.config import settings
 
@@ -98,6 +106,8 @@ def _extract_minio_object_name(avatar_url: str) -> str | None:
 
 def _get_minio_client() -> Minio:
     global _minio_client
+    if Minio is None:
+        raise RuntimeError("SDK MinIO não instalado para STORAGE_PROVIDER=minio")
     if _minio_client is None:
         _minio_client = Minio(
             settings.MINIO_ENDPOINT,

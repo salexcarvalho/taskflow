@@ -31,6 +31,18 @@
    `cf8413d`). Defaults seguros, opt-out via env quando necessario para casos de teste local.
    - Motivo: impedir regressoes de seguranca em deploy. Ver `backend/app/config.py`.
 
+9. Escritas de tarefas feitas pela API HTTP e pelo MCP usam a mesma validação tenant-aware
+   de board, coluna, projeto, parent, responsáveis e watchers (decisão 2026-07-10).
+   - Motivo: impedir divergência de autorização entre interfaces e vazamento cross-workspace.
+
+10. Aceites legais publicados são exigidos no backend, com bloqueio `428` fail-closed para
+    rotas autenticadas protegidas; o frontend apenas conduz a experiência (decisão 2026-07-10).
+    - Motivo: não depender de um gate visual que possa ser contornado por chamadas diretas.
+
+11. Tokens MCP em query string ficam desabilitados por padrão e produção/staging usam
+    configuração fail-closed para segredos e integrações sensíveis (decisão 2026-07-10).
+    - Motivo: reduzir exposição em logs/proxies e evitar deploy silencioso com placeholders.
+
 ## Auditorias
 
 - **2026-05-22** — Auditoria senior completa: 23 dimensoes auditadas, 290 testes passam

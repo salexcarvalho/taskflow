@@ -30,7 +30,7 @@ function buildBaseTaskPayload(data, selectedWatcherIds) {
   return {
     title: data.title,
     description: data.description || null,
-    project_id: Number.parseInt(data.project_id, 10),
+    project_id: parseOptionalInteger(data.project_id),
     parent_task_id: parseOptionalInteger(data.parent_task_id),
     assignee_id: parseOptionalInteger(data.assignee_id),
     priority: data.priority || 'medium',
