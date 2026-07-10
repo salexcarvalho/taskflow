@@ -75,6 +75,10 @@ PERMISSIONS: dict[str, dict[str, set[str]]] = {
     "rbac": {
         "read": {"admin", "manager", "member", "guest"},
     },
+    "ai": {
+        "use": {"admin", "manager", "member"},
+        "manage": {"admin"},
+    },
 }
 
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 import CookiePreferencesLink from '../consent/CookiePreferencesLink'
-import { isActivePath, navGroups } from './layoutNavigation'
+import { filterNavGroupsByPermission, isActivePath, navGroups } from './layoutNavigation'
 
 export default function Sidebar({
   activeWorkspaceId,
@@ -13,6 +14,12 @@ export default function Sidebar({
   systemName,
   workspaces,
 }) {
+  const { can, platformRole } = useAuth()
+  const visibleNavGroups = filterNavGroupsByPermission(navGroups, {
+    can,
+    isPlatformAdmin: platformRole === 'super_admin',
+  })
+
   return (
     <aside
       className={`fixed inset-y-0 left-0 z-40 hidden border-r border-[color:var(--border)] bg-[color:var(--bg-surface)]/78 shadow-[0_24px_48px_-34px_rgba(10,28,28,0.72)] backdrop-blur-xl md:flex md:flex-col ${
@@ -38,7 +45,7 @@ export default function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Navegação principal">
-        {navGroups.map((group, groupIndex) => (
+        {visibleNavGroups.map((group, groupIndex) => (
           <div key={groupIndex} className={groupIndex > 0 ? 'mt-4 border-t border-[color:var(--border)] pt-3' : ''}>
             {group.label && !collapsed ? (
               <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">

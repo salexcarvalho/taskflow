@@ -58,18 +58,20 @@ class Settings(BaseSettings):
 settings = Settings()
 
 
-def _is_production(env_value: str) -> bool:
-    return str(env_value or "").strip().lower() in {"production", "prod"}
+def _is_development(env_value: str) -> bool:
+    return str(env_value or "").strip().lower() in {"development", "dev", "local", "test", "testing"}
 
 
-if _is_production(settings.APP_ENV):
+if not _is_development(settings.APP_ENV):
     if not settings.SECRET_KEY or settings.SECRET_KEY == DEV_SECRET_KEY_PLACEHOLDER:
         raise RuntimeError(
-            "SECRET_KEY ausente ou usando o placeholder de desenvolvimento em APP_ENV=production. "
-            "Configure SECRET_KEY com uma chave forte e única antes de subir o backend."
+            f"SECRET_KEY ausente ou usando o placeholder de desenvolvimento em APP_ENV={settings.APP_ENV!r}. "
+            "Configure SECRET_KEY com uma chave forte e única antes de subir o backend. "
+            "Os defaults inseguros só são permitidos com APP_ENV=development."
         )
     if settings.STRIPE_ALLOW_INSECURE_WEBHOOKS:
         raise RuntimeError(
-            "STRIPE_ALLOW_INSECURE_WEBHOOKS=True em produção. "
-            "Configure STRIPE_WEBHOOK_SECRET e mantenha STRIPE_ALLOW_INSECURE_WEBHOOKS=False."
+            f"STRIPE_ALLOW_INSECURE_WEBHOOKS=True em APP_ENV={settings.APP_ENV!r}. "
+            "Configure STRIPE_WEBHOOK_SECRET e mantenha STRIPE_ALLOW_INSECURE_WEBHOOKS=False. "
+            "Webhooks sem assinatura só são permitidos com APP_ENV=development."
         )

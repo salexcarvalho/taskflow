@@ -1,92 +1,51 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import * as billingApi from '../../../api/billing'
-import { Button } from '../../../components/ui'
-import { DISPUTE_STATUS, DISPUTE_STATUS_LABELS } from '../constants/billingDisplay'
 import StatCard from './StatCard'
 
-function getDisputeIcon(status) {
-  if (status === 'ACTION REQUIRED') return '!'
-  if (status === 'WON') return '✓'
-  if (status === 'LOST') return '×'
-  return '~'
+const EVENT_TYPE_LABELS = {
+  'invoice.payment_failed': 'Falha de pagamento',
+  'charge.dispute.created': 'Disputa aberta',
+  'charge.dispute.updated': 'Disputa atualizada',
 }
 
 function getDisputeTone(status) {
-  if (status === 'ACTION REQUIRED') return 'bg-rose-100 text-rose-600'
-  if (status === 'WON') return 'bg-emerald-100 text-emerald-600'
-  if (status === 'LOST') return 'bg-slate-100 text-slate-500'
+  if (status === 'failed') return 'bg-rose-100 text-rose-600'
+  if (status === 'completed') return 'bg-emerald-100 text-emerald-600'
   return 'bg-amber-100 text-amber-600'
 }
 
-function getDisputeActionLabel(status) {
-  if (status === 'ACTION REQUIRED') return 'Enviar evidências'
-  if (status === 'UNDER REVIEW') return 'Ver caso'
-  if (status === 'LOST') return 'Trilha de auditoria'
-  return 'Detalhes'
-}
-
-export default function ChargebacksTab({ workspaceId }) {
-  const [filter, setFilter] = useState('all')
+export default function ChargebacksTab() {
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['billing', 'disputes', workspaceId],
-    queryFn: () => billingApi.getDisputes(),
-    enabled: Boolean(workspaceId),
+    queryKey: ['billing', 'disputes', page],
+    queryFn: () => billingApi.getDisputes({ page, limit: 20 }),
   })
 
   const disputes = data?.items || []
-  const stats = data?.stats || {}
 
   const filtered = disputes.filter((dispute) => {
-    const matchSearch = !search || dispute.transaction_id?.toLowerCase().includes(search.toLowerCase())
-    const matchFilter =
-      filter === 'all' ||
-      (filter === 'action_required' && dispute.status === 'ACTION REQUIRED') ||
-      (filter === 'under_review' && dispute.status === 'UNDER REVIEW')
-    return matchSearch && matchFilter
+    if (!search) return true
+    const normalizedSearch = search.toLowerCase()
+    return dispute.workspace_name?.toLowerCase().includes(normalizedSearch)
   })
-
-  const actionRequired = disputes.filter((dispute) => dispute.status === 'ACTION REQUIRED').length
-  const underReview = disputes.filter((dispute) => dispute.status === 'UNDER REVIEW').length
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Contestações ativas" value={stats.active_disputes ?? disputes.length} delta={stats.disputes_delta} />
-        <StatCard label="Perda potencial" value={stats.potential_loss ? `R$ ${Number(stats.potential_loss).toLocaleString('pt-BR')}` : '—'} />
-        <StatCard label="Taxa de sucesso" value={stats.win_rate ? `${stats.win_rate}%` : '—'} />
-        <StatCard label="Tempo médio de resposta" value={stats.avg_response_time || '—'} />
+        <StatCard label="Disputas na página" value={disputes.length} />
+        <StatCard label="Total de disputas" value={data?.total ?? '—'} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-lg border border-[color:var(--border)] p-0.5">
-          {[
-            { key: 'all', label: 'Todos os casos' },
-            { key: 'action_required', label: `Ação necessária (${actionRequired})` },
-            { key: 'under_review', label: `Em análise (${underReview})` },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilter(tab.key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                filter === tab.key ? 'bg-[color:var(--color-primary-dark)] text-white' : 'text-slate-600 hover:bg-[color:var(--bg-soft)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <input
-          type="search"
-          className="input h-9 w-52 rounded-lg text-sm"
-          placeholder="Buscar ID da transação..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
+      <input
+        type="search"
+        className="input h-9 w-64 rounded-lg text-sm"
+        placeholder="Buscar por workspace..."
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
 
       {isLoading ? (
         <p className="text-sm text-slate-500">Carregando disputas...</p>
@@ -102,37 +61,50 @@ export default function ChargebacksTab({ workspaceId }) {
                 key={dispute.id}
                 className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-surface)] px-4 py-3"
               >
-                <div className="flex items-center gap-3">
-                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm ${getDisputeTone(dispute.status)}`}>
-                    {getDisputeIcon(dispute.status)}
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-900">{dispute.workspace_name}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${getDisputeTone(dispute.status)}`}>
+                      {dispute.status}
+                    </span>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-slate-900">{dispute.transaction_id}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${DISPUTE_STATUS[dispute.status] || 'bg-slate-100 text-slate-500'}`}>
-                        {DISPUTE_STATUS_LABELS[dispute.status] || dispute.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500">{dispute.reason} • Customer ID: {dispute.customer_id}</p>
-                  </div>
+                  <p className="text-xs text-slate-500">{EVENT_TYPE_LABELS[dispute.event_type] || dispute.event_type}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-semibold text-slate-900">
-                    R$ {Number(dispute.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    {Number(dispute.amount_usd || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                   </p>
-                  <p className={`text-xs font-semibold ${dispute.status === 'ACTION REQUIRED' ? 'text-rose-600' : 'text-slate-500'}`}>
-                    {dispute.deadline || dispute.updated_at || ''}
+                  <p className="text-xs text-slate-500">
+                    {dispute.created_at ? new Date(dispute.created_at).toLocaleDateString('pt-BR') : ''}
                   </p>
                 </div>
-                <Button size="sm" variant={dispute.status === 'ACTION REQUIRED' ? 'primary' : 'ghost'}>
-                  {getDisputeActionLabel(dispute.status)}
-                </Button>
               </div>
             ))
           )}
         </div>
       )}
-      <p className="text-right text-xs text-slate-400">Mostrando {filtered.length} de {disputes.length} contestações</p>
+
+      {data && data.pages > 1 ? (
+        <div className="flex items-center justify-end gap-2 text-sm text-slate-500">
+          <button
+            type="button"
+            className="task-icon-button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+          >
+            ←
+          </button>
+          <span>{page} / {data.pages}</span>
+          <button
+            type="button"
+            className="task-icon-button"
+            disabled={page >= data.pages}
+            onClick={() => setPage((p) => Math.min(data.pages, p + 1))}
+          >
+            →
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

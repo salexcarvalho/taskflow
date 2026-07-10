@@ -20,26 +20,16 @@ from app.schemas.ai import (
     AIUsageResponse,
 )
 from app.models.user import User
-from app.models.workspace import WorkspaceMember, MemberStatus
-from app.services.authorization_service import get_current_user_dep, is_platform_admin
+from app.services.authorization_service import (
+    get_current_user_dep,
+    is_platform_admin,
+    require_permission,
+)
 from app.services import ai_service
+from app.services.audit_service import log_audit_event
 from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 
 router = APIRouter(prefix="/ai", tags=["ai"])
-
-
-def _get_workspace_member(
-    db: Session, workspace_id: int, user_id: int
-) -> Optional[WorkspaceMember]:
-    return (
-        db.query(WorkspaceMember)
-        .filter(
-            WorkspaceMember.workspace_id == workspace_id,
-            WorkspaceMember.user_id == user_id,
-            WorkspaceMember.status == MemberStatus.ACTIVE.value,
-        )
-        .first()
-    )
 
 
 @router.get("/health", response_model=AIHealthResponse)
@@ -97,26 +87,6 @@ def _is_admin(user: User) -> bool:
     return is_platform_admin(user)
 
 
-def _require_workspace_member(
-    db: Session, workspace_id: int, current_user: User
-) -> WorkspaceMember:
-    if is_platform_admin(current_user):
-        return WorkspaceMember(
-            workspace_id=workspace_id,
-            user_id=current_user.id,
-            role="admin",
-            status=MemberStatus.ACTIVE.value,
-        )
-
-    member = _get_workspace_member(db, workspace_id, current_user.id)
-    if not member:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você não é membro deste workspace",
-        )
-    return member
-
-
 @router.get("/priorities/today", response_model=list[PriorityTaskResponse])
 def get_priorities_today(
     workspace_id: int = Query(..., ge=1),
@@ -124,8 +94,17 @@ def get_priorities_today(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-    
+    require_permission(db, current_user, workspace_id, "ai", "use")
+    if user_id and user_id != current_user.id:
+        require_permission(db, current_user, workspace_id, "ai", "manage")
+    require_active_subscription(db, workspace_id=workspace_id)
+    enforce_limit_or_raise(
+        db,
+        workspace_id=workspace_id,
+        resource_type="ai_requests_per_day",
+        detail="Limite diário de requisições de IA atingido. Faça upgrade do plano.",
+    )
+
     results = ai_service.get_priorities_today(db, workspace_id, user_id)
     return [PriorityTaskResponse(**r) for r in results]
 
@@ -137,8 +116,15 @@ def get_stuck_tasks(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-    
+    require_permission(db, current_user, workspace_id, "ai", "use")
+    require_active_subscription(db, workspace_id=workspace_id)
+    enforce_limit_or_raise(
+        db,
+        workspace_id=workspace_id,
+        resource_type="ai_requests_per_day",
+        detail="Limite diário de requisições de IA atingido. Faça upgrade do plano.",
+    )
+
     results = ai_service.get_stuck_tasks(db, workspace_id, days_without_update)
     return [StuckTaskResponse(**r) for r in results]
 
@@ -150,7 +136,7 @@ def generate_next_action(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
+    require_permission(db, current_user, workspace_id, "ai", "use")
     require_active_subscription(db, workspace_id=workspace_id)
 
     result = ai_service.generate_next_action(
@@ -172,7 +158,7 @@ def generate_task_breakdown(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
+    require_permission(db, current_user, workspace_id, "ai", "use")
     require_active_subscription(db, workspace_id=workspace_id)
 
     result = ai_service.generate_task_breakdown(
@@ -193,7 +179,7 @@ def refine_text(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
+    require_permission(db, current_user, workspace_id, "ai", "use")
     require_active_subscription(db, workspace_id=workspace_id)
     enforce_limit_or_raise(
         db,
@@ -220,8 +206,8 @@ def get_budget(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-    
+    require_permission(db, current_user, workspace_id, "ai", "use")
+
     budget = ai_service.get_workspace_budget(db, workspace_id)
     return AIBudgetResponse(**budget)
 
@@ -233,13 +219,7 @@ def update_budget_limits(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-
-    if not is_platform_admin(current_user):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acesso restrito ao super-administrador",
-        )
+    require_permission(db, current_user, workspace_id, "ai", "manage")
 
     ai_service.update_budget(
         db,
@@ -249,6 +229,16 @@ def update_budget_limits(
         budget_data.soft_limit_percent,
         budget_data.hard_limit_percent,
     )
+    log_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        action="ai.budget_limits_updated",
+        resource_type="ai_budget",
+        resource_id=workspace_id,
+        metadata=budget_data.model_dump(exclude_unset=True),
+    )
+    db.commit()
 
     budget = ai_service.get_workspace_budget(db, workspace_id)
     return AIBudgetResponse(**budget)
@@ -264,10 +254,10 @@ def get_usage(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-    
+    require_permission(db, current_user, workspace_id, "ai", "manage")
+
     from app.models.ai import AIUsageLog
-    
+
     query = db.query(AIUsageLog).filter(AIUsageLog.workspace_id == workspace_id)
     
     if from_date:
@@ -309,10 +299,10 @@ def get_errors(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-    
+    require_permission(db, current_user, workspace_id, "ai", "manage")
+
     from app.models.ai import AIUsageLog
-    
+
     logs = (
         db.query(AIUsageLog)
         .filter(
@@ -334,10 +324,10 @@ def get_latency(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_member(db, workspace_id, current_user)
-    
+    require_permission(db, current_user, workspace_id, "ai", "manage")
+
     from app.models.ai import AIUsageLog
-    
+
     logs = (
         db.query(AIUsageLog)
         .filter(

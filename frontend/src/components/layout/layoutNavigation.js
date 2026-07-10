@@ -29,21 +29,35 @@ export const navGroups = [
   {
     label: 'Administração',
     items: [
-      { path: '/users', label: 'Usuários', icon: UsersNavIcon },
-      { path: '/permissions', label: 'Permissões', icon: ShieldIcon },
-      { path: '/billing', label: 'Financeiro', icon: CreditCardIcon },
-      { path: '/admin/plans', label: 'Planos', icon: PlansIcon },
-      { path: '/admin/content', label: 'Conteúdo', icon: DocumentIcon },
+      { path: '/users', label: 'Usuários', icon: UsersNavIcon, permission: { resource: 'workspace_members', action: 'read' } },
+      { path: '/permissions', label: 'Permissões', icon: ShieldIcon, permission: { resource: 'rbac', action: 'read' } },
+      { path: '/billing', label: 'Financeiro', icon: CreditCardIcon, permission: { resource: 'billing', action: 'manage' } },
+      { path: '/admin/plans', label: 'Planos', icon: PlansIcon, platformAdminOnly: true },
+      { path: '/admin/content', label: 'Conteúdo', icon: DocumentIcon, platformAdminOnly: true },
+      { path: '/admin/legal', label: 'Documentos legais', icon: DocumentIcon, platformAdminOnly: true },
     ],
   },
   {
     label: 'Configurações',
     items: [
       { path: '/settings', label: 'Configurações', icon: SettingsIcon },
-      { path: '/settings/logs-auditoria', label: 'Logs e Auditoria', icon: ShieldIcon },
+      { path: '/settings/logs-auditoria', label: 'Logs e Auditoria', icon: ShieldIcon, permission: { resource: 'audit', action: 'read' } },
     ],
   },
 ]
+
+export function filterNavGroupsByPermission(groups, { can, isPlatformAdmin }) {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (item.platformAdminOnly) return Boolean(isPlatformAdmin)
+        if (!item.permission) return true
+        return can(item.permission.resource, item.permission.action)
+      }),
+    }))
+    .filter((group) => group.items.length > 0)
+}
 
 export const navItems = navGroups.flatMap((group) => group.items)
 

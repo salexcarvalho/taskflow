@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/layout/Layout'
+import PlatformAdminRoute from './components/layout/PlatformAdminRoute'
 import BoardsPage from './pages/BoardsPage'
 import BoardPage from './pages/BoardPage'
 import DashboardPage from './pages/DashboardPage'
@@ -82,9 +83,11 @@ export default function App() {
         <Route path="/users" element={<UsersPage />} />
         <Route path="/permissions" element={<PermissionsPage />} />
         <Route path="/billing" element={<BillingPage />} />
-        <Route path="/admin/plans" element={<AdminPlansPage />} />
-        <Route path="/admin/content" element={<AdminContentPage />} />
-        <Route path="/admin/legal" element={<AdminLegalPage />} />
+        <Route element={<PlatformAdminRoute />}>
+          <Route path="/admin/plans" element={<AdminPlansPage />} />
+          <Route path="/admin/content" element={<AdminContentPage />} />
+          <Route path="/admin/legal" element={<AdminLegalPage />} />
+        </Route>
         <Route path="/onboarding/plans" element={<OnboardingPlansPage />} />
       </Route>
 

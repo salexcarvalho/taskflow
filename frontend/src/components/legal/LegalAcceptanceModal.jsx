@@ -64,7 +64,10 @@ export default function LegalAcceptanceModal({ pending = [], onComplete }) {
       >
         {/* Cabeçalho */}
         <div className="px-6 pt-6 pb-4 border-b" style={{ borderColor: 'var(--border, #e2e8f0)' }}>
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
+          <p
+            className="text-xs font-semibold uppercase tracking-wider mb-1"
+            style={{ color: 'var(--color-primary-dark, #0e7490)' }}
+          >
             {total > 1 ? `${index + 1} de ${total}` : 'Documento legal'}
           </p>
           <h2
@@ -112,9 +115,15 @@ export default function LegalAcceptanceModal({ pending = [], onComplete }) {
             type="button"
             onClick={handleAccept}
             disabled={loading}
-            className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white
-              transition-colors hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed
-              focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            className="w-full rounded-lg px-4 py-3 text-sm font-semibold text-white
+              transition-colors disabled:opacity-60 disabled:cursor-not-allowed
+              focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+            style={{
+              backgroundColor: 'var(--color-primary-dark, #0e7490)',
+              '--tw-ring-color': 'var(--color-primary, #0891b2)',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-primary, #0891b2)' }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-primary-dark, #0e7490)' }}
           >
             {loading
               ? 'Registrando...'

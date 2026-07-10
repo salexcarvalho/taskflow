@@ -128,6 +128,16 @@ def update_matrix(
     else:
         permission_matrix[payload.resource][payload.action].discard(payload.role)
 
+    remaining_managers = permission_matrix.get("workspace_members", {}).get("manage", set())
+    if not remaining_managers:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "A matriz não pode ficar sem nenhum papel com permissão de "
+                "workspace_members:manage — isso travaria a administração do workspace."
+            ),
+        )
+
     workspace.rbac_matrix = dump_workspace_permission_matrix(permission_matrix, role_labels)
     log_audit_event(
         db,

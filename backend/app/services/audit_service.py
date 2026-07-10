@@ -9,7 +9,7 @@ def log_audit_event(
     db: Session,
     *,
     workspace_id: int,
-    actor_user_id: int,
+    actor_user_id: Optional[int],
     action: str,
     resource_type: str,
     resource_id: int,

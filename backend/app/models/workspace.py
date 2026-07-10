@@ -96,6 +96,48 @@ class Workspace(Base):
     favorites = relationship(
         "WorkspaceFavorite", back_populates="workspace", cascade="all, delete-orphan"
     )
+    focus_sessions = relationship(
+        "FocusSession", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    audit_logs = relationship(
+        "AuditLog", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    notifications = relationship(
+        "Notification", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    notification_preferences = relationship(
+        "NotificationPreference", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    notification_outbox_entries = relationship(
+        "NotificationOutbox", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_usage_logs = relationship(
+        "AIUsageLog", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_insights = relationship(
+        "AIInsight", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_budget = relationship(
+        "WorkspaceAIBudget", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_usage_daily = relationship(
+        "WorkspaceAIUsageDaily", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_requests = relationship(
+        "AIRequest", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_responses = relationship(
+        "AIResponse", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    plan_subscription = relationship(
+        "WorkspacePlan", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    billing_events = relationship(
+        "BillingEvent", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    subscription_limits = relationship(
+        "SubscriptionLimit", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
 
 
 class WorkspaceMember(Base):

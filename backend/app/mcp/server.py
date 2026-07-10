@@ -48,7 +48,7 @@ from app.models.task import Task
 from app.models.user import User
 from app.models.workspace import MemberStatus, Workspace, WorkspaceMember
 from app.schemas.plan import PlanCreate
-from app.schemas.task import TaskCreate, TaskUpdate
+from app.schemas.task import TaskCreate, TaskStatus, TaskUpdate
 from app.services.authorization_service import (
     require_permission,
     resolve_workspace_id,
@@ -116,16 +116,7 @@ CAPABILITIES = {
                     "board_id": {"type": "integer"},
                     "status": {
                         "type": "string",
-                        "enum": [
-                            "backlog",
-                            "planned",
-                            "open",
-                            "in_progress",
-                            "review",
-                            "done",
-                            "blocked",
-                            "cancelled",
-                        ],
+                        "enum": [s.value for s in TaskStatus if s.value != "canceled"],
                     },
                     "priority": {
                         "type": "string",

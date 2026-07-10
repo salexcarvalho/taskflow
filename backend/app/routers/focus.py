@@ -327,12 +327,16 @@ def cancel_session(
 
 @router.get("/sessions/active", response_model=Optional[FocusSessionResponse])
 def get_active_session(
+    workspace_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
+    require_permission(db, current_user, workspace_id, "focus", "use")
+
     session = (
         db.query(FocusSession)
         .filter(
+            FocusSession.workspace_id == workspace_id,
             FocusSession.user_id == current_user.id,
             FocusSession.status == FocusSessionStatus.RUNNING.value,
         )
@@ -342,6 +346,7 @@ def get_active_session(
         session = (
             db.query(FocusSession)
             .filter(
+                FocusSession.workspace_id == workspace_id,
                 FocusSession.user_id == current_user.id,
                 FocusSession.status == FocusSessionStatus.PAUSED.value,
             )
@@ -352,6 +357,7 @@ def get_active_session(
 
 @router.get("/sessions", response_model=FocusSessionHistoryResponse)
 def list_sessions(
+    workspace_id: int,
     task_id: Optional[int] = None,
     from_date: Optional[datetime] = None,
     to_date: Optional[datetime] = None,
@@ -360,7 +366,10 @@ def list_sessions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
+    require_permission(db, current_user, workspace_id, "focus", "use")
+
     query = db.query(FocusSession).filter(
+        FocusSession.workspace_id == workspace_id,
         FocusSession.user_id == current_user.id,
         FocusSession.status.in_(
             [
