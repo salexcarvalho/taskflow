@@ -56,3 +56,6 @@ test-results/
 # graphify — grafo local, regenerável (graphify update .)
 graphify-out/
 *.graphify-bak
+
+# Bind mounts locais do docker compose (make up / make backup)
+.data/

@@ -1,17 +1,45 @@
-__pycache__
+# Python
+__pycache__/
 *.pyc
 *.pyo
+*.pyd
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Virtualenvs
 venv/
+.venv/
+env/
+
+# Segredos e config local — nunca entram na imagem
 .env
+.env.*
+!.env.example
+
+# Bancos locais e artefatos de teste
 *.db
 *.sqlite
-.git
+*.sqlite3
+.coverage
+coverage.xml
+htmlcov/
+
+# Uploads locais (o runtime usa bind mount sob DATA_DIR)
+uploads/
+
+# VCS e tooling
+.git/
 .gitignore
+.vscode/
+.idea/
+
+# Compose e docs nao pertencem ao contexto de build
+docker-compose*.yml
+*.md
+
+# Node (nao usado no backend, mas evita vazamento por engano)
 node_modules/
 dist/
 build/
-*.egg-info/
-.pytest_cache/
-.mypy_cache/
-.coverage
-htmlcov/

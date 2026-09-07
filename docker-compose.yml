@@ -1,131 +1,209 @@
-# ============================================================================
-# Docker Compose - Orquestração completa (Dev)
-# ============================================================================
-# Para rodar TODOS os serviços:
-#   docker-compose up -d
+# =============================================================================
+# TaskFlow / planivus — DESENVOLVIMENTO LOCAL (na sua maquina)
+# =============================================================================
+# Este e o UNICO compose que publica portas. Os tres ambientes publicados
+# (docker-compose.dev.yml / .staging.yml / .prod.yml) nao tem `ports:` — la a
+# exposicao acontece pela dokploy-network + aba Domains do Dokploy.
 #
-# Para rodar apenas o BACKEND (com PostgreSQL):
-#   cd backend && docker-compose up -d
-#   Acesse: http://localhost:8090/docs
+#   make up            # sobe o stack
+#   make logs          # acompanha
+#   make down          # para, preservando os dados
 #
-# Para rodar apenas o FRONTEND:
-#   cd frontend && docker-compose up -d
-#   Acesse: http://localhost:3200
+# URLs locais:
+#   Frontend .......... http://localhost:3200
+#   Backend / Swagger . http://localhost:8090/docs
+#   Health ............ http://localhost:8090/health
+#   MinIO API ......... http://localhost:9009
+#   MinIO Console ..... http://localhost:9010
 #
-# ============================================================================
+# Imagens de DEV (hot reload): backend/Dockerfile e frontend/Dockerfile.
+# Para exercitar a imagem de producao localmente, use docker-compose.dev.yml.
+# =============================================================================
 
-
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *default-logging
     environment:
-      - POSTGRES_DB=taskflow
-      - POSTGRES_USER=taskflow
-      - POSTGRES_PASSWORD=taskflow
+      POSTGRES_DB: ${DB_NAME:-planivus_local}
+      POSTGRES_USER: ${DB_USER:-planivus}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-planivus}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - ${DATA_DIR:-./.data/local}/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U taskflow -d taskflow"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-planivus} -d ${DB_NAME:-planivus_local}"]
       interval: 5s
       timeout: 5s
       retries: 10
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
+      start_period: 10s
+    mem_limit: 512m
+    mem_reservation: 128m
+    networks:
+      - internal
 
   minio:
-    image: ${MINIO_IMAGE:-minio/minio:latest}
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-04-22T22-12-26Z}
+    restart: unless-stopped
+    logging: *default-logging
     command: server /data --address ":9009" --console-address ":9010"
     environment:
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-taskflowminio}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-TaskflowMinio123!}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-planivusminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-PlanivusMinio123!}
+    ports:
+      - "${MINIO_API_PORT:-9009}:9009"
+      - "${MINIO_CONSOLE_PORT:-9010}:9010"
+    volumes:
+      - ${DATA_DIR:-./.data/local}/minio:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9009/minio/health/live >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9009/minio/health/live || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 10s
-    ports:
-      - "9009:9009"
-      - "9010:9010"
-    volumes:
-      - minio_data:/data
+      start_period: 15s
+    mem_limit: 512m
+    mem_reservation: 128m
+    networks:
+      - internal
+
+  # Migration one-shot: roda antes da app, exatamente como nos publicados.
+  # `alembic` como argv[0] faz o docker-entrypoint.sh do backend pular a
+  # migration automatica e apenas exec-ar o comando.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: "no"
+    logging: *default-logging
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-planivus}:${DB_PASSWORD:-planivus}@postgres:5432/${DB_NAME:-planivus_local}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-for-development-only}
+      APP_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+    mem_reservation: 128m
+    networks:
+      - internal
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     ports:
-      - "8090:8000"
+      - "${BACKEND_PORT:-8090}:8000"
     volumes:
       - ./backend:/app
+      - ${DATA_DIR:-./.data/local}/uploads:/app/uploads
     environment:
-      - DATABASE_URL=postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
-      - SECRET_KEY=dev-secret-key-for-development-only
-      - ALGORITHM=HS256
-      - ACCESS_TOKEN_EXPIRE_MINUTES=480
-      - REFRESH_TOKEN_EXPIRE_DAYS=7
-      - AUTO_INIT_DB=false
-      - BACKEND_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:3200,http://127.0.0.1:3200,http://localhost:5173,http://127.0.0.1:5173
-      - STORAGE_PROVIDER=minio
-      - MINIO_ENDPOINT=minio:9009
-      - MINIO_PUBLIC_ENDPOINT=http://localhost:9009
-      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-taskflowminio}
-      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-TaskflowMinio123!}
-      - MINIO_BUCKET=taskflow-avatars
-      - MINIO_SECURE=false
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()\""]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-planivus}:${DB_PASSWORD:-planivus}@postgres:5432/${DB_NAME:-planivus_local}
+      APP_ENV: development
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3200}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3200,http://127.0.0.1:3200,http://localhost:5173,http://127.0.0.1:5173}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-for-development-only}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      # A app nunca migra: quem migra e o servico `migrate`.
+      RUN_MIGRATIONS: "false"
+      AUTO_INIT_DB: "false"
+      ENABLE_DEFAULT_ADMIN_SEED: "false"
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
+      UPLOADS_DIR: /app/uploads
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9009}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9009}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-planivusminio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-PlanivusMinio123!}
+      MINIO_BUCKET: ${MINIO_BUCKET:-taskflow-avatars}
+      MINIO_SECURE: "false"
+      NOTIFICATION_OUTBOX_WORKER_ENABLED: ${NOTIFICATION_OUTBOX_WORKER_ENABLED:-false}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     working_dir: /app
     depends_on:
       postgres:
         condition: service_healthy
       minio:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 1g
+    mem_reservation: 256m
+    networks:
+      - internal
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8090/api/v1}
+    restart: unless-stopped
+    logging: *default-logging
     ports:
-      - "3200:3000"
+      - "${FRONTEND_PORT:-3200}:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules
     environment:
-      - VITE_API_URL=http://localhost:8090/api/v1
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8090/api/v1}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
       interval: 30s
       timeout: 5s
-      retries: 3
+      retries: 5
       start_period: 30s
+    mem_limit: 1g
+    mem_reservation: 256m
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - internal
 
-  # Optional MCP stdio server — uncomment to expose TaskFlow to Claude Desktop
-  # or other MCP-compatible LLM clients via an HTTP proxy.
-  # mcp:
-  #   build:
-  #     context: ./backend
-  #     dockerfile: Dockerfile
-  #   command: python mcp_server.py
-  #   environment:
-  #     - DATABASE_URL=postgresql+psycopg://taskflow:taskflow@postgres:5432/taskflow
-  #     - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-production}
-  #     - TASKFLOW_MCP_TOKEN=${TASKFLOW_MCP_TOKEN:-}
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   networks:
-  #     - taskflow-network
+  # MCP stdio, sob demanda:
+  #   docker compose run --rm mcp
+  mcp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    profiles: ["mcp"]
+    restart: "no"
+    logging: *default-logging
+    command: ["python", "mcp_server.py"]
+    stdin_open: true
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-planivus}:${DB_PASSWORD:-planivus}@postgres:5432/${DB_NAME:-planivus_local}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-for-development-only}
+      APP_ENV: development
+      RUN_MIGRATIONS: "false"
+      TASKFLOW_MCP_TOKEN: ${TASKFLOW_MCP_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    mem_reservation: 64m
+    networks:
+      - internal
 
-volumes:
-  pgdata:
-  minio_data:
+networks:
+  internal:
+    driver: bridge

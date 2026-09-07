@@ -1,55 +1,67 @@
 # ============================================================================
-# Dockerfile - FRONTEND (Production Build)
+# Dockerfile.prod — TaskFlow frontend (React/Vite -> Nginx)
 # ============================================================================
-# Build otimizado com multi-stage para produção
-# Tamanho final reduzido usando Nginx Alpine
+# Multi-stage, imagem final alpine, usuario nao-root, HEALTHCHECK em /health.
+#
+# VITE_API_URL e embutido no bundle em BUILD TIME. Consequencia: a imagem e
+# especifica por ambiente e um rebuild e obrigatorio ao trocar o dominio da API.
 #
 # Build:
-#   docker build -f Dockerfile.prod -t taskflow-frontend:latest .
-#
-# Run:
-#   docker run -p 80:80 taskflow-frontend:latest
-#
+#   docker build -f Dockerfile.prod \
+#     --build-arg VITE_API_URL=https://api-planivus-dev.exemplo/api/v1 \
+#     -t planivus-frontend:local .
 # ============================================================================
 
-# Stage 1: Build
+# ---------- Stage 1: build ----------
 FROM node:20-alpine AS builder
 
 ARG VITE_API_URL=
+ARG VITE_APP_VERSION=
+ARG VITE_SUPPORT_EMAIL=
+ARG VITE_SALES_EMAIL=
+ARG VITE_CLARITY_PROJECT_ID=
+ARG VITE_GA_MEASUREMENT_ID=
+
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_APP_VERSION=$VITE_APP_VERSION \
+    VITE_SUPPORT_EMAIL=$VITE_SUPPORT_EMAIL \
+    VITE_SALES_EMAIL=$VITE_SALES_EMAIL \
+    VITE_CLARITY_PROJECT_ID=$VITE_CLARITY_PROJECT_ID \
+    VITE_GA_MEASUREMENT_ID=$VITE_GA_MEASUREMENT_ID
 
 WORKDIR /app
 
-# Copy package files
 COPY package*.json ./
-
-# Install dependencies
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
-# Copy source code
 COPY . .
 
-# Build application
 RUN npm run build
 
-# Stage 2: Production Runtime
-FROM nginx:1.27-alpine
+# ---------- Stage 2: runtime ----------
+FROM nginx:1.27-alpine AS runtime
 
-# Copy nginx configuration
+ARG VITE_API_URL=
+
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-# Copy built application from builder stage
+# Deriva a origem da API (esquema + host + porta) do VITE_API_URL e injeta no
+# CSP. Com VITE_API_URL relativo (/api/v1) a substituicao fica vazia e o CSP
+# continua sendo apenas 'self'.
+RUN API_ORIGIN="$(printf '%s' "$VITE_API_URL" | sed -nE 's#^(https?://[^/]+).*#\1#p')" \
+    && sed -i "s#__API_ORIGIN__#${API_ORIGIN}#g" /etc/nginx/conf.d/default.conf \
+    && nginx -t
+
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Fix permissions for existing nginx user
 RUN chown -R nginx:nginx /usr/share/nginx/html \
     && chown -R nginx:nginx /var/cache/nginx \
     && chown -R nginx:nginx /var/log/nginx \
     && touch /var/run/nginx.pid \
     && chown nginx:nginx /var/run/nginx.pid
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --quiet --tries=1 --spider http://localhost:80 || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget --quiet --tries=1 --spider http://127.0.0.1:80/health || exit 1
 
 EXPOSE 80
 
