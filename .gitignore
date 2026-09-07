@@ -49,3 +49,10 @@ backups/
 *.db
 *.sqlite
 test-results/
+
+# rtk (Rust Token Killer) - local, nao versionar
+.rtk/
+
+# graphify — grafo local, regenerável (graphify update .)
+graphify-out/
+*.graphify-bak
