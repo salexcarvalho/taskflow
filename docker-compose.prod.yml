@@ -12,8 +12,8 @@
 #   labels Traefik automaticamente. NAO adicione labels traefik.* aqui.
 #
 #   Domains a cadastrar (host -> servico:porta):
-#     <DOMINIO_PROD_API>  -> backend:8000   HTTPS/Let's Encrypt ON
-#     <DOMINIO_PROD_WEB>  -> frontend:80    HTTPS/Let's Encrypt ON
+#     api.planivus.com.br  -> backend:8000   HTTPS/Let's Encrypt ON
+#     planivus.com.br  -> frontend:80    HTTPS/Let's Encrypt ON
 #   Producao usa o dominio definitivo, nao o padrao <servico>-<projeto>-<amb>.
 #   Os aliases de rede (api-planivus-prod / web-planivus-prod) continuam sendo
 #   o hostname interno que voce informa no campo Service da aba Domains.

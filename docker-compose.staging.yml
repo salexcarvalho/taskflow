@@ -12,8 +12,8 @@
 #   labels Traefik automaticamente. NAO adicione labels traefik.* aqui.
 #
 #   Domains a cadastrar (host -> servico:porta):
-#     api-planivus-staging.<DOMINIO_BASE>  -> backend:8000   HTTPS/Let's Encrypt ON
-#     web-planivus-staging.<DOMINIO_BASE>  -> frontend:80    HTTPS/Let's Encrypt ON
+#     api.stg.planivus.com.br  -> backend:8000   HTTPS/Let's Encrypt ON
+#     app.stg.planivus.com.br  -> frontend:80    HTTPS/Let's Encrypt ON
 #
 # PERSISTENCIA (bind mount sob DATA_DIR, para o backup do host alcancar)
 #   persistente : ${DATA_DIR}/postgres  ${DATA_DIR}/minio  ${DATA_DIR}/uploads

@@ -1,14 +1,17 @@
 # Runbook 02 — Deploy (Dokploy + Traefik)
 
-> Substitua os placeholders antes de usar este documento:
-> `DOMINIO_BASE` (dev/staging), `DOMINIO_PROD_WEB` e `DOMINIO_PROD_API` (produção), `VPS_HOST` (host SSH da VPS).
+> Domínios deste projeto (já aplicados neste documento):
+>
+> | ambiente | frontend | backend | certificado |
+> |---|---|---|---|
+> | dev | `app.dev.planivus.com.br` | `api.dev.planivus.com.br` | wildcard `*.dev.planivus.com.br` |
+> | staging | `app.stg.planivus.com.br` | `api.stg.planivus.com.br` | wildcard `*.stg.planivus.com.br` |
+> | prod | `planivus.com.br` (apex) | `api.planivus.com.br` | Let's Encrypt por host |
+>
+> Único placeholder restante: `VPS_HOST` (host SSH da VPS).
 >
 > ```bash
-> sed -i -e 's/DOMINIO_BASE/seudominio.com.br/g' \
->        -e 's/DOMINIO_PROD_WEB/app.seudominio.com.br/g' \
->        -e 's/DOMINIO_PROD_API/api.seudominio.com.br/g' \
->        -e 's/VPS_HOST/vps-planivus/g' \
->        docs/runbooks/02-deploy.md .env.dev.example .env.staging.example .env.prod.example
+> sed -i 's/VPS_HOST/vps-planivus/g' docs/runbooks/02-deploy.md
 > ```
 
 ---
@@ -36,8 +39,8 @@ O Dokploy clona este repositório na VPS e builda as imagens **localmente**, a p
 
 | serviço | porta interna | alias na dokploy-network | domínio dev | domínio staging | domínio prod |
 |---|---|---|---|---|---|
-| `backend` | 8000 | `api-planivus-<amb>` | `api-planivus-dev.DOMINIO_BASE` | `api-planivus-staging.DOMINIO_BASE` | `DOMINIO_PROD_API` |
-| `frontend` | 80 | `web-planivus-<amb>` | `web-planivus-dev.DOMINIO_BASE` | `web-planivus-staging.DOMINIO_BASE` | `DOMINIO_PROD_WEB` |
+| `backend` | 8000 | `api-planivus-<amb>` | `api.dev.planivus.com.br` | `api.stg.planivus.com.br` | `api.planivus.com.br` |
+| `frontend` | 80 | `web-planivus-<amb>` | `app.dev.planivus.com.br` | `app.stg.planivus.com.br` | `planivus.com.br` |
 | `postgres` | 5432 | — (só rede interna) | — | — | — |
 | `minio` | 9009 / 9010 | — (só rede interna) | — | — | — |
 | `migrate` | — | — (one-shot) | — | — | — |
@@ -194,8 +197,8 @@ DB_USER=planivus
 DB_PASSWORD=            # [SEGREDO]
 
 # ---- Domínios / CORS ----
-APP_BASE_URL=https://web-planivus-dev.DOMINIO_BASE
-BACKEND_CORS_ORIGINS=https://web-planivus-dev.DOMINIO_BASE
+APP_BASE_URL=https://app.dev.planivus.com.br
+BACKEND_CORS_ORIGINS=https://app.dev.planivus.com.br
 
 # ---- Auth ----
 SECRET_KEY=             # [SEGREDO]
@@ -214,7 +217,7 @@ MINIO_ROOT_USER=planivusminio
 MINIO_ROOT_PASSWORD=    # [SEGREDO]
 
 # ---- Frontend (build args) ----
-VITE_API_URL=https://api-planivus-dev.DOMINIO_BASE/api/v1
+VITE_API_URL=https://api.dev.planivus.com.br/api/v1
 VITE_APP_VERSION=dev
 VITE_SUPPORT_EMAIL=
 VITE_SALES_EMAIL=
@@ -259,9 +262,9 @@ Idêntico ao bloco de dev, com estas linhas trocadas:
 DATA_DIR=/data/planivus/staging
 LOG_LEVEL=info
 DB_NAME=planivus_staging
-APP_BASE_URL=https://web-planivus-staging.DOMINIO_BASE
-BACKEND_CORS_ORIGINS=https://web-planivus-staging.DOMINIO_BASE
-VITE_API_URL=https://api-planivus-staging.DOMINIO_BASE/api/v1
+APP_BASE_URL=https://app.stg.planivus.com.br
+BACKEND_CORS_ORIGINS=https://app.stg.planivus.com.br
+VITE_API_URL=https://api.stg.planivus.com.br/api/v1
 VITE_APP_VERSION=staging
 ```
 
@@ -277,9 +280,9 @@ Idêntico ao bloco de dev, com estas linhas trocadas:
 DATA_DIR=/data/planivus/prod
 LOG_LEVEL=warning
 DB_NAME=planivus_prod
-APP_BASE_URL=https://DOMINIO_PROD_WEB
-BACKEND_CORS_ORIGINS=https://DOMINIO_PROD_WEB
-VITE_API_URL=https://DOMINIO_PROD_API/api/v1
+APP_BASE_URL=https://planivus.com.br
+BACKEND_CORS_ORIGINS=https://planivus.com.br
+VITE_API_URL=https://api.planivus.com.br/api/v1
 VITE_APP_VERSION=prod
 ```
 
@@ -292,18 +295,18 @@ Aba **Domains** → **Add Domain**, uma entrada por serviço exposto. O campo *S
 
 | ambiente | Host | Service | Container Port | HTTPS | Cert. Provider |
 |---|---|---|---|---|---|
-| dev | `api-planivus-dev.DOMINIO_BASE` | `backend` | `8000` | ON | Let's Encrypt |
-| dev | `web-planivus-dev.DOMINIO_BASE` | `frontend` | `80` | ON | Let's Encrypt |
-| staging | `api-planivus-staging.DOMINIO_BASE` | `backend` | `8000` | ON | Let's Encrypt |
-| staging | `web-planivus-staging.DOMINIO_BASE` | `frontend` | `80` | ON | Let's Encrypt |
-| prod | `DOMINIO_PROD_API` | `backend` | `8000` | ON | Let's Encrypt |
-| prod | `DOMINIO_PROD_WEB` | `frontend` | `80` | ON | Let's Encrypt |
+| dev | `api.dev.planivus.com.br` | `backend` | `8000` | ON | Let's Encrypt |
+| dev | `app.dev.planivus.com.br` | `frontend` | `80` | ON | Let's Encrypt |
+| staging | `api.stg.planivus.com.br` | `backend` | `8000` | ON | Let's Encrypt |
+| staging | `app.stg.planivus.com.br` | `frontend` | `80` | ON | Let's Encrypt |
+| prod | `api.planivus.com.br` | `backend` | `8000` | ON | Let's Encrypt |
+| prod | `planivus.com.br` | `frontend` | `80` | ON | Let's Encrypt |
 
 Antes de salvar, confirme que o DNS de cada host já aponta para o IP da VPS — o Let's Encrypt valida por HTTP-01 e falha se o registro não resolver:
 
 ```bash
-dig +short api-planivus-dev.DOMINIO_BASE
-dig +short web-planivus-dev.DOMINIO_BASE
+dig +short api.dev.planivus.com.br
+dig +short app.dev.planivus.com.br
 ```
 
 ### 3.6 Ligue o webhook à branch
@@ -431,7 +434,7 @@ planivus-prod-migrate-1     Exited (0) 4 minutes ago
 **2. Health do backend pelo domínio público**
 
 ```bash
-curl -fsS https://DOMINIO_PROD_API/health
+curl -fsS https://api.planivus.com.br/health
 ```
 
 Esperado:
@@ -445,8 +448,8 @@ Esperado:
 **3. Health do frontend e certificado**
 
 ```bash
-curl -fsS https://DOMINIO_PROD_WEB/health
-curl -sI https://DOMINIO_PROD_WEB | head -3
+curl -fsS https://planivus.com.br/health
+curl -sI https://planivus.com.br | head -3
 ```
 
 Esperado:
@@ -463,15 +466,15 @@ strict-transport-security: max-age=31536000; includeSubDomains
 **4. CORS entre os dois domínios** — se isto falhar, o app abre mas nenhuma tela carrega dados:
 
 ```bash
-curl -sI -X OPTIONS https://DOMINIO_PROD_API/api/v1/auth/login \
-  -H "Origin: https://DOMINIO_PROD_WEB" \
+curl -sI -X OPTIONS https://api.planivus.com.br/api/v1/auth/login \
+  -H "Origin: https://planivus.com.br" \
   -H "Access-Control-Request-Method: POST" | grep -i access-control-allow-origin
 ```
 
 Esperado:
 
 ```
-access-control-allow-origin: https://DOMINIO_PROD_WEB
+access-control-allow-origin: https://planivus.com.br
 ```
 
 Resposta vazia significa `BACKEND_CORS_ORIGINS` errado.
@@ -745,11 +748,11 @@ Não resolva merge de heads direto em produção. Faça o merge em uma branch, v
 
 ```bash
 # 1. o DNS aponta para a VPS?
-dig +short DOMINIO_PROD_WEB
+dig +short planivus.com.br
 curl -s https://api.ipify.org        # rode na VPS; os dois têm que bater
 
 # 2. o desafio HTTP-01 chega?
-curl -I http://DOMINIO_PROD_WEB/.well-known/acme-challenge/teste
+curl -I http://planivus.com.br/.well-known/acme-challenge/teste
 
 # 3. o que o Traefik registrou?
 docker logs $(docker ps -qf name=traefik) 2>&1 | grep -iE "acme|certificate|error" | tail -30
