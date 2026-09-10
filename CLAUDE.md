@@ -59,6 +59,23 @@ rtk npm run preview  # preview production build
 rtk docker compose up --build
 ```
 
+### Import de cenários de teste
+
+```bash
+cd backend && source venv/bin/activate
+
+PYTHONPATH=. DATABASE_URL=sqlite:///./taskflow.db \
+  python scripts/import_test_scenarios.py \
+    --dir /caminho/para/ScoutManager/specs/tests \
+    --workspace acme-workspace \
+    --board "Testes — ScoutManager" \
+    --project "ScoutManager"
+```
+
+Idempotente — reimportar atualiza título/categoria/Gherkin e nunca sobrescreve o
+resultado do teste nem a coluna do Kanban. Formato e contratos em
+[`docs/testing/README.md`](docs/testing/README.md).
+
 ### Seed data
 
 ```bash
@@ -80,7 +97,7 @@ Seed user password: `Taskflow123!`. Example logins: `owner@acme.com`, `admin@acm
 FastAPI app with all routes under `/api/v1`. Entry point: `main.py`.
 
 **Layer structure:**
-- `routers/` — HTTP handlers (auth, users, boards, tasks, plans, projects, dashboard, workspaces, focus, ai, billing, rbac, audit, notifications)
+- `routers/` — HTTP handlers (auth, users, boards, tasks, plans, projects, dashboard, workspaces, focus, ai, billing, rbac, audit, notifications, test_scenarios)
 - `services/` — Business logic; `authorization_service.py` is the central RBAC enforcer
 - `models/` — SQLAlchemy ORM models
 - `schemas/` — Pydantic request/response schemas
@@ -148,6 +165,7 @@ See `backend/.env.example` and `frontend/.env.example` for full lists.
 | Notifications | Partial — outbox infra ready, dispatch incomplete |
 | Billing/Stripe | Partial — checkout, portal and webhook exist; production validation still pending |
 | E2E tests | Partial — Playwright exists, but coverage is still narrow |
+| Test scenarios (import de `specs/tests`) | Complete — parser, importador idempotente, eixo de resultado, board e PDF |
 
 <!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands

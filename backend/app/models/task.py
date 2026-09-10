@@ -79,6 +79,12 @@ class Task(Base):
     comments = relationship(
         "TaskComment", back_populates="task", cascade="all, delete-orphan"
     )
+    test_metadata = relationship(
+        "TaskTestMetadata",
+        back_populates="task",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
     @property
     def assignee_name(self) -> str | None:

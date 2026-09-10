@@ -7,7 +7,7 @@ const api = axios.create({
   },
 })
 
-const TENANT_AWARE_PREFIXES = ['/boards', '/tasks', '/plans', '/dashboard', '/reports', '/focus', '/ai', '/billing', '/audit', '/rbac', '/notifications', '/projects', '/clients']
+const TENANT_AWARE_PREFIXES = ['/boards', '/tasks', '/plans', '/dashboard', '/reports', '/focus', '/ai', '/billing', '/audit', '/rbac', '/notifications', '/projects', '/clients', '/test-modules', '/test-runs']
 
 const NO_WORKSPACE_ENDPOINTS = ['/auth/me', '/auth/change-password', '/auth/register']
 

@@ -28,6 +28,7 @@ from app.routers import (
     audit,
     notifications,
     legal_documents,
+    test_scenarios,
 )
 from app.mcp.server import router as mcp_router
 from app.middleware.legal_acceptance import LegalAcceptanceMiddleware
@@ -126,6 +127,7 @@ app.include_router(rbac.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
 app.include_router(legal_documents.router, prefix="/api/v1")
+app.include_router(test_scenarios.router, prefix="/api/v1")
 app.include_router(mcp_router, prefix="/api/v1/mcp")
 
 

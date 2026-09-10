@@ -30,6 +30,7 @@ from app.models.billing import (
 from app.models.client import Client
 from app.models.favorite import WorkspaceFavorite
 from app.models.legal import LegalDocument, UserLegalAcceptance
+from app.models.testing import TaskTestMetadata, TestImportRun, TestModule
 
 __all__ = [
     "User",
@@ -69,4 +70,7 @@ __all__ = [
     "WorkspaceFavorite",
     "LegalDocument",
     "UserLegalAcceptance",
+    "TestModule",
+    "TaskTestMetadata",
+    "TestImportRun",
 ]

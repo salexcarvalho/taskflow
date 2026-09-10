@@ -206,3 +206,13 @@ export function DocumentIcon({ className }) {
     </IconBase>
   )
 }
+
+export function TestTubeIcon({ className }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 3h6" />
+      <path d="M10 3v12a4 4 0 0 0 8 0V3" />
+      <path d="M10 11h8" />
+    </svg>
+  )
+}

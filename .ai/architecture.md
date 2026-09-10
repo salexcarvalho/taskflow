@@ -25,6 +25,8 @@ Pontos centrais:
 - `main.py`: inicializacao da app, middleware, static files e worker de notificacao.
 - `config.py`: configuracao por ambiente.
 - `app/mcp/`: endpoints MCP over HTTP/SSE.
+- `test_scenario_service.py`: parser de Markdown Gherkin e import idempotente de
+  cenarios de teste (um cenario = uma Task; extensao 1:1 em `task_test_metadata`).
 
 ## Frontend
 
