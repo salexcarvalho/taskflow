@@ -10,6 +10,7 @@ import {
   SettingsIcon,
   ShieldIcon,
   TasksIcon,
+  TestTubeIcon,
   UsersNavIcon,
 } from './layoutIcons'
 
@@ -20,6 +21,7 @@ export const navGroups = [
       { path: '/dashboard', label: 'Painel', icon: DashboardIcon },
       { path: '/tasks', label: 'Tarefas', icon: TasksIcon },
       { path: '/boards', label: 'Quadros', icon: BoardIcon },
+      { path: '/testing', label: 'Testes', icon: TestTubeIcon, permission: { resource: 'test_scenario', action: 'read' } },
       { path: '/projects', label: 'Projetos', icon: FolderIcon },
       { path: '/clients', label: 'Clientes', icon: UsersNavIcon },
       { path: '/focus', label: 'Foco', icon: FocusIcon },
@@ -65,6 +67,7 @@ export const breadcrumbLabels = {
   dashboard: 'Painel',
   tasks: 'Tarefas',
   boards: 'Quadros',
+  testing: 'Testes',
   board: 'Quadro',
   projects: 'Projetos',
   clients: 'Clientes',

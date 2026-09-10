@@ -14,6 +14,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const LogsAuditPage = lazy(() => import('./pages/LogsAuditPage'))
 const TasksPage = lazy(() => import('./pages/TasksPage'))
+const TestScenariosPage = lazy(() => import('./pages/TestScenariosPage'))
 const FocusPage = lazy(() => import('./pages/FocusPage'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
@@ -85,6 +86,7 @@ export default function App() {
         <Route path="/board" element={<Navigate to="/boards" replace />} />
         <Route path="/board/:id" element={<BoardPage />} />
         <Route path="/tasks" element={<TasksPage />} />
+        <Route path="/testing" element={<TestScenariosPage />} />
         <Route path="/planning" element={<Navigate to="/projects" replace />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/clients" element={<ClientsPage />} />

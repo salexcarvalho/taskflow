@@ -139,6 +139,9 @@ services:
       # --- Storage ---
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       UPLOADS_DIR: /app/uploads
+      # Vazio desabilita POST /api/v1/test-runs/import. Para usar, monte o
+      # diretorio de cenarios no container e aponte esta variavel para ele.
+      TEST_SCENARIOS_ROOT: ${TEST_SCENARIOS_ROOT:-}
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9009}
       MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-}
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER obrigatório}

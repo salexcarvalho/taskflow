@@ -5,6 +5,8 @@
 - Auth, workspaces, tasks, boards, plans, dashboard e foco operacionais.
 - IA com OpenRouter e trilhas de budget/insights disponiveis.
 - Audit logs operacionais.
+- Modulo de cenarios de teste: import de `specs/tests`, eixo de resultado separado
+  do Kanban, board dedicado e relatorio PDF de cobertura.
 - Billing e notificacoes ainda incompletos.
 
 ## Prioridades de curto prazo

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS: bool = False
     STORAGE_PROVIDER: str = "local"
     UPLOADS_DIR: str = "uploads"
+    # Raiz permitida para o import de cenários de teste via API. Vazio
+    # desabilita a rota — o script CLI continua funcionando sem isso.
+    TEST_SCENARIOS_ROOT: str = ""
     MINIO_ENDPOINT: str = "localhost:9009"
     MINIO_PUBLIC_ENDPOINT: str = "http://localhost:9009"
     MINIO_ACCESS_KEY: str = ""

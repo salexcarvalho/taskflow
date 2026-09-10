@@ -79,6 +79,11 @@ PERMISSIONS: dict[str, dict[str, set[str]]] = {
         "use": {"admin", "manager", "member"},
         "manage": {"admin"},
     },
+    "test_scenario": {
+        "read": {"admin", "manager", "member", "guest"},
+        "result": {"admin", "manager", "member"},
+        "import": {"admin", "manager"},
+    },
 }
 
 

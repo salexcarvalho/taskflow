@@ -15,6 +15,12 @@ from app.schemas.task import (
 from app.models.user import User
 from app.models.task import TaskComment
 from app.models.board import BoardColumn
+from app.models.testing import TestModule
+from app.schemas.testing import (
+    build_metadata_response,
+    TestResultUpdate,
+    TestResultUpdateResponse,
+)
 from app.services.authorization_service import (
     get_current_user_dep,
     require_permission,
@@ -33,6 +39,7 @@ from app.services.task_service import (
 )
 from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
 from app.services.notification_service import enqueue_notification
+from app.services.test_scenario_service import set_test_result
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -206,6 +213,38 @@ def move_existing_task(
 
     task = move_task(db, task, move_data, current_user.id)
     return TaskResponse.model_validate(task)
+
+
+@router.patch("/{task_id}/test-result", response_model=TestResultUpdateResponse)
+def update_test_result(
+    task_id: int,
+    payload: TestResultUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    """Atualiza só o resultado do cenário de teste vinculado à tarefa.
+
+    Contrato dedicado porque é o campo mais tocado no dia a dia de teste
+    manual — o eixo `resultado` é independente da coluna do Kanban.
+    """
+    task = require_task_access(db, current_user, task_id, write=True)
+    require_permission(db, current_user, task.workspace_id, "test_scenario", "result")
+
+    metadata = set_test_result(
+        db,
+        task,
+        payload.result.value,
+        current_user.id,
+        auto_move=payload.auto_move,
+    )
+    module = db.query(TestModule).filter(TestModule.id == metadata.test_module_id).first()
+
+    return TestResultUpdateResponse(
+        task_id=task.id,
+        column_id=task.column_id,
+        status=task.status,
+        test=build_metadata_response(metadata, module),
+    )
 
 
 @router.get("/{task_id}/history", response_model=List[TaskHistoryResponse])
