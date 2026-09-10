@@ -120,7 +120,13 @@ class TestImportRunResponse(BaseModel):
 
 class TestImportRequest(BaseModel):
     board_id: int
-    directory: str = Field(description="Diretório com os .md de cenários, no host do backend")
+    directory: str = Field(
+        default="",
+        description=(
+            "Subdiretório relativo a TEST_SCENARIOS_ROOT. Vazio importa a raiz. "
+            "Caminhos absolutos são rejeitados."
+        ),
+    )
     project_id: Optional[int] = None
     dry_run: bool = False
 

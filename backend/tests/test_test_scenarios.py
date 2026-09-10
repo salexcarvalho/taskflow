@@ -715,20 +715,8 @@ def test_route_import_denied_for_member(scenario_context):
     assert exc.value.status_code == 403
 
 
-def test_route_import_runs_for_admin(scenario_context):
-    from app.routers.test_scenarios import run_import as run_import_route
-    from app.schemas.testing import TestImportRequest
-
-    db = scenario_context["db"]
-    response = run_import_route(
-        payload=TestImportRequest(
-            board_id=scenario_context["board"].id,
-            directory=str(scenario_context["dir"]),
-        ),
-        workspace_id=scenario_context["workspace"].id,
-        db=db,
-        current_user=scenario_context["owner"],
-    )
+def test_route_import_runs_for_admin(scenarios_root):
+    response = import_route(scenarios_root, "")
     assert response.summary["tasks_created"] == 2
     assert response.run is not None
 
@@ -748,3 +736,90 @@ def test_coverage_report_html_renders_module_rows(scenario_context):
     assert "Status de testes" in html
     assert "G-01" in html
     assert "Falhou" in html
+
+
+# ── Contenção de caminho na rota de import ───────────────────────────────────
+
+
+@pytest.fixture()
+def scenarios_root(scenario_context, monkeypatch):
+    """Aponta TEST_SCENARIOS_ROOT para o diretório de specs do fixture."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "TEST_SCENARIOS_ROOT", str(scenario_context["dir"]))
+    return scenario_context
+
+
+def import_route(context, directory):
+    from app.routers.test_scenarios import run_import as run_import_route
+    from app.schemas.testing import TestImportRequest
+
+    return run_import_route(
+        payload=TestImportRequest(
+            board_id=context["board"].id, directory=directory
+        ),
+        workspace_id=context["workspace"].id,
+        db=context["db"],
+        current_user=context["owner"],
+    )
+
+
+def test_import_route_disabled_without_configured_root(scenario_context, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "TEST_SCENARIOS_ROOT", "")
+    with pytest.raises(HTTPException) as exc:
+        import_route(scenario_context, "")
+    assert exc.value.status_code == 503
+
+
+def test_import_route_accepts_subdirectory_of_root(scenarios_root):
+    response = import_route(scenarios_root, "gestao")
+    assert response.summary["tasks_created"] == 2
+    # Só o rótulo relativo é persistido, não o layout do host.
+    assert response.run.source_dir == "gestao"
+
+
+def test_import_route_rejects_parent_traversal(scenarios_root):
+    for attempt in ["..", "../..", "gestao/../../..", "./../"]:
+        with pytest.raises(HTTPException) as exc:
+            import_route(scenarios_root, attempt)
+        assert exc.value.status_code == 400
+        assert "fora da raiz" in exc.value.detail
+
+
+def test_import_route_rejects_absolute_path(scenarios_root, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for attempt in [str(outside), "/etc", "~/", "//etc"]:
+        with pytest.raises(HTTPException) as exc:
+            import_route(scenarios_root, attempt)
+        assert exc.value.status_code == 400
+
+
+def test_import_route_rejects_symlink_escaping_root(scenarios_root, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "segredo.md").write_text(SAMPLE_MD, encoding="utf-8")
+    (scenarios_root["dir"] / "atalho").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(HTTPException) as exc:
+        import_route(scenarios_root, "atalho")
+    assert exc.value.status_code == 400
+    assert "fora da raiz" in exc.value.detail
+
+
+def test_import_route_rejects_missing_subdirectory(scenarios_root):
+    with pytest.raises(HTTPException) as exc:
+        import_route(scenarios_root, "nao-existe")
+    assert exc.value.status_code == 400
+    assert "não encontrado" in exc.value.detail
+
+
+def test_import_errors_do_not_leak_host_paths(scenarios_root):
+    (scenarios_root["dir"] / "quebrado.md").write_text("sem titulo\n", encoding="utf-8")
+    response = import_route(scenarios_root, "")
+
+    assert len(response.summary["errors"]) == 1
+    assert response.summary["errors"][0].startswith("quebrado.md:")
+    assert str(scenarios_root["dir"]) not in response.summary["errors"][0]

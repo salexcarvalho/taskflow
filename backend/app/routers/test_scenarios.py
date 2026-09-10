@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -30,6 +29,7 @@ from app.services.test_scenario_service import (
     get_last_import_run,
     import_directory,
     list_test_modules,
+    resolve_scenarios_directory,
 )
 
 router = APIRouter(tags=["test-scenarios"])
@@ -187,23 +187,27 @@ def run_import(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    """Importa cenários de um diretório visível pelo backend.
+    """Importa cenários de um subdiretório de `TEST_SCENARIOS_ROOT`.
 
+    `payload.directory` é sempre relativo a essa raiz — a rota nunca aceita
+    caminho absoluto do cliente, para que um admin de tenant não consiga
+    transformar arquivos arbitrários do host em tasks do próprio workspace.
     O caminho recomendado continua sendo o script CLI
-    (`scripts/import_test_scenarios.py`); esta rota existe para disparar a
-    mesma importação a partir da UI quando o diretório já está no host.
+    (`scripts/import_test_scenarios.py`), que roda na máquina do operador.
     """
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "test_scenario", "import")
 
+    directory = resolve_scenarios_directory(payload.directory)
     summary, run = import_directory(
         db,
         workspace_id=resolved_workspace_id,
         board_id=payload.board_id,
         reporter_id=current_user.id,
-        directory=Path(payload.directory).expanduser(),
+        directory=directory,
         project_id=payload.project_id,
         dry_run=payload.dry_run,
+        source_label=payload.directory or ".",
     )
     return TestImportUploadResponse(
         summary={

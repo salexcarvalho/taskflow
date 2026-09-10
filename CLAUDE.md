@@ -148,6 +148,7 @@ React 18 SPA built with Vite. The frontend has Vitest unit tests and Playwright 
 | `OPENROUTER_API_KEY` | AI features via OpenRouter |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Billing (scaffolded) |
 | `NOTIFICATION_OUTBOX_WORKER_ENABLED` | Enable background notification worker |
+| `TEST_SCENARIOS_ROOT` | Raiz permitida para `POST /test-runs/import`; vazio desabilita a rota |
 | `VITE_API_URL` | Frontend → backend API URL |
 
 See `backend/.env.example` and `frontend/.env.example` for full lists.

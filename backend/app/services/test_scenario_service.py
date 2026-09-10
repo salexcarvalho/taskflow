@@ -38,6 +38,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models.board import Board, BoardColumn
 from app.models.task import Task
 from app.models.testing import TaskTestMetadata, TestImportRun, TestModule
@@ -380,6 +381,55 @@ class ImportSummary:
     errors: list[str] = field(default_factory=list)
 
 
+def resolve_scenarios_directory(subpath: Optional[str]) -> Path:
+    """Resolve um subcaminho enviado pelo cliente dentro de TEST_SCENARIOS_ROOT.
+
+    A rota HTTP nunca aceita caminho absoluto: `subpath` é sempre relativo à
+    raiz configurada, e a resolução é validada por realpath para barrar
+    traversal (`../`) e symlink apontando para fora da raiz. Sem a raiz
+    configurada a importação por API fica desligada — o script CLI, que roda
+    com as credenciais do operador na própria máquina, não passa por aqui.
+    """
+    configured_root = (settings.TEST_SCENARIOS_ROOT or "").strip()
+    if not configured_root:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Import de cenários por API desabilitado: configure "
+                "TEST_SCENARIOS_ROOT no backend ou use scripts/import_test_scenarios.py."
+            ),
+        )
+
+    root = Path(configured_root).expanduser().resolve()
+    if not root.is_dir():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="TEST_SCENARIOS_ROOT aponta para um diretório inexistente no backend.",
+        )
+
+    candidate_path = (subpath or "").strip().lstrip("/")
+    if candidate_path and (
+        Path(candidate_path).is_absolute() or candidate_path.startswith("~")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe um subdiretório relativo à raiz de cenários, não um caminho absoluto.",
+        )
+
+    candidate = (root / candidate_path).resolve()
+    if candidate != root and root not in candidate.parents:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Subdiretório fora da raiz de cenários permitida.",
+        )
+    if not candidate.is_dir():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Subdiretório de cenários não encontrado.",
+        )
+    return candidate
+
+
 def collect_markdown_files(directory: Path) -> list[Path]:
     """Todos os .md do diretório, exceto os que começam com `_` (templates)."""
     return sorted(
@@ -570,11 +620,12 @@ def import_directory(
     directory: Path,
     project_id: Optional[int] = None,
     dry_run: bool = False,
+    source_label: Optional[str] = None,
 ) -> tuple[ImportSummary, Optional[TestImportRun]]:
     if not directory.is_dir():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Diretório não encontrado: {directory}",
+            detail="Diretório de cenários não encontrado",
         )
 
     board = (
@@ -617,7 +668,9 @@ def import_directory(
     run = TestImportRun(
         workspace_id=workspace_id,
         executed_by=reporter_id,
-        source_dir=str(directory),
+        # Rótulo curto: o registro é lido por qualquer membro do workspace,
+        # então não guardamos o layout de diretórios do host.
+        source_dir=source_label or directory.name,
         processed_files=summary.processed_files,
         modules_touched=summary.modules_touched,
         tasks_created=summary.tasks_created,

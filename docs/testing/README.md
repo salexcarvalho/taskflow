@@ -76,10 +76,29 @@ Idempotente: casa por `scenario_key`. Numa task já existente atualiza `titulo`,
 | `PATCH` | `/api/v1/tasks/{id}/test-result` | atualiza só o resultado; dispara a automação e grava em `task_history` |
 | `GET` | `/api/v1/test-runs` | progresso agregado por resultado/prioridade/app |
 | `GET` | `/api/v1/test-runs/report.pdf` | relatório PDF de cobertura (WeasyPrint) |
-| `POST` | `/api/v1/test-runs/import` | dispara a mesma importação a partir de um diretório do host |
+| `POST` | `/api/v1/test-runs/import` | dispara a mesma importação a partir de um subdiretório de `TEST_SCENARIOS_ROOT` |
 
 RBAC — recurso `test_scenario`: `read` (todos os papéis), `result`
 (admin/manager/member), `import` (admin/manager).
+
+### Import por API e o caminho dos arquivos
+
+`POST /test-runs/import` **não aceita caminho absoluto**. O campo `directory` é
+sempre um subcaminho relativo a `TEST_SCENARIOS_ROOT`, resolvido por realpath e
+validado por contenção — `../`, caminho absoluto e symlink apontando para fora
+da raiz são rejeitados com `400`.
+
+Sem `TEST_SCENARIOS_ROOT` configurado a rota responde `503` e fica desligada; o
+script CLI continua funcionando, porque roda com as credenciais do operador na
+própria máquina em vez de aceitar um caminho de um cliente HTTP.
+
+O motivo: `import` é permissão de admin/manager **do workspace**, não da
+plataforma. Sem essa contenção, o admin de um tenant poderia apontar a rota para
+qualquer diretório legível pelo processo do backend e transformar o conteúdo
+desses arquivos em tasks do próprio workspace — além de enumerar caminhos do
+host pela lista de erros. Pelo mesmo motivo, `test_import_runs.source_dir` guarda
+só o rótulo relativo, e os erros de parse citam o caminho relativo ao diretório
+importado.
 
 O relatório PDF depende das libs nativas do WeasyPrint (pango/cairo). Sem elas a
 rota responde `503` com a mensagem explicando — o resto do módulo segue funcionando.
