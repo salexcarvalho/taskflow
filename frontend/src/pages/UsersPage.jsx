@@ -18,24 +18,74 @@ function normalizeOptionalText(value) {
   return normalized ? normalized : null
 }
 
-function buildMemberPayload(values) {
-  return {
-    role: values.role,
-    status: values.status,
-    name: values.name.trim(),
-    email: values.email.trim(),
-    is_active: values.is_active === 'active',
-    cpf: normalizeOptionalText(values.cpf),
-    phone_primary: normalizeOptionalText(values.phone_primary),
-    phone_secondary: normalizeOptionalText(values.phone_secondary),
-    address_zipcode: normalizeOptionalText(values.address_zipcode),
-    address_street: normalizeOptionalText(values.address_street),
-    address_number: normalizeOptionalText(values.address_number),
-    address_complement: normalizeOptionalText(values.address_complement),
-    address_district: normalizeOptionalText(values.address_district),
-    address_city: normalizeOptionalText(values.address_city),
-    address_state: normalizeOptionalText(values.address_state),
-  }
+const AVATAR_COLORS = [
+  'bg-[color:var(--color-primary-light)] text-[color:var(--color-primary-dark)]',
+  'bg-purple-100 text-purple-700',
+  'bg-blue-100 text-blue-700',
+  'bg-amber-100 text-amber-700',
+  'bg-rose-100 text-rose-700',
+  'bg-teal-100 text-teal-700',
+]
+
+function getAvatarColor(str) {
+  let hash = 0
+  for (const c of (str || 'U')) hash = c.charCodeAt(0) + ((hash << 5) - hash)
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length]
+}
+
+function UserModal({ user, roles, canEditRole, onClose, onSave }) {
+  const { register, handleSubmit } = useForm({
+    defaultValues: {
+      role: user?.role || 'member',
+      status: user?.status || 'active',
+    },
+  })
+
+  const name = user?.user_name || user?.user_email || 'Usuário'
+  const initials = name.slice(0, 2).toUpperCase()
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-md" role="dialog" aria-modal="true">
+      <div className="dialog-panel w-full max-w-sm overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center gap-4 border-b border-[color:var(--border)] bg-[color:var(--bg-surface)]/96 px-6 py-4">
+          <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${getAvatarColor(name)}`}>
+            {initials}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-slate-900">{name}</p>
+            <p className="truncate text-xs text-slate-500">{user?.user_email}</p>
+          </div>
+          <button type="button" onClick={onClose} className="ml-auto task-icon-button" aria-label="Fechar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <form onSubmit={handleSubmit(onSave)} className="flex flex-col gap-4 p-6">
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">Papel no workspace</label>
+            <select className="input" disabled={!canEditRole} {...register('role')}>
+              {roles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
+            </select>
+            {!canEditRole && (
+              <p className="mt-1 text-xs text-slate-400">Não é possível alterar o papel deste membro.</p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-slate-700">Status</label>
+            <select className="input" {...register('status')}>
+              <option value="active">Ativo</option>
+              <option value="inactive">Inativo</option>
+              <option value="suspended">Suspenso</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
+            <Button type="submit">Salvar alterações</Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
 }
 
 export default function UsersPage() {
@@ -88,6 +138,11 @@ export default function UsersPage() {
     },
     onError: (error) => {
       showMessage(error?.response?.data?.detail || 'Erro ao atualizar membro.')
+    },
+    onError: (error) => {
+      console.error('updateMember error:', error)
+      setMsg('Erro ao atualizar membro.')
+      setTimeout(() => setMsg(''), 3000)
     },
   })
 
@@ -178,20 +233,23 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {editingMember ? (
-        <UserModal
-          user={editingMember}
-          isSaving={updateMemberMutation.isPending}
-          roles={assignableRoles}
-          onClose={() => setEditingMember(null)}
-          onSave={(values) =>
-            updateMemberMutation.mutate({
-              userId: editingMember.user_id,
-              payload: buildMemberPayload(values),
-            })
-          }
-        />
-      ) : null}
+      {editingMember ? (() => {
+        const canEditRole = assignableRoles.includes(editingMember.role)
+        return (
+          <UserModal
+            user={editingMember}
+            roles={canEditRole ? assignableRoles : [editingMember.role]}
+            canEditRole={canEditRole}
+            onClose={() => setEditingMember(null)}
+            onSave={(values) =>
+              updateMemberMutation.mutate({
+                userId: editingMember.user_id,
+                payload: { role: values.role, status: values.status },
+              })
+            }
+          />
+        )
+      })() : null}
     </div>
   )
 }
