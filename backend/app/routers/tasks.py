@@ -13,9 +13,14 @@ from app.schemas.task import (
     TaskCommentResponse,
 )
 from app.models.user import User
-from app.models.task import Task, TaskComment
+from app.models.task import TaskComment
 from app.models.board import BoardColumn
-from app.models.plan import Plan
+from app.models.testing import TestModule
+from app.schemas.testing import (
+    build_metadata_response,
+    TestResultUpdate,
+    TestResultUpdateResponse,
+)
 from app.services.authorization_service import (
     get_current_user_dep,
     require_permission,
@@ -30,8 +35,11 @@ from app.services.task_service import (
     move_task,
     delete_task,
     get_task_history,
+    validate_task_references,
 )
-from app.services.plan_limit_service import enforce_limit_or_raise
+from app.services.plan_limit_service import enforce_limit_or_raise, require_active_subscription
+from app.services.notification_service import enqueue_notification
+from app.services.test_scenario_service import set_test_result
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -100,6 +108,7 @@ def create_new_task(
             detail="Board legado sem workspace_id. Migração de tenant pendente para este board.",
         )
     require_permission(db, current_user, board.workspace_id, "task", "create")
+    require_active_subscription(db, workspace_id=board.workspace_id)
     enforce_limit_or_raise(
         db,
         workspace_id=board.workspace_id,
@@ -107,50 +116,12 @@ def create_new_task(
         detail="Limite de tarefas do plano atingido. Faça upgrade para criar novas tarefas.",
     )
 
-    if task_data.column_id is not None:
-        col = (
-            db.query(BoardColumn)
-            .filter(
-                BoardColumn.id == task_data.column_id,
-                BoardColumn.board_id == task_data.board_id,
-            )
-            .first()
-        )
-        if not col:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A coluna não pertence ao board informado",
-            )
-
-    if task_data.project_id:
-        project = db.query(Plan).filter(Plan.id == task_data.project_id).first()
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto não encontrado",
-            )
-        if project.workspace_id != board.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto pertence a outro workspace",
-            )
-
-    if task_data.parent_task_id is not None:
-        parent_task = (
-            db.query(Task)
-            .filter(Task.id == task_data.parent_task_id, Task.deleted_at.is_(None))
-            .first()
-        )
-        if not parent_task:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai não encontrada",
-            )
-        if parent_task.workspace_id != board.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai pertence a outro workspace",
-            )
+    validate_task_references(
+        db,
+        workspace_id=board.workspace_id,
+        board_id=task_data.board_id,
+        task_data=task_data,
+    )
 
     task = create_task(
         db,
@@ -158,6 +129,19 @@ def create_new_task(
         current_user.id,
         workspace_id=board.workspace_id,
     )
+
+    if task.assignee_id and task.assignee_id != current_user.id:
+        enqueue_notification(
+            db,
+            workspace_id=board.workspace_id,
+            user_id=task.assignee_id,
+            event_type="task.assigned",
+            title="Nova tarefa atribuída a você",
+            message=f'Você foi atribuído à tarefa "{task.title}".',
+            dedup_key=f"task.assigned:{task.id}:{task.assignee_id}",
+        )
+        db.commit()
+
     return TaskResponse.model_validate(task)
 
 
@@ -180,55 +164,13 @@ def update_existing_task(
 ):
     task = require_task_access(db, current_user, task_id, write=True)
 
-    if task_data.column_id is not None:
-        col = (
-            db.query(BoardColumn)
-            .filter(
-                BoardColumn.id == task_data.column_id,
-                BoardColumn.board_id == task.board_id,
-            )
-            .first()
-        )
-        if not col:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A coluna não pertence ao board da tarefa",
-            )
-
-    if task_data.project_id is not None:
-        project = db.query(Plan).filter(Plan.id == task_data.project_id).first()
-        if not project:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto não encontrado",
-            )
-        if project.workspace_id != task.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Projeto pertence a outro workspace",
-            )
-
-    if task_data.parent_task_id is not None:
-        if task_data.parent_task_id == task.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uma tarefa não pode ser pai dela mesma",
-            )
-        parent_task = (
-            db.query(Task)
-            .filter(Task.id == task_data.parent_task_id, Task.deleted_at.is_(None))
-            .first()
-        )
-        if not parent_task:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai não encontrada",
-            )
-        if parent_task.workspace_id != task.workspace_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tarefa pai pertence a outro workspace",
-            )
+    validate_task_references(
+        db,
+        workspace_id=task.workspace_id,
+        board_id=task.board_id,
+        task_data=task_data,
+        task_id=task.id,
+    )
 
     task = update_task(db, task, task_data, current_user.id)
     return TaskResponse.model_validate(task)
@@ -271,6 +213,38 @@ def move_existing_task(
 
     task = move_task(db, task, move_data, current_user.id)
     return TaskResponse.model_validate(task)
+
+
+@router.patch("/{task_id}/test-result", response_model=TestResultUpdateResponse)
+def update_test_result(
+    task_id: int,
+    payload: TestResultUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_dep),
+):
+    """Atualiza só o resultado do cenário de teste vinculado à tarefa.
+
+    Contrato dedicado porque é o campo mais tocado no dia a dia de teste
+    manual — o eixo `resultado` é independente da coluna do Kanban.
+    """
+    task = require_task_access(db, current_user, task_id, write=True)
+    require_permission(db, current_user, task.workspace_id, "test_scenario", "result")
+
+    metadata = set_test_result(
+        db,
+        task,
+        payload.result.value,
+        current_user.id,
+        auto_move=payload.auto_move,
+    )
+    module = db.query(TestModule).filter(TestModule.id == metadata.test_module_id).first()
+
+    return TestResultUpdateResponse(
+        task_id=task.id,
+        column_id=task.column_id,
+        status=task.status,
+        test=build_metadata_response(metadata, module),
+    )
 
 
 @router.get("/{task_id}/history", response_model=List[TaskHistoryResponse])

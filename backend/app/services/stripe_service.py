@@ -13,13 +13,6 @@ class StripeNotConfiguredError(RuntimeError):
     pass
 
 
-PRICE_BY_PLAN = {
-    "free": settings.STRIPE_PRICE_FREE_BRL,
-    "pro": settings.STRIPE_PRICE_PRO_BRL,
-    "business": settings.STRIPE_PRICE_BUSINESS_BRL,
-}
-
-
 def _get_stripe_client():
     if stripe is None:
         raise StripeNotConfiguredError(
@@ -29,24 +22,6 @@ def _get_stripe_client():
         raise StripeNotConfiguredError("STRIPE_SECRET_KEY não configurada.")
     stripe.api_key = settings.STRIPE_SECRET_KEY
     return stripe
-
-
-def resolve_price_id(plan_code: str) -> str:
-    price_id = PRICE_BY_PLAN.get(plan_code)
-    if not price_id:
-        raise StripeNotConfiguredError(
-            f"Price ID não configurado para o plano '{plan_code}'."
-        )
-    return price_id
-
-
-def resolve_plan_code_by_price_id(price_id: Optional[str]) -> Optional[str]:
-    if not price_id:
-        return None
-    for plan_code, mapped_price_id in PRICE_BY_PLAN.items():
-        if mapped_price_id and mapped_price_id == price_id:
-            return plan_code
-    return None
 
 
 def create_checkout_session(
@@ -60,7 +35,11 @@ def create_checkout_session(
     price_id: Optional[str] = None,
 ) -> dict[str, Any]:
     client = _get_stripe_client()
-    resolved_price_id = price_id or resolve_price_id(plan_code)
+    if not price_id:
+        raise StripeNotConfiguredError(
+            f"Price ID não configurado para o plano '{plan_code}'. Configure o stripe_price_id no catálogo de planos."
+        )
+    resolved_price_id = price_id
 
     session = client.checkout.Session.create(
         mode="subscription",

@@ -16,6 +16,9 @@ from app.models.ai import (
     AIInsight,
     WorkspaceAIBudget,
     WorkspaceAIUsageDaily,
+    PlanAIEntitlement,
+    AIRequest,
+    AIResponse,
 )
 from app.models.billing import (
     BillingCatalogPlan,
@@ -26,6 +29,8 @@ from app.models.billing import (
 )
 from app.models.client import Client
 from app.models.favorite import WorkspaceFavorite
+from app.models.legal import LegalDocument, UserLegalAcceptance
+from app.models.testing import TaskTestMetadata, TestImportRun, TestModule
 
 __all__ = [
     "User",
@@ -53,6 +58,9 @@ __all__ = [
     "AIInsight",
     "WorkspaceAIBudget",
     "WorkspaceAIUsageDaily",
+    "PlanAIEntitlement",
+    "AIRequest",
+    "AIResponse",
     "BillingCatalogPlan",
     "WorkspacePlan",
     "PlanEntitlement",
@@ -60,4 +68,9 @@ __all__ = [
     "SubscriptionLimit",
     "Client",
     "WorkspaceFavorite",
+    "LegalDocument",
+    "UserLegalAcceptance",
+    "TestModule",
+    "TaskTestMetadata",
+    "TestImportRun",
 ]

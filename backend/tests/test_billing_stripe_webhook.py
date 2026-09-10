@@ -92,7 +92,7 @@ def test_webhook_checkout_completed_updates_subscription(db_session, monkeypatch
     }
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "construct_webhook_event",
         lambda payload, signature: event,
     )
@@ -142,7 +142,7 @@ def test_webhook_invoice_failed_blocks_subscription(db_session, monkeypatch):
     }
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "construct_webhook_event",
         lambda payload, signature: event,
     )
@@ -186,7 +186,7 @@ def test_webhook_duplicate_event_is_ignored(db_session, monkeypatch):
     }
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "construct_webhook_event",
         lambda payload, signature: event,
     )
@@ -272,7 +272,7 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
     captured_checkout = {}
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "create_checkout_session",
         lambda **kwargs: captured_checkout.update(kwargs) or {
             "checkout_url": "https://checkout.stripe.test/session_1",
@@ -305,7 +305,7 @@ def test_checkout_and_sync_subscription_flow(db_session, monkeypatch):
     assert checkout_event.amount_usd == 49.0
 
     monkeypatch.setattr(
-        billing_router.stripe_service,
+        billing_router.PAYMENT_GATEWAY,
         "retrieve_subscription",
         lambda subscription_id: {
             "id": subscription_id,
@@ -453,3 +453,24 @@ def test_webhook_requires_signature_when_secret_is_configured(db_session, monkey
         )
 
     assert exc.value.status_code == 400
+
+
+def test_webhook_requires_secret_when_signature_validation_is_unavailable(db_session, monkeypatch):
+    monkeypatch.setattr(billing_router.stripe_service.settings, "STRIPE_WEBHOOK_SECRET", None)
+    monkeypatch.setattr(
+        billing_router.stripe_service.settings,
+        "STRIPE_ALLOW_INSECURE_WEBHOOKS",
+        False,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            billing_router.handle_stripe_webhook(
+                request=DummyRequest(body=b'{"id":"evt_1","type":"invoice.paid","data":{"object":{}}}'),
+                stripe_signature=None,
+                db=db_session,
+            )
+        )
+
+    assert exc.value.status_code == 400
+    assert "STRIPE_WEBHOOK_SECRET" in exc.value.detail

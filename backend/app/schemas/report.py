@@ -1,5 +1,5 @@
-from pydantic import BaseModel
-from typing import Optional, List
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict
 from datetime import date
 
 
@@ -17,12 +17,31 @@ class ReportFilters(BaseModel):
 class DashboardMetrics(BaseModel):
     open: int = 0
     in_progress: int = 0
+    review: int = 0
     overdue: int = 0
     done_this_week: int = 0
     done_total: int = 0
     blocked: int = 0
     critical: int = 0
     due_today: int = 0
+
+
+class FocusDaySummary(BaseModel):
+    date: str
+    seconds: int = 0
+
+
+class AIUsageSummary(BaseModel):
+    total_requests: int = 0
+    estimated_cost_usd: float = 0
+    by_feature: Dict[str, int] = Field(default_factory=dict)
+
+
+class ReportsSummaryResponse(BaseModel):
+    metrics: DashboardMetrics
+    by_status: Dict[str, int] = Field(default_factory=dict)
+    focus_week: List[FocusDaySummary] = Field(default_factory=list)
+    ai_usage: AIUsageSummary = Field(default_factory=AIUsageSummary)
 
 
 class RecentTask(BaseModel):

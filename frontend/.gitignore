@@ -9,6 +9,7 @@ pnpm-debug.log*
 dist/
 build/
 *.tsbuildinfo
+.vite/
 
 # IDE
 .vscode/
@@ -31,11 +32,14 @@ Thumbs.db
 .nyc_output/
 coverage/
 .jest/
+playwright-report/
 
 # Misc
 *.bak
 *.tmp
 .eslintcache
-package-lock.json
 yarn.lock
 pnpm-lock.yaml
+test-results/*
+venv/
+.venv/

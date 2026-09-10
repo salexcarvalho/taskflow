@@ -1,9 +1,14 @@
 from contextlib import asynccontextmanager
 import asyncio
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.database import init_db, SessionLocal
+from sqlalchemy import text
+
+from app.database import engine, init_db, SessionLocal
 from app.config import settings
 from app.routers import (
     auth,
@@ -13,6 +18,7 @@ from app.routers import (
     plans,
     projects,
     dashboard,
+    reports,
     workspaces,
     focus,
     ai,
@@ -21,8 +27,13 @@ from app.routers import (
     rbac,
     audit,
     notifications,
+    legal_documents,
+    test_scenarios,
 )
+from app.mcp.server import router as mcp_router
+from app.middleware.legal_acceptance import LegalAcceptanceMiddleware
 from app.services.bootstrap_service import ensure_default_admin
+from app.services.metrics_service import MetricsMiddleware, metrics
 from app.services.notification_service import process_outbox_batch
 
 
@@ -72,7 +83,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TaskFlow API",
+    title="Sistema API",
     description="Sistema de Gestão de Tarefas e Planejamento",
     version="1.0.0",
     docs_url="/docs",
@@ -80,6 +91,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+uploads_dir = Path(settings.UPLOADS_DIR).resolve()
+uploads_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/api/v1/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
+
+app.add_middleware(LegalAcceptanceMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -92,6 +108,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(MetricsMiddleware)
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
@@ -100,6 +117,7 @@ app.include_router(tasks.router, prefix="/api/v1")
 app.include_router(plans.router, prefix="/api/v1")
 app.include_router(projects.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
+app.include_router(reports.router, prefix="/api/v1")
 app.include_router(workspaces.router, prefix="/api/v1")
 app.include_router(focus.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")
@@ -108,6 +126,9 @@ app.include_router(clients.router, prefix="/api/v1")
 app.include_router(rbac.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
+app.include_router(legal_documents.router, prefix="/api/v1")
+app.include_router(test_scenarios.router, prefix="/api/v1")
+app.include_router(mcp_router, prefix="/api/v1/mcp")
 
 
 def seed_admin():
@@ -125,9 +146,16 @@ def seed_admin():
 
 @app.get("/")
 def root():
-    return {"message": "TaskFlow API", "version": "1.0.0"}
+    return {"message": "Sistema API", "version": "1.0.0"}
 
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return {"status": "healthy", "database": "reachable"}
+
+
+@app.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)
+def get_metrics():
+    return metrics.render_prometheus()

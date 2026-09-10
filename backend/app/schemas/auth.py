@@ -2,11 +2,11 @@ from enum import Enum
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional
 import re
+from urllib.parse import urlparse
 
 
 class UserRole(str, Enum):
     super_admin = "super_admin"
-    owner = "owner"
     admin = "admin"
     manager = "manager"
     member = "member"
@@ -16,6 +16,7 @@ class UserRole(str, Enum):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8)
+    otp_code: Optional[str] = None
 
 
 class RefreshRequest(BaseModel):
@@ -30,8 +31,10 @@ class UserResponse(BaseModel):
     id: int
     name: str
     email: str
+    avatar_url: Optional[str] = None
     role: str
     is_active: bool
+    two_factor_enabled: bool = False
     bootstrap: Optional["BootstrapContext"] = None
 
     class Config:
@@ -50,8 +53,10 @@ class UserProfileResponse(BaseModel):
     id: int
     name: str
     email: str
+    avatar_url: Optional[str] = None
     role: str
     is_active: bool
+    two_factor_enabled: bool = False
     bootstrap: Optional[BootstrapContext] = None
     cpf: Optional[str] = None
     phone_primary: Optional[str] = None
@@ -69,11 +74,13 @@ class UserProfileResponse(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    access_token: str
+    access_token: Optional[str] = None
     refresh_token: Optional[str] = None
     token_type: str = "bearer"
     expires_in: int
     user: Optional[UserResponse] = None
+    requires_2fa: bool = False
+    two_factor_token: Optional[str] = None
 
 
 def _normalize_cpf(value: Optional[str]) -> Optional[str]:
@@ -130,6 +137,18 @@ def _normalize_zipcode(value: Optional[str]) -> Optional[str]:
     if len(digits) != 8:
         raise ValueError("CEP deve conter 8 dígitos")
     return f"{digits[:5]}-{digits[5:]}"
+
+
+def _normalize_avatar_url(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    normalized = str(value).strip()
+    if not normalized:
+        return None
+    parsed = urlparse(normalized)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("Avatar deve ser uma URL http(s) válida")
+    return normalized
 
 
 class UserCreate(BaseModel):
@@ -232,6 +251,7 @@ class UserRegisterRequest(BaseModel):
 
 class UserProfileUpdateRequest(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=255)
+    avatar_url: Optional[str] = None
     cpf: Optional[str] = None
     phone_primary: Optional[str] = None
     phone_secondary: Optional[str] = None
@@ -270,10 +290,38 @@ class UserProfileUpdateRequest(BaseModel):
             raise ValueError("Estado deve ter 2 caracteres (sigla)")
         return v.upper() if v else v
 
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, v):
+        return _normalize_avatar_url(v)
+
 
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=8)
     new_password: str = Field(..., min_length=8)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=8)
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_url: str
+
+
+class TwoFactorConfirmRequest(BaseModel):
+    otp_code: str = Field(..., min_length=6, max_length=8)
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: str = Field(..., min_length=8)
+    otp_code: Optional[str] = Field(None, min_length=6, max_length=8)
 
 
 UserResponse.model_rebuild()

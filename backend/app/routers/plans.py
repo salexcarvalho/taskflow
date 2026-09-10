@@ -24,6 +24,7 @@ from app.services.authorization_service import (
     require_task_access,
     resolve_workspace_id,
 )
+from app.services.plan_limit_service import require_active_subscription
 
 router = APIRouter(prefix="/plans", tags=["plans"])
 
@@ -111,6 +112,7 @@ def create_plan(
 ):
     resolved_workspace_id = resolve_workspace_id(db, current_user, workspace_id)
     require_permission(db, current_user, resolved_workspace_id, "plan", "create")
+    require_active_subscription(db, workspace_id=resolved_workspace_id)
 
     plan = Plan(
         title=plan_data.title,

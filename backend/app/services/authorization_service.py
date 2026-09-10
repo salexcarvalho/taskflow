@@ -19,62 +19,70 @@ security = HTTPBearer(auto_error=False)
 
 # Em SaaS multi-tenant, apenas super_admin é papel de plataforma.
 PLATFORM_ADMIN_ROLES = {"super_admin"}
-WORKSPACE_ROLE_ORDER = ("owner", "admin", "manager", "member", "guest")
+WORKSPACE_ROLE_ORDER = ("admin", "manager", "member", "guest")
 WORKSPACE_SCOPED_ROLES = set(WORKSPACE_ROLE_ORDER)
 DEFAULT_ROLE_LABELS = {
-    "owner": "Proprietário",
     "admin": "Administrador",
-    "manager": "Gestor",
-    "member": "Editor",
-    "guest": "Visualizador",
+    "manager": "Gerente",
+    "member": "Membro",
+    "guest": "Convidado",
 }
 WORKSPACE_ROLE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 
 PERMISSIONS: dict[str, dict[str, set[str]]] = {
     "board": {
-        "read": {"owner", "admin", "manager", "member", "guest"},
-        "create": {"owner", "admin", "manager"},
-        "write": {"owner", "admin", "manager"},
-        "delete": {"owner", "admin", "manager"},
+        "read": {"admin", "manager", "member", "guest"},
+        "create": {"admin", "manager"},
+        "write": {"admin", "manager"},
+        "delete": {"admin", "manager"},
     },
     "task": {
-        "read": {"owner", "admin", "manager", "member", "guest"},
-        "create": {"owner", "admin", "manager", "member"},
-        "write_any": {"owner", "admin", "manager"},
-        "delete": {"owner", "admin", "manager"},
+        "read": {"admin", "manager", "member", "guest"},
+        "create": {"admin", "manager", "member"},
+        "write_any": {"admin", "manager"},
+        "delete": {"admin", "manager"},
     },
     "plan": {
-        "read": {"owner", "admin", "manager", "member", "guest"},
-        "create": {"owner", "admin", "manager"},
-        "write": {"owner", "admin", "manager"},
-        "delete": {"owner", "admin", "manager"},
+        "read": {"admin", "manager", "member", "guest"},
+        "create": {"admin", "manager"},
+        "write": {"admin", "manager"},
+        "delete": {"admin", "manager"},
     },
     "focus": {
-        "use": {"owner", "admin", "manager", "member", "guest"},
+        "use": {"admin", "manager", "member", "guest"},
     },
     "billing": {
-        "manage": {"owner", "admin"},
+        "manage": {"admin"},
     },
     "workspace_members": {
-        "read": {"owner", "admin", "manager"},
-        "invite": {"owner", "admin", "manager"},
-        "manage": {"owner", "admin"},
+        "read": {"admin", "manager"},
+        "invite": {"admin", "manager"},
+        "manage": {"admin"},
     },
     "audit": {
-        "read": {"owner", "admin", "manager"},
+        "read": {"admin", "manager"},
     },
     "notification": {
-        "read": {"owner", "admin", "manager", "member", "guest"},
-        "write": {"owner", "admin", "manager", "member", "guest"},
+        "read": {"admin", "manager", "member", "guest"},
+        "write": {"admin", "manager", "member", "guest"},
     },
     "client": {
-        "read": {"owner", "admin", "manager", "member", "guest"},
-        "create": {"owner", "admin", "manager", "member"},
-        "write": {"owner", "admin", "manager", "member"},
-        "delete": {"owner", "admin", "manager"},
+        "read": {"admin", "manager", "member", "guest"},
+        "create": {"admin", "manager", "member"},
+        "write": {"admin", "manager", "member"},
+        "delete": {"admin", "manager"},
     },
     "rbac": {
-        "read": {"owner", "admin", "manager", "member", "guest"},
+        "read": {"admin", "manager", "member", "guest"},
+    },
+    "ai": {
+        "use": {"admin", "manager", "member"},
+        "manage": {"admin"},
+    },
+    "test_scenario": {
+        "read": {"admin", "manager", "member", "guest"},
+        "result": {"admin", "manager", "member"},
+        "import": {"admin", "manager"},
     },
 }
 
@@ -90,7 +98,12 @@ def build_default_permission_matrix() -> dict[str, dict[str, set[str]]]:
 
 
 def is_valid_workspace_role(role: Any) -> bool:
-    return isinstance(role, str) and bool(WORKSPACE_ROLE_PATTERN.match(role)) and role not in PLATFORM_ADMIN_ROLES
+    return (
+        isinstance(role, str)
+        and bool(WORKSPACE_ROLE_PATTERN.match(role))
+        and role not in PLATFORM_ADMIN_ROLES
+        and role != "owner"
+    )
 
 
 def normalize_role_labels(raw_labels: Any) -> dict[str, str]:
@@ -333,7 +346,8 @@ def require_permission(
     member = require_workspace_membership(db, current_user, workspace_id)
     permission_matrix = get_workspace_permission_matrix(db, workspace_id)
     allowed_roles = permission_matrix.get(resource, {}).get(action, set())
-    if member.role not in allowed_roles:
+    effective_role = "admin" if member.role == "owner" else member.role
+    if effective_role not in allowed_roles:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Sem permissão para {action} em {resource}",

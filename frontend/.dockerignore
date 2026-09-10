@@ -1,0 +1,28 @@
+node_modules/
+dist/
+dist_old/
+build/
+coverage/
+playwright-report/
+test-results/
+tmp-test-screenshots/
+
+# Segredos e config local — o build usa ARG VITE_API_URL, nao arquivo .env
+.env
+.env.*
+!.env.example
+
+# VCS e tooling
+.git/
+.gitignore
+.vscode/
+.idea/
+venv/
+.venv/
+.ruff_cache/
+
+# Compose e docs nao pertencem ao contexto de build
+docker-compose*.yml
+*.md
+
+*.log

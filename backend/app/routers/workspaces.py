@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+import json
 import secrets
 from typing import List, Optional
 
@@ -22,6 +23,7 @@ from app.schemas.workspace import (
     InvitationResponse,
     MemberUpdateRequest,
     OwnershipTransferRequest,
+    PublicBrandingResponse,
     WorkspaceCreate,
     WorkspaceMemberResponse,
     WorkspaceResponse,
@@ -39,6 +41,7 @@ from app.services.authorization_service import (
     require_permission,
     require_workspace_membership,
 )
+from app.lib.security_preferences import parse_security_preferences
 from app.services.plan_limit_service import enforce_limit_or_raise
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -56,12 +59,12 @@ def _normalize_email(value: str) -> str:
     return value.strip().lower()
 
 
-def _active_owner_count(db: Session, workspace_id: int) -> int:
+def _active_admin_count(db: Session, workspace_id: int) -> int:
     return (
         db.query(WorkspaceMember)
         .filter(
             WorkspaceMember.workspace_id == workspace_id,
-            WorkspaceMember.role == MemberRole.OWNER.value,
+            WorkspaceMember.role.in_([MemberRole.ADMIN.value, MemberRole.OWNER.value]),
             WorkspaceMember.status == MemberStatus.ACTIVE.value,
         )
         .count()
@@ -110,16 +113,9 @@ def _allowed_assignable_roles(actor_member: Optional[WorkspaceMember]) -> set[st
             MemberRole.GUEST.value,
         }
 
-    if actor_member.role == MemberRole.OWNER.value:
+    if actor_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
         return {
             MemberRole.ADMIN.value,
-            MemberRole.MANAGER.value,
-            MemberRole.MEMBER.value,
-            MemberRole.GUEST.value,
-        }
-
-    if actor_member.role == MemberRole.ADMIN.value:
-        return {
             MemberRole.MANAGER.value,
             MemberRole.MEMBER.value,
             MemberRole.GUEST.value,
@@ -132,6 +128,36 @@ def _allowed_assignable_roles(actor_member: Optional[WorkspaceMember]) -> set[st
         }
 
     return set()
+
+
+def _build_workspace_member_response(member: WorkspaceMember) -> WorkspaceMemberResponse:
+    return WorkspaceMemberResponse(
+        id=member.id,
+        workspace_id=member.workspace_id,
+        user_id=member.user_id,
+        role=member.role,
+        status=member.status,
+        invited_by=member.invited_by,
+        joined_at=member.joined_at,
+        created_at=member.created_at,
+        user_name=member.user.name if member.user else None,
+        user_email=member.user.email if member.user else None,
+        avatar_url=member.user.avatar_url if member.user else None,
+        user_is_active=member.user.is_active if member.user else None,
+        two_factor_enabled=member.user.two_factor_enabled if member.user else None,
+        cpf=member.user.cpf if member.user else None,
+        phone_primary=member.user.phone_primary if member.user else None,
+        phone_secondary=member.user.phone_secondary if member.user else None,
+        address_zipcode=member.user.address_zipcode if member.user else None,
+        address_street=member.user.address_street if member.user else None,
+        address_number=member.user.address_number if member.user else None,
+        address_complement=member.user.address_complement if member.user else None,
+        address_district=member.user.address_district if member.user else None,
+        address_city=member.user.address_city if member.user else None,
+        address_state=member.user.address_state if member.user else None,
+        user_created_at=member.user.created_at if member.user else None,
+        user_updated_at=member.user.updated_at if member.user else None,
+    )
 
 
 def _ensure_target_role_assignable(
@@ -159,15 +185,7 @@ def _ensure_actor_can_manage_target(
     if actor_member is None:
         return
 
-    if actor_member.role == MemberRole.OWNER.value:
-        return
-
-    if actor_member.role == MemberRole.ADMIN.value:
-        if target_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Admin não pode gerenciar owner/admin",
-            )
+    if actor_member.role in {MemberRole.OWNER.value, MemberRole.ADMIN.value}:
         return
 
     raise HTTPException(
@@ -176,24 +194,24 @@ def _ensure_actor_can_manage_target(
     )
 
 
-def _ensure_not_last_owner_change(
+def _ensure_not_last_admin_change(
     db: Session,
     workspace_id: int,
     target_member: WorkspaceMember,
     next_role: Optional[str],
     next_status: Optional[str],
 ):
-    is_owner = target_member.role == MemberRole.OWNER.value
-    owner_will_lose_owner_role = next_role is not None and next_role != MemberRole.OWNER.value
-    owner_will_become_inactive = (
+    is_admin = target_member.role in {MemberRole.ADMIN.value, MemberRole.OWNER.value}
+    admin_will_lose_admin_role = next_role is not None and next_role not in {MemberRole.ADMIN.value, MemberRole.OWNER.value}
+    admin_will_become_inactive = (
         next_status is not None and next_status != MemberStatus.ACTIVE.value
     )
 
-    if is_owner and (owner_will_lose_owner_role or owner_will_become_inactive):
-        if _active_owner_count(db, workspace_id) <= 1:
+    if is_admin and (admin_will_lose_admin_role or admin_will_become_inactive):
+        if _active_admin_count(db, workspace_id) <= 1:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Não é permitido remover/desativar o último owner ativo",
+                detail="Não é permitido remover/desativar o último admin ativo",
             )
 
 
@@ -229,7 +247,7 @@ def create_workspace(
     member = WorkspaceMember(
         workspace_id=workspace.id,
         user_id=current_user.id,
-        role=MemberRole.OWNER.value,
+        role=MemberRole.ADMIN.value,
         status=MemberStatus.ACTIVE.value,
         invited_by=current_user.id,
         joined_at=_now_utc_naive(),
@@ -277,6 +295,36 @@ def list_workspaces(
         .all()
     )
     return workspaces
+
+
+@router.get("/public/brand", response_model=PublicBrandingResponse)
+def get_public_branding(db: Session = Depends(get_db)):
+    # Sem um domínio/slug de tenant explícito na requisição pública, não há como
+    # resolver "o workspace do visitante" com segurança. Só expomos branding quando
+    # o deployment é single-tenant (exatamente um workspace ativo); caso contrário,
+    # retornar o branding do workspace de menor id vazaria dados de um tenant
+    # arbitrário para visitantes não autenticados de outros tenants.
+    active_workspaces = (
+        db.query(Workspace)
+        .filter(Workspace.is_active == 1)
+        .order_by(Workspace.id.asc())
+        .limit(2)
+        .all()
+    )
+    if len(active_workspaces) != 1:
+        return PublicBrandingResponse()
+
+    workspace = active_workspaces[0]
+
+    return PublicBrandingResponse(
+        system_name=workspace.branding_system_name,
+        logo_url=workspace.branding_logo_url,
+        logo_light_url=workspace.branding_logo_light_url,
+        logo_dark_url=workspace.branding_logo_dark_url,
+        favicon_url=workspace.branding_icon_url,
+        primary_color=workspace.branding_primary_color,
+        system_version=workspace.branding_system_version,
+    )
 
 
 @router.get("/{workspace_id}", response_model=WorkspaceResponse)
@@ -346,7 +394,7 @@ def get_workspace_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    _require_workspace_reader(db, workspace_id, current_user)
+    _require_workspace_writer(db, workspace_id, current_user)
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
@@ -359,7 +407,12 @@ def get_workspace_settings(
         workspace_id=workspace.id,
         name=workspace.name,
         branding_logo_url=workspace.branding_logo_url,
+        branding_logo_light_url=workspace.branding_logo_light_url,
+        branding_logo_dark_url=workspace.branding_logo_dark_url,
+        branding_icon_url=workspace.branding_icon_url,
         branding_primary_color=workspace.branding_primary_color,
+        branding_system_name=workspace.branding_system_name,
+        branding_system_version=workspace.branding_system_version,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
         security_preferences=workspace.security_preferences,
@@ -373,7 +426,7 @@ def update_workspace_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    actor_member = _require_workspace_writer(db, workspace_id, current_user)
+    actor_member = _require_workspace_admin(db, workspace_id, current_user)
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
@@ -385,13 +438,29 @@ def update_workspace_settings(
     before = {
         "name": workspace.name,
         "branding_logo_url": workspace.branding_logo_url,
+        "branding_logo_light_url": workspace.branding_logo_light_url,
+        "branding_logo_dark_url": workspace.branding_logo_dark_url,
+        "branding_icon_url": workspace.branding_icon_url,
         "branding_primary_color": workspace.branding_primary_color,
+        "branding_system_name": workspace.branding_system_name,
+        "branding_system_version": workspace.branding_system_version,
         "theme_preference": workspace.theme_preference,
         "focus_timer_preferences": workspace.focus_timer_preferences,
         "security_preferences": workspace.security_preferences,
     }
 
     payload = settings_data.model_dump(exclude_unset=True)
+    if "security_preferences" in payload and not is_platform_admin(current_user):
+        current_security = parse_security_preferences(workspace.security_preferences)
+        requested_security = parse_security_preferences(payload.get("security_preferences"))
+        if requested_security.get("require_admin_2fa") and not current_user.two_factor_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ative o 2FA da sua conta antes de exigir 2FA para administradores.",
+            )
+        requested_security["external_api_enabled"] = current_security.get("external_api_enabled", False)
+        requested_security["require_dual_approval"] = current_security.get("require_dual_approval", False)
+        payload["security_preferences"] = json.dumps(requested_security)
     for field, value in payload.items():
         setattr(workspace, field, value)
 
@@ -407,7 +476,12 @@ def update_workspace_settings(
             "after": {
                 "name": workspace.name,
                 "branding_logo_url": workspace.branding_logo_url,
+                "branding_logo_light_url": workspace.branding_logo_light_url,
+                "branding_logo_dark_url": workspace.branding_logo_dark_url,
+                "branding_icon_url": workspace.branding_icon_url,
                 "branding_primary_color": workspace.branding_primary_color,
+                "branding_system_name": workspace.branding_system_name,
+                "branding_system_version": workspace.branding_system_version,
                 "theme_preference": workspace.theme_preference,
                 "focus_timer_preferences": workspace.focus_timer_preferences,
                 "security_preferences": workspace.security_preferences,
@@ -421,7 +495,12 @@ def update_workspace_settings(
         workspace_id=workspace.id,
         name=workspace.name,
         branding_logo_url=workspace.branding_logo_url,
+        branding_logo_light_url=workspace.branding_logo_light_url,
+        branding_logo_dark_url=workspace.branding_logo_dark_url,
+        branding_icon_url=workspace.branding_icon_url,
         branding_primary_color=workspace.branding_primary_color,
+        branding_system_name=workspace.branding_system_name,
+        branding_system_version=workspace.branding_system_version,
         theme_preference=workspace.theme_preference,
         focus_timer_preferences=workspace.focus_timer_preferences,
         security_preferences=workspace.security_preferences,
@@ -549,13 +628,7 @@ def delete_workspace(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
-    actor_member = _require_workspace_admin(db, workspace_id, current_user)
-
-    if actor_member and actor_member.role != MemberRole.OWNER.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas o owner pode excluir o workspace",
-        )
+    _require_workspace_admin(db, workspace_id, current_user)
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if workspace:
@@ -568,6 +641,7 @@ def delete_workspace(
             resource_id=workspace.id,
             metadata={"name": workspace.name},
         )
+        db.flush()
         db.delete(workspace)
         db.commit()
 
@@ -592,19 +666,7 @@ def list_members(
     )
     result = []
     for m in members:
-        response = WorkspaceMemberResponse(
-            id=m.id,
-            workspace_id=m.workspace_id,
-            user_id=m.user_id,
-            role=m.role,
-            status=m.status,
-            invited_by=m.invited_by,
-            joined_at=m.joined_at,
-            created_at=m.created_at,
-            user_name=m.user.name if m.user else None,
-            user_email=m.user.email if m.user else None,
-        )
-        result.append(response)
+        result.append(_build_workspace_member_response(m))
     return result
 
 
@@ -643,13 +705,41 @@ def update_member(
             detail="Não é permitido alterar seu próprio papel/status crítico por este endpoint",
         )
 
+    target_user = target.user
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuário do membro não encontrado",
+        )
+
     next_role = member_data.role.value if member_data.role else None
     next_status = member_data.status.value if member_data.status else None
+    user_payload = member_data.model_dump(exclude_unset=True, exclude={"role", "status"})
 
     if next_role is not None:
         _ensure_target_role_assignable(actor_member, next_role)
 
-    _ensure_not_last_owner_change(
+    if target.user_id == current_user.id and user_payload.get("is_active") is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é permitido desativar a própria conta por este endpoint",
+        )
+
+    if "email" in user_payload:
+        normalized_email = user_payload["email"].strip().lower()
+        existing_user = (
+            db.query(User)
+            .filter(User.email == normalized_email, User.id != target.user_id)
+            .first()
+        )
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="E-mail já cadastrado",
+            )
+        user_payload["email"] = normalized_email
+
+    _ensure_not_last_admin_change(
         db,
         workspace_id,
         target,
@@ -657,12 +747,30 @@ def update_member(
         next_status=next_status,
     )
 
-    before = {"role": target.role, "status": target.status}
+    before = {
+        "role": target.role,
+        "status": target.status,
+        "name": target_user.name,
+        "email": target_user.email,
+        "is_active": target_user.is_active,
+        "cpf": target_user.cpf,
+        "phone_primary": target_user.phone_primary,
+        "phone_secondary": target_user.phone_secondary,
+        "address_zipcode": target_user.address_zipcode,
+        "address_street": target_user.address_street,
+        "address_number": target_user.address_number,
+        "address_complement": target_user.address_complement,
+        "address_district": target_user.address_district,
+        "address_city": target_user.address_city,
+        "address_state": target_user.address_state,
+    }
 
     if member_data.role:
         target.role = member_data.role.value
     if member_data.status:
         target.status = member_data.status.value
+    for field, value in user_payload.items():
+        setattr(target_user, field, value)
 
     log_audit_event(
         db,
@@ -674,7 +782,23 @@ def update_member(
         metadata={
             "target_user_id": target.user_id,
             "before": before,
-            "after": {"role": target.role, "status": target.status},
+            "after": {
+                "role": target.role,
+                "status": target.status,
+                "name": target_user.name,
+                "email": target_user.email,
+                "is_active": target_user.is_active,
+                "cpf": target_user.cpf,
+                "phone_primary": target_user.phone_primary,
+                "phone_secondary": target_user.phone_secondary,
+                "address_zipcode": target_user.address_zipcode,
+                "address_street": target_user.address_street,
+                "address_number": target_user.address_number,
+                "address_complement": target_user.address_complement,
+                "address_district": target_user.address_district,
+                "address_city": target_user.address_city,
+                "address_state": target_user.address_state,
+            },
             "actor_role": actor_member.role if actor_member else "super_admin",
         },
     )
@@ -682,18 +806,7 @@ def update_member(
     db.commit()
     db.refresh(target)
 
-    return WorkspaceMemberResponse(
-        id=target.id,
-        workspace_id=target.workspace_id,
-        user_id=target.user_id,
-        role=target.role,
-        status=target.status,
-        invited_by=target.invited_by,
-        joined_at=target.joined_at,
-        created_at=target.created_at,
-        user_name=target.user.name if target.user else None,
-        user_email=target.user.email if target.user else None,
-    )
+    return _build_workspace_member_response(target)
 
 
 @router.delete("/{workspace_id}/members/{user_id}")
@@ -727,7 +840,7 @@ def remove_member(
             detail="Use fluxo de saída do workspace para remover a si mesmo",
         )
 
-    _ensure_not_last_owner_change(
+    _ensure_not_last_admin_change(
         db,
         workspace_id,
         target,
@@ -765,11 +878,6 @@ def transfer_ownership(
     current_user: User = Depends(get_current_user_dep),
 ):
     actor_member = _require_workspace_admin(db, workspace_id, current_user)
-    if actor_member and actor_member.role != MemberRole.OWNER.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas o owner atual pode transferir ownership",
-        )
 
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
@@ -796,7 +904,7 @@ def transfer_ownership(
     if transfer_data.target_user_id == workspace.owner_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Usuário de destino já é owner deste workspace",
+            detail="Usuário de destino já é o responsável interno deste workspace",
         )
 
     target = (
@@ -826,7 +934,7 @@ def transfer_ownership(
         "target_previous_role": target.role,
     }
 
-    target.role = MemberRole.OWNER.value
+    target.role = MemberRole.ADMIN.value
     current_owner_member.role = transfer_data.previous_owner_role.value
     workspace.owner_id = target.user_id
 
@@ -851,18 +959,7 @@ def transfer_ownership(
     db.commit()
     db.refresh(target)
 
-    return WorkspaceMemberResponse(
-        id=target.id,
-        workspace_id=target.workspace_id,
-        user_id=target.user_id,
-        role=target.role,
-        status=target.status,
-        invited_by=target.invited_by,
-        joined_at=target.joined_at,
-        created_at=target.created_at,
-        user_name=target.user.name if target.user else None,
-        user_email=target.user.email if target.user else None,
-    )
+    return _build_workspace_member_response(target)
 
 
 @router.post("/{workspace_id}/invites", response_model=InvitationResponse)
@@ -1100,15 +1197,4 @@ def accept_invite(
     db.commit()
 
     db.refresh(target_member)
-    return WorkspaceMemberResponse(
-        id=target_member.id,
-        workspace_id=target_member.workspace_id,
-        user_id=target_member.user_id,
-        role=target_member.role,
-        status=target_member.status,
-        invited_by=target_member.invited_by,
-        joined_at=target_member.joined_at,
-        created_at=target_member.created_at,
-        user_name=target_member.user.name if target_member.user else None,
-        user_email=target_member.user.email if target_member.user else None,
-    )
+    return _build_workspace_member_response(target_member)

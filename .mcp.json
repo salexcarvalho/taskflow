@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "taskflow": {
+      "command": "python",
+      "args": ["/home/salexcarvalho/Pessoal/taskflow/backend/mcp_server.py"],
+      "env": {
+        "DATABASE_URL": "sqlite:///./taskflow.db",
+        "SECRET_KEY": "${SECRET_KEY}",
+        "TASKFLOW_MCP_TOKEN": "${TASKFLOW_MCP_TOKEN}"
+      }
+    }
+  }
+}

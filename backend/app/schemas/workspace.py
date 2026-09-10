@@ -4,10 +4,10 @@ from datetime import datetime
 from typing import Optional, Literal
 import re
 
+from app.schemas.auth import _normalize_cpf
+
 
 class WorkspaceRole(str, Enum):
-    super_admin = "super_admin"
-    owner = "owner"
     admin = "admin"
     manager = "manager"
     member = "member"
@@ -119,7 +119,12 @@ class WorkspaceUpdate(BaseModel):
     address_city: Optional[str] = None
     address_state: Optional[str] = None
     branding_logo_url: Optional[str] = None
+    branding_logo_light_url: Optional[str] = None
+    branding_logo_dark_url: Optional[str] = None
+    branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
+    branding_system_name: Optional[str] = None
+    branding_system_version: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
 
@@ -163,6 +168,21 @@ class WorkspaceMemberResponse(BaseModel):
 
     user_name: Optional[str] = None
     user_email: Optional[str] = None
+    avatar_url: Optional[str] = None
+    user_is_active: Optional[bool] = None
+    two_factor_enabled: Optional[bool] = None
+    cpf: Optional[str] = None
+    phone_primary: Optional[str] = None
+    phone_secondary: Optional[str] = None
+    address_zipcode: Optional[str] = None
+    address_street: Optional[str] = None
+    address_number: Optional[str] = None
+    address_complement: Optional[str] = None
+    address_district: Optional[str] = None
+    address_city: Optional[str] = None
+    address_state: Optional[str] = None
+    user_created_at: Optional[datetime] = None
+    user_updated_at: Optional[datetime] = None
 
 
 class WorkspaceResponse(BaseModel):
@@ -215,6 +235,46 @@ class InvitationAcceptRequest(BaseModel):
 class MemberUpdateRequest(BaseModel):
     role: Optional[WorkspaceRole] = None
     status: Optional[WorkspaceMemberStatus] = None
+    name: Optional[str] = Field(None, min_length=2, max_length=255)
+    email: Optional[EmailStr] = None
+    is_active: Optional[bool] = None
+    cpf: Optional[str] = None
+    phone_primary: Optional[str] = None
+    phone_secondary: Optional[str] = None
+    address_zipcode: Optional[str] = None
+    address_street: Optional[str] = Field(None, max_length=255)
+    address_number: Optional[str] = Field(None, max_length=20)
+    address_complement: Optional[str] = Field(None, max_length=100)
+    address_district: Optional[str] = Field(None, max_length=100)
+    address_city: Optional[str] = Field(None, max_length=100)
+    address_state: Optional[str] = None
+
+    @field_validator("cpf")
+    @classmethod
+    def validate_cpf(cls, v):
+        return _normalize_cpf(v)
+
+    @field_validator("phone_primary")
+    @classmethod
+    def validate_phone_primary(cls, v):
+        return _normalize_phone(v)
+
+    @field_validator("phone_secondary")
+    @classmethod
+    def validate_phone_secondary(cls, v):
+        return _normalize_phone(v)
+
+    @field_validator("address_zipcode")
+    @classmethod
+    def validate_zipcode(cls, v):
+        return _normalize_zipcode(v)
+
+    @field_validator("address_state")
+    @classmethod
+    def validate_state(cls, v):
+        if v and len(v) != 2:
+            raise ValueError("Estado deve ter 2 caracteres (sigla)")
+        return v.upper() if v else v
 
 
 class PreviousOwnerRole(str, Enum):
@@ -232,7 +292,12 @@ class WorkspaceSettingsResponse(BaseModel):
     workspace_id: int
     name: str
     branding_logo_url: Optional[str] = None
+    branding_logo_light_url: Optional[str] = None
+    branding_logo_dark_url: Optional[str] = None
+    branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
+    branding_system_name: Optional[str] = None
+    branding_system_version: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
     security_preferences: Optional[str] = None
@@ -241,10 +306,26 @@ class WorkspaceSettingsResponse(BaseModel):
 class WorkspaceSettingsUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     branding_logo_url: Optional[str] = None
+    branding_logo_light_url: Optional[str] = None
+    branding_logo_dark_url: Optional[str] = None
+    branding_icon_url: Optional[str] = None
     branding_primary_color: Optional[str] = None
+    branding_system_name: Optional[str] = None
+    branding_system_version: Optional[str] = None
     theme_preference: Optional[str] = None
     focus_timer_preferences: Optional[str] = None
     security_preferences: Optional[str] = None
+
+
+class PublicBrandingResponse(BaseModel):
+    system_name: Optional[str] = None
+    fallback_name: str = "Sistema"
+    logo_url: Optional[str] = None
+    logo_light_url: Optional[str] = None
+    logo_dark_url: Optional[str] = None
+    favicon_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    system_version: Optional[str] = None
 
 
 class WorkspaceFavoriteCreate(BaseModel):

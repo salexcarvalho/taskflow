@@ -49,7 +49,7 @@ class WorkspacePlan(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     workspace_id = Column(
-        Integer, ForeignKey("workspaces.id"), unique=True, nullable=False
+        Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     plan_code = Column(String(20), default=PlanCode.FREE.value)
     status = Column(String(20), default=SubscriptionStatus.ACTIVE.value)
@@ -88,7 +88,7 @@ class BillingEvent(Base):
     __tablename__ = "billing_events"
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     event_type = Column(String(50), nullable=False)
     amount_usd = Column(Float)
     status = Column(String(20), default="pending")
@@ -104,7 +104,7 @@ class SubscriptionLimit(Base):
     __tablename__ = "subscription_limits"
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     resource_type = Column(String(50), nullable=False)
     current_value = Column(Integer, default=0)
     limit_value = Column(Integer)

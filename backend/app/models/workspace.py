@@ -63,7 +63,12 @@ class Workspace(Base):
     address_city = Column(String(100), nullable=True)
     address_state = Column(String(2), nullable=True)
     branding_logo_url = Column(Text, nullable=True)
+    branding_logo_light_url = Column(Text, nullable=True)
+    branding_logo_dark_url = Column(Text, nullable=True)
+    branding_icon_url = Column(Text, nullable=True)
     branding_primary_color = Column(String(20), nullable=True)
+    branding_system_name = Column(String(255), nullable=True)
+    branding_system_version = Column(String(80), nullable=True)
     theme_preference = Column(String(20), nullable=True)
     focus_timer_preferences = Column(Text, nullable=True)
     security_preferences = Column(Text, nullable=True)
@@ -90,6 +95,48 @@ class Workspace(Base):
     )
     favorites = relationship(
         "WorkspaceFavorite", back_populates="workspace", cascade="all, delete-orphan"
+    )
+    focus_sessions = relationship(
+        "FocusSession", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    audit_logs = relationship(
+        "AuditLog", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    notifications = relationship(
+        "Notification", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    notification_preferences = relationship(
+        "NotificationPreference", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    notification_outbox_entries = relationship(
+        "NotificationOutbox", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_usage_logs = relationship(
+        "AIUsageLog", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_insights = relationship(
+        "AIInsight", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_budget = relationship(
+        "WorkspaceAIBudget", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_usage_daily = relationship(
+        "WorkspaceAIUsageDaily", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_requests = relationship(
+        "AIRequest", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    ai_responses = relationship(
+        "AIResponse", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    plan_subscription = relationship(
+        "WorkspacePlan", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    billing_events = relationship(
+        "BillingEvent", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
+    )
+    subscription_limits = relationship(
+        "SubscriptionLimit", cascade="all, delete-orphan", passive_deletes=True, overlaps="workspace"
     )
 
 

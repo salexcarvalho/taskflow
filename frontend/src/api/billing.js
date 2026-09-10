@@ -32,13 +32,13 @@ export const syncSubscription = async (workspaceId) => {
   return response.data
 }
 
-export const getSubscribers = async () => {
-  const response = await api.get('/billing/subscribers')
+export const getSubscribers = async ({ page = 1, limit = 20 } = {}) => {
+  const response = await api.get('/billing/subscribers', { params: { page, limit } })
   return response.data
 }
 
-export const getDisputes = async () => {
-  const response = await api.get('/billing/disputes')
+export const getDisputes = async ({ page = 1, limit = 20 } = {}) => {
+  const response = await api.get('/billing/disputes', { params: { page, limit } })
   return response.data
 }
 

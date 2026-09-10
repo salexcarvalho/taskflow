@@ -1,104 +1,261 @@
-# ============================================================================
-# Docker Compose - PRODUÇÃO (Orquestração completa)
-# ============================================================================
-# Para rodar em produção com todos os serviços:
-#   docker-compose -f docker-compose.prod.yml up -d
+# =============================================================================
+# TaskFlow / planivus — ambiente PRODUCAO (publicado no Dokploy)
+# =============================================================================
+# Branch: main           App Dokploy: planivus-prod
+# Orquestrador: Dokploy (Docker Swarm + Traefik embutido)
+# Build: o Dokploy clona este repositorio e builda as imagens na VPS.
+#        Nao ha registry (sem GHCR, sem Docker Hub).
 #
-# Documentação de variáveis de ambiente:
-#   Crie um arquivo .env na raiz do projeto com as variáveis necessárias
+# EXPOSICAO EXTERNA
+#   Nao existe `ports:` neste arquivo. O trafego externo entra exclusivamente
+#   pela rede `dokploy-network` + aba Domains da UI do Dokploy, que gera as
+#   labels Traefik automaticamente. NAO adicione labels traefik.* aqui.
 #
-# ============================================================================
+#   Domains a cadastrar (host -> servico:porta):
+#     api.planivus.com.br  -> backend:8000   HTTPS/Let's Encrypt ON
+#     planivus.com.br  -> frontend:80    HTTPS/Let's Encrypt ON
+#   Producao usa o dominio definitivo, nao o padrao <servico>-<projeto>-<amb>.
+#   Os aliases de rede (api-planivus-prod / web-planivus-prod) continuam sendo
+#   o hostname interno que voce informa no campo Service da aba Domains.
+#
+# PERSISTENCIA (bind mount sob DATA_DIR, para o backup do host alcancar)
+#   persistente : ${DATA_DIR}/postgres  ${DATA_DIR}/minio  ${DATA_DIR}/uploads
+#   descartavel : frontend (bundle na imagem), migrate (one-shot), mcp (stateless)
+#
+# SEGREDOS
+#   Este arquivo so referencia variaveis. Os valores vivem nas Environment
+#   Variables do app no Dokploy. Cada ambiente tem segredos proprios e
+#   distintos — nunca reaproveite valor de .env.dev.example.
+# =============================================================================
 
-
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
-  # ==================== DATABASE ====================
+  # ==================== POSTGRES (somente rede interna) ====================
   postgres:
     image: postgres:16-alpine
-    container_name: taskflow-postgres-prod
+    restart: unless-stopped
+    logging: *default-logging
     environment:
-      - POSTGRES_DB=${DB_NAME:-taskflow}
-      - POSTGRES_USER=${DB_USER:-taskflow}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-changeMe123!}
+      POSTGRES_DB: ${DB_NAME:-planivus_prod}
+      POSTGRES_USER: ${DB_USER:-planivus}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD obrigatório}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    volumes:
+      - ${DATA_DIR:-/data/planivus/prod}/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskflow} -d ${DB_NAME:-taskflow}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-planivus} -d ${DB_NAME:-planivus_prod}"]
       interval: 10s
       timeout: 5s
       retries: 5
-    volumes:
-      - pgdata_prod:/var/lib/postgresql/data
+      start_period: 20s
+    mem_limit: 2g
+    mem_reservation: 1g
     networks:
-      - taskflow-prod
-    restart: always
-    # Não exponha a porta em produção (use acesso interno)
-    # ports:
-    #   - "5432:5432"
+      - internal
 
-  # ==================== BACKEND ====================
-  backend:
+  # ==================== MINIO (somente rede interna) ====================
+  # STORAGE_PROVIDER=local nos ambientes publicados: os avatares sao servidos
+  # pelo backend em /api/v1/uploads. O MinIO sobe para paridade com o dev local
+  # e fica pronto para uso futuro, sem ser alcancavel pelo Traefik.
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-04-22T22-12-26Z}
+    restart: unless-stopped
+    logging: *default-logging
+    command: server /data --address ":9009" --console-address ":9010"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER obrigatório}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD obrigatório}
+    volumes:
+      - ${DATA_DIR:-/data/planivus/prod}/minio:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9009/minio/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 1g
+    mem_reservation: 512m
+    networks:
+      - internal
+
+  # ==================== MIGRATE (one-shot, roda antes da app) ====================
+  migrate:
     build:
       context: ./backend
-      dockerfile: Dockerfile
-    container_name: taskflow-backend-prod
+      dockerfile: Dockerfile.prod
+    restart: "no"
+    logging: *default-logging
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-planivus}:${DB_PASSWORD:?DB_PASSWORD obrigatório}@postgres:5432/${DB_NAME:-planivus_prod}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY obrigatório}
+      APP_ENV: production
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
-    environment:
-      - DATABASE_URL=postgresql+psycopg://${DB_USER:-taskflow}:${DB_PASSWORD:-changeMe123!}@postgres:5432/${DB_NAME:-taskflow}
-      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
-      - ALGORITHM=HS256
-      - ACCESS_TOKEN_EXPIRE_MINUTES=480
-      - REFRESH_TOKEN_EXPIRE_DAYS=7
-      - DEBUG=False
-      - ENVIRONMENT=production
+    mem_limit: 768m
+    mem_reservation: 256m
     networks:
-      - taskflow-prod
-    restart: always
-    # Não exponha a porta diretamente (acesso via reverse proxy)
-    # ports:
-    #   - "8000:8000"
+      - internal
 
-  # ==================== FRONTEND ====================
+  # ==================== BACKEND (exposto ao Traefik) ====================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "1"
+      - --log-level
+      - ${LOG_LEVEL:-warning}
+    environment:
+      # --- Banco ---
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-planivus}:${DB_PASSWORD:?DB_PASSWORD obrigatório}@postgres:5432/${DB_NAME:-planivus_prod}
+      # --- Identidade do ambiente ---
+      APP_ENV: production
+      APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL obrigatório}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:?BACKEND_CORS_ORIGINS obrigatório}
+      BACKEND_CORS_ALLOW_REGEX: ""
+      # --- Auth ---
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY obrigatório}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      # --- Guardas de bootstrap: a app nunca cria schema nem admin ---
+      AUTO_INIT_DB: "false"
+      ENABLE_DEFAULT_ADMIN_SEED: "false"
+      ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS: "false"
+      MCP_ALLOW_QUERY_TOKEN: "false"
+      # --- Storage ---
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      UPLOADS_DIR: /app/uploads
+      # Vazio desabilita POST /api/v1/test-runs/import. Para usar, monte o
+      # diretorio de cenarios no container e aponte esta variavel para ele.
+      TEST_SCENARIOS_ROOT: ${TEST_SCENARIOS_ROOT:-}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9009}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER obrigatório}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD obrigatório}
+      MINIO_BUCKET: ${MINIO_BUCKET:-taskflow-avatars}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
+      # --- Billing ---
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_PRICE_ID: ${STRIPE_PRICE_ID:-}
+      STRIPE_ALLOW_INSECURE_WEBHOOKS: "false"
+      # --- Email ---
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
+      # --- Outbox de notificacoes ---
+      NOTIFICATION_OUTBOX_WORKER_ENABLED: ${NOTIFICATION_OUTBOX_WORKER_ENABLED:-true}
+      NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS: ${NOTIFICATION_OUTBOX_WORKER_INTERVAL_SECONDS:-30}
+      NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE: ${NOTIFICATION_OUTBOX_WORKER_BATCH_SIZE:-50}
+      # --- IA ---
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_DEFAULT_MODEL: ${OPENROUTER_DEFAULT_MODEL:-google/gemini-2.0-flash-exp-1219}
+    volumes:
+      - ${DATA_DIR:-/data/planivus/prod}/uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 1536m
+    mem_reservation: 768m
+    networks:
+      internal:
+      dokploy-network:
+        aliases:
+          - api-planivus-prod
+
+  # ==================== FRONTEND (exposto ao Traefik) ====================
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        - VITE_API_URL=${VITE_API_URL:-https://api.taskflow.com}
-    container_name: taskflow-frontend-prod
-    depends_on:
-      - backend
-    environment:
-      - NODE_ENV=production
-    ports:
-      - "${FRONTEND_PORT:-80}:80"
+        VITE_API_URL: ${VITE_API_URL:?VITE_API_URL obrigatório}
+        VITE_APP_VERSION: ${VITE_APP_VERSION:-prod}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
+        VITE_SALES_EMAIL: ${VITE_SALES_EMAIL:-}
+        VITE_CLARITY_PROJECT_ID: ${VITE_CLARITY_PROJECT_ID:-}
+        VITE_GA_MEASUREMENT_ID: ${VITE_GA_MEASUREMENT_ID:-}
+    restart: unless-stopped
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 256m
+    mem_reservation: 128m
     networks:
-      - taskflow-prod
-    restart: always
+      internal:
+      dokploy-network:
+        aliases:
+          - web-planivus-prod
 
-  # ==================== REVERSE PROXY (Opcional) ====================
-  # Descomente para usar um reverse proxy centralizado
-  # nginx-proxy:
-  #   image: nginx:1.27-alpine
-  #   container_name: taskflow-nginx-proxy
-  #   ports:
-  #     - "80:80"
-  #     - "443:443"
-  #   volumes:
-  #     - ./nginx/proxy.conf:/etc/nginx/conf.d/default.conf
-  #     - ./nginx/ssl:/etc/nginx/ssl
-  #   depends_on:
-  #     - frontend
-  #     - backend
-  #   networks:
-  #     - taskflow-prod
-  #   restart: always
-
-volumes:
-  pgdata_prod:
-    driver: local
+  # ==================== MCP (somente rede interna) ====================
+  # Transporte stdio (backend/mcp_server.py le stdin). Como servico de longa
+  # duracao ele fica ocioso bloqueado em stdin; o uso real e sob demanda:
+  #   docker compose -f docker-compose.prod.yml run --rm mcp
+  mcp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["python", "mcp_server.py"]
+    stdin_open: true
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER:-planivus}:${DB_PASSWORD:?DB_PASSWORD obrigatório}@postgres:5432/${DB_NAME:-planivus_prod}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY obrigatório}
+      APP_ENV: production
+      MCP_ALLOW_QUERY_TOKEN: "false"
+      TASKFLOW_MCP_TOKEN: ${TASKFLOW_MCP_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 256m
+    mem_reservation: 128m
+    networks:
+      - internal
 
 networks:
-  taskflow-prod:
+  # Rede interna do projeto: trafego entre servicos. Banco, cache e MinIO
+  # ficam SOMENTE aqui.
+  internal:
     driver: bridge
+
+  # Rede do Traefik do Dokploy. Criada fora deste compose:
+  #   docker network create --driver overlay --attachable dokploy-network
+  dokploy-network:
+    external: true

@@ -10,6 +10,11 @@ export const getWorkspace = async (workspaceId) => {
   return response.data
 }
 
+export const getPublicBranding = async () => {
+  const response = await api.get('/workspaces/public/brand')
+  return response.data
+}
+
 export const updateWorkspace = async (workspaceId, payload) => {
   const response = await api.patch(`/workspaces/${workspaceId}`, payload)
   return response.data

@@ -110,7 +110,7 @@ def ensure_default_admin(db: Session) -> SeedAdminResult:
         membership = WorkspaceMember(
             workspace_id=workspace.id,
             user_id=admin_user.id,
-            role=MemberRole.OWNER.value,
+            role=MemberRole.ADMIN.value,
             status=MemberStatus.ACTIVE.value,
             invited_by=admin_user.id,
         )

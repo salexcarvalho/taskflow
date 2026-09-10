@@ -20,9 +20,9 @@ class FocusSession(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
-    workspace_id = Column(Integer, ForeignKey("workspaces.id"), nullable=False)
+    workspace_id = Column(Integer, ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False)
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
     status = Column(String(20), default=FocusSessionStatus.RUNNING.value)
     started_at = Column(DateTime, server_default=func.now())
     paused_at = Column(DateTime)

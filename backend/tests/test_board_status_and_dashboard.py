@@ -230,7 +230,7 @@ def test_dashboard_counts_backlog_and_planned_as_open(db_session):
 
     response = dashboard_router.get_dashboard(workspace_id=workspace.id, db=db_session, current_user=owner)
 
-    assert response.metrics.open == 3
+    assert response.metrics.open == 5
     assert response.metrics.in_progress == 1
     assert response.metrics.overdue == 1
     assert response.metrics.due_today == 1

@@ -34,10 +34,23 @@ echo "--- Docker containers ---"
 COMPOSE_FILE="docker-compose.yml"
 [[ "$ENV" == "stg" ]] && COMPOSE_FILE="docker-compose.stg.yml"
 [[ "$ENV" == "prod" ]] && COMPOSE_FILE="docker-compose.prod.yml"
+ENV_FILE=""
+[[ "$ENV" == "stg" && -f ".env.staging" ]] && ENV_FILE="--env-file .env.staging"
+[[ "$ENV" == "prod" && -f ".env.production" ]] && ENV_FILE="--env-file .env.production"
+if [[ -n "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "${ENV_FILE#--env-file }"
+  set +a
+fi
+COMPOSE=(docker compose)
+if [[ -n "$ENV_FILE" ]]; then
+  COMPOSE=(docker compose $ENV_FILE)
+fi
 
-if docker compose -f "$COMPOSE_FILE" ps --status running | grep -q "taskflow"; then
+if "${COMPOSE[@]}" -f "$COMPOSE_FILE" ps --status running | grep -q "taskflow"; then
   ok "Containers rodando"
-  docker compose -f "$COMPOSE_FILE" ps --format "table {{.Name}}\t{{.Status}}"
+  "${COMPOSE[@]}" -f "$COMPOSE_FILE" ps --format "table {{.Name}}\t{{.Status}}"
 else
   warn "Nenhum container TaskFlow encontrado"
 fi
@@ -50,7 +63,9 @@ check_http "Frontend"        "http://localhost:${FRONTEND_PORT}"
 
 echo
 echo "--- Banco de dados ---"
-if docker compose -f "$COMPOSE_FILE" exec -T db pg_isready -U taskflow -d taskflow > /dev/null 2>&1; then
+DB_USER="${DB_USER:-taskflow}"
+DB_NAME="${DB_NAME:-taskflow}"
+if "${COMPOSE[@]}" -f "$COMPOSE_FILE" exec -T postgres pg_isready -U "$DB_USER" -d "$DB_NAME" > /dev/null 2>&1; then
   ok "PostgreSQL pronto"
 else
   fail "PostgreSQL não responde"
@@ -59,7 +74,7 @@ fi
 
 echo
 echo "--- Redis ---"
-if docker compose -f "$COMPOSE_FILE" exec -T redis redis-cli ping > /dev/null 2>&1; then
+if "${COMPOSE[@]}" -f "$COMPOSE_FILE" exec -T redis redis-cli ping > /dev/null 2>&1; then
   ok "Redis pronto"
 else
   warn "Redis não encontrado (opcional)"

@@ -1,14 +1,18 @@
 from datetime import datetime
 from typing import Optional, List
 import unicodedata
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.models.plan import Plan
 from app.models.task import Task, TaskHistory
 from app.models.board import BoardColumn
+from app.models.workspace import MemberStatus, WorkspaceMember
 from app.schemas.task import TaskCreate, TaskStatus, TaskUpdate, TaskMove
 
 
 ACTIVE_OPEN_STATUSES = {"backlog", "planned", "open"}
+ACTIVE_TASK_STATUSES = {"backlog", "planned", "open", "in_progress", "review", "blocked"}
 CANCELED_STATUSES = {"canceled", "cancelled"}
 VALID_TASK_STATUSES = {status.value for status in TaskStatus}
 
@@ -129,6 +133,96 @@ def _enum_value(value):
     if hasattr(value, "value"):
         return value.value
     return value
+
+
+def validate_task_references(
+    db: Session,
+    *,
+    workspace_id: int,
+    board_id: int,
+    task_data: TaskCreate | TaskUpdate,
+    task_id: int | None = None,
+) -> None:
+    """Keep every task relation inside the active workspace boundary."""
+    provided_fields = task_data.model_fields_set
+
+    if "column_id" in provided_fields and task_data.column_id is not None:
+        column = (
+            db.query(BoardColumn)
+            .filter(
+                BoardColumn.id == task_data.column_id,
+                BoardColumn.board_id == board_id,
+            )
+            .first()
+        )
+        if not column:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A coluna não pertence ao board informado",
+            )
+
+    if "project_id" in provided_fields and task_data.project_id is not None:
+        project = (
+            db.query(Plan)
+            .filter(
+                Plan.id == task_data.project_id,
+                Plan.workspace_id == workspace_id,
+            )
+            .first()
+        )
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Projeto não encontrado neste workspace",
+            )
+
+    if "parent_task_id" in provided_fields and task_data.parent_task_id is not None:
+        if task_id is not None and task_data.parent_task_id == task_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uma tarefa não pode ser pai dela mesma",
+            )
+        parent_task = (
+            db.query(Task)
+            .filter(
+                Task.id == task_data.parent_task_id,
+                Task.workspace_id == workspace_id,
+                Task.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if not parent_task:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tarefa pai não encontrada neste workspace",
+            )
+
+    referenced_user_ids: set[int] = set()
+    if "assignee_id" in provided_fields and task_data.assignee_id is not None:
+        referenced_user_ids.add(task_data.assignee_id)
+    if "watcher_user_ids" in provided_fields and task_data.watcher_user_ids:
+        referenced_user_ids.update(task_data.watcher_user_ids)
+
+    if not referenced_user_ids:
+        return
+
+    active_member_ids = {
+        user_id
+        for (user_id,) in (
+            db.query(WorkspaceMember.user_id)
+            .filter(
+                WorkspaceMember.workspace_id == workspace_id,
+                WorkspaceMember.user_id.in_(referenced_user_ids),
+                WorkspaceMember.status == MemberStatus.ACTIVE.value,
+            )
+            .all()
+        )
+    }
+    if active_member_ids != referenced_user_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Responsáveis e observadores devem ser membros ativos deste workspace",
+        )
 
 
 def create_task(

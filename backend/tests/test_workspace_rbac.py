@@ -41,7 +41,7 @@ def create_workspace(db_session, owner: User) -> Workspace:
     owner_member = WorkspaceMember(
         workspace_id=workspace.id,
         user_id=owner.id,
-        role=MemberRole.OWNER.value,
+        role=MemberRole.ADMIN.value,
         status=MemberStatus.ACTIVE.value,
         invited_by=owner.id,
     )
@@ -191,7 +191,7 @@ def test_admin_can_cross_workspace_when_preview_flag_enabled(db_session):
         settings.ALLOW_ADMIN_GLOBAL_WORKSPACE_ACCESS = original
 
 
-def test_admin_cannot_update_owner_permissions(db_session):
+def test_owner_role_is_not_a_valid_workspace_permission_role(db_session):
     owner = create_user(db_session, "Owner", "owner-rbac8@test.com", "password123")
     admin_user = create_user(db_session, "Admin", "admin-rbac8@test.com", "password123")
     workspace = create_workspace(db_session, owner)
@@ -210,11 +210,10 @@ def test_admin_cannot_update_owner_permissions(db_session):
             admin_user,
         )
 
-    assert exc.value.status_code == 403
-    assert "Proprietário" in exc.value.detail
+    assert exc.value.status_code == 400
 
 
-def test_owner_can_create_and_rename_custom_role(db_session):
+def test_admin_can_create_and_rename_custom_role(db_session):
     owner = create_user(db_session, "Owner", "owner-rbac9@test.com", "password123")
     workspace = create_workspace(db_session, owner)
 
@@ -246,3 +245,23 @@ def test_owner_can_create_and_rename_custom_role(db_session):
     updated_matrix = rbac_router.get_matrix(workspace.id, db_session, owner)
     assert updated_matrix.role_labels["observador_plus"] == "Observador Estratégico"
 
+
+def test_update_matrix_rejects_removing_last_manager_of_workspace_members(db_session):
+    owner = create_user(db_session, "Owner", "owner-rbac10@test.com", "password123")
+    workspace = create_workspace(db_session, owner)
+
+    with pytest.raises(HTTPException) as exc:
+        rbac_router.update_matrix(
+            RBACMatrixUpdateRequest(
+                role="admin",
+                resource="workspace_members",
+                action="manage",
+                allowed=False,
+            ),
+            workspace.id,
+            db_session,
+            owner,
+        )
+
+    assert exc.value.status_code == 400
+    assert "workspace_members" in exc.value.detail

@@ -15,6 +15,7 @@ eggs/
 .eggs/
 lib/
 lib64/
+!app/lib/
 parts/
 sdist/
 var/
@@ -43,6 +44,9 @@ env/
 .coverage
 htmlcov/
 .tox/
+coverage.xml
+.ruff_cache/
+.mypy_cache/
 
 # Database
 *.db
@@ -67,3 +71,5 @@ logs/
 .DS_Store
 *.bak
 *.tmp
+uploads/
+data/

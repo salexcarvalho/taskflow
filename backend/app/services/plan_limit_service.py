@@ -5,10 +5,13 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.ai import WorkspaceAIUsageDaily
-from app.models.billing import WorkspacePlan
+from app.models.billing import SubscriptionLimit, WorkspacePlan
 from app.models.focus import FocusSession
 from app.models.task import Task
 from app.models.workspace import MemberStatus, WorkspaceInvitation, WorkspaceMember
+
+BLOCKING_SUBSCRIPTION_STATUSES = {"past_due", "unpaid", "cancelled", "canceled", "incomplete_expired"}
+
 
 PLAN_LIMITS = {
     "free": {
@@ -32,6 +35,14 @@ PLAN_LIMITS = {
         "focus_sessions_per_day": 500,
         "ai_requests_per_day": 1000,
     },
+    # 0 means "no limit enforced" (see enforce_limit_or_raise / get_limit_value below).
+    "enterprise": {
+        "members": 0,
+        "workspaces": 0,
+        "tasks": 0,
+        "focus_sessions_per_day": 0,
+        "ai_requests_per_day": 0,
+    },
 }
 
 
@@ -46,6 +57,8 @@ def get_plan_code(db: Session, workspace_id: int) -> str:
         .first()
     )
     if not subscription:
+        return "free"
+    if subscription.status not in {"active", "trialing"} or subscription.is_blocked:
         return "free"
     return subscription.plan_code or "free"
 
@@ -111,6 +124,46 @@ def get_current_usage(db: Session, workspace_id: int, resource_type: str) -> int
     return 0
 
 
+def require_active_subscription(
+    db: Session,
+    *,
+    workspace_id: int,
+) -> None:
+    """Bloqueia criacao de recursos quando a assinatura esta em mora.
+
+    Politica (gate suave): retorna HTTP 402 quando o `WorkspacePlan`
+    do workspace tem `is_blocked=1` ou `status` em `BLOCKING_SUBSCRIPTION_STATUSES`.
+    Workspaces sem assinatura (free puro) e workspaces com status `active`/`trialing`
+    passam livremente. Read e operacoes destrutivas (update/delete) nao sao
+    bloqueadas por esta funcao — apenas criacao de novos recursos pagos.
+
+    Aplicacao: chamada explicitamente nos handlers POST das rotas tenantizadas
+    (boards, tasks, plans, projects, clients, focus, ai). Rotas de billing
+    nunca chamam esta funcao (usuario precisa conseguir pagar para destravar).
+    """
+    subscription = (
+        db.query(WorkspacePlan)
+        .filter(WorkspacePlan.workspace_id == workspace_id)
+        .first()
+    )
+    if not subscription:
+        return
+
+    is_blocked = bool(subscription.is_blocked)
+    normalized_status = str(subscription.status or "").lower()
+    if not is_blocked and normalized_status not in BLOCKING_SUBSCRIPTION_STATUSES:
+        return
+
+    reason = subscription.blocked_reason or normalized_status or "subscription_blocked"
+    raise HTTPException(
+        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+        detail=(
+            "Assinatura do workspace bloqueada para novas operacoes. "
+            f"Motivo: {reason}. Regularize o pagamento em /settings/billing."
+        ),
+    )
+
+
 def enforce_limit_or_raise(
     db: Session,
     *,
@@ -128,3 +181,34 @@ def enforce_limit_or_raise(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail=detail,
         )
+
+
+def sync_subscription_limit(
+    db: Session,
+    *,
+    workspace_id: int,
+    resource_type: str,
+) -> SubscriptionLimit:
+    current_value = get_current_usage(db, workspace_id, resource_type)
+    limit_value = get_limit_value(db, workspace_id, resource_type)
+    row = (
+        db.query(SubscriptionLimit)
+        .filter(
+            SubscriptionLimit.workspace_id == workspace_id,
+            SubscriptionLimit.resource_type == resource_type,
+        )
+        .first()
+    )
+    if not row:
+        row = SubscriptionLimit(
+            workspace_id=workspace_id,
+            resource_type=resource_type,
+        )
+        db.add(row)
+
+    row.current_value = current_value
+    row.limit_value = limit_value
+    if resource_type.endswith("_per_day"):
+        row.reset_at = datetime.now(UTC).replace(hour=23, minute=59, second=59, microsecond=0)
+    db.flush()
+    return row

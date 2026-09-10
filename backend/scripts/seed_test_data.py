@@ -6,6 +6,8 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from sqlalchemy.orm import Session
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -92,9 +94,7 @@ TASK_TITLE_LANDING = "Publicar landing do portal"
 AI_MODEL = "google/gemini-2.0-flash-exp-1219"
 
 
-def seed(password: str, reset: bool) -> None:
-    init_db()
-    db = SessionLocal()
+def seed_mock_data(db: Session, *, password: str, reset: bool) -> dict[str, object]:
     try:
         if reset:
             reset_result = reset_seed_data(
@@ -895,22 +895,44 @@ def seed(password: str, reset: bool) -> None:
             message="A tarefa 'Desbloquear webhook de cobrança' segue bloqueada e precisa de decisão do owner.",
             notification_type="warning",
         )
+        ensure_notification(
+            db,
+            workspace_id=acme.id,
+            user_id=owner.id,
+            title="Fatura processada no ambiente de teste",
+            message="O evento invoice.paid seedado está disponível para validação da auditoria de billing.",
+            notification_type="info",
+        )
 
         db.commit()
-
-        print(
-            "[seed] cenário mockado aplicado com sucesso "
-            f"(workspace admin: {workspace_admin.email}, tarefas: {len(tasks_by_title)})"
-        )
-        print("[seed] workspaces: acme-workspace, ops-workspace")
-        print("[seed] usuarios:")
-        for email in SEED_USER_EMAILS:
-            print(f"  - {email}")
-        print(f"[seed] senha padrao: {password}")
-        print(f"[seed] DATABASE_URL atual: {os.getenv('DATABASE_URL', '(nao definido)')}")
+        return {
+            "workspace_admin_email": workspace_admin.email,
+            "task_count": len(tasks_by_title),
+            "workspace_slugs": SEED_WORKSPACE_SLUGS,
+            "user_emails": SEED_USER_EMAILS,
+            "default_password": password,
+            "reset_requested": reset,
+        }
     except Exception:
         db.rollback()
         raise
+
+
+def seed(password: str, reset: bool) -> None:
+    init_db()
+    db = SessionLocal()
+    try:
+        seed_result = seed_mock_data(db, password=password, reset=reset)
+        print(
+            "[seed] cenário mockado aplicado com sucesso "
+            f"(workspace admin: {seed_result['workspace_admin_email']}, tarefas: {seed_result['task_count']})"
+        )
+        print(f"[seed] workspaces: {', '.join(seed_result['workspace_slugs'])}")
+        print("[seed] usuarios:")
+        for email in seed_result["user_emails"]:
+            print(f"  - {email}")
+        print(f"[seed] senha padrao: {seed_result['default_password']}")
+        print(f"[seed] DATABASE_URL atual: {os.getenv('DATABASE_URL', '(nao definido)')}")
     finally:
         db.close()
 

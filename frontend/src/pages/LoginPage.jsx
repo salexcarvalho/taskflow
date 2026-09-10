@@ -23,11 +23,13 @@ function EyeIcon({ open }) {
 const loginSchema = z.object({
   email: z.string().email('E-mail inválido'),
   password: z.string().min(8, 'Senha deve ter pelo menos 8 caracteres'),
+  otpCode: z.string().optional(),
 })
 
 export default function LoginPage() {
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [requires2fa, setRequires2fa] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
 
@@ -37,13 +39,18 @@ export default function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: '', password: '', otpCode: '' },
   })
 
   const onSubmit = async (data) => {
     try {
       setError('')
-      const result = await login(data.email, data.password)
+      const result = await login(data.email, data.password, data.otpCode)
+      if (result?.requires_2fa) {
+        setRequires2fa(true)
+        setError('')
+        return
+      }
       if (result?.user?.bootstrap?.should_complete_onboarding) {
         navigate('/onboarding/plans?new=1&source=bootstrap')
         return
@@ -56,10 +63,10 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      eyebrow="Acesso seguro"
-      title="Entrar no TaskFlow"
+      eyebrow="Acesse sua conta"
+      title="Bem-vindo de volta"
       titleClassName="text-slate-700"
-      description="Acesse seu workspace e retome o fluxo com contexto, sem precisar recomeçar sua organização."
+      description="Entre no seu workspace e continue de onde parou — sem perder contexto."
       quote="Menos troca de contexto, mais entregas. Entre e continue de onde parou."
       quoteAuthor="Produtividade orientada por foco"
       maxWidth="max-w-md"
@@ -89,6 +96,7 @@ export default function LoginPage() {
               spellCheck={false}
               placeholder="name@company.com"
               className="input pl-11"
+              style={{ paddingLeft: '2.2rem' }}
               {...register('email')}
             />
           </div>
@@ -116,6 +124,7 @@ export default function LoginPage() {
               autoComplete="current-password"
               placeholder="••••••••"
               className="input pl-11 pr-11"
+              style={{ paddingLeft: '2.2rem' }}
               {...register('password')}
             />
             <button
@@ -129,6 +138,23 @@ export default function LoginPage() {
           </div>
           {errors.password ? <p className="text-sm text-rose-600">{errors.password.message}</p> : null}
         </div>
+
+        {requires2fa ? (
+          <div className="space-y-1.5">
+            <label htmlFor="login-otp" className="block text-xs font-bold uppercase tracking-[0.14em] text-[color:var(--text-secondary)]">
+              Código 2FA
+            </label>
+            <input
+              id="login-otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              className="input"
+              style={{ paddingLeft: '2.2rem' }}
+              {...register('otpCode')}
+            />
+          </div>
+        ) : null}
 
         <button
           type="submit"

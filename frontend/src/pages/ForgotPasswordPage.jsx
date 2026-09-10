@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import AuthShell from '../components/auth/AuthShell'
+import * as authApi from '../api/auth'
 
 export default function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState('')
+  const [submitError, setSubmitError] = useState('')
   const {
     register,
     handleSubmit,
@@ -14,7 +16,13 @@ export default function ForgotPasswordPage() {
   })
 
   const onSubmit = async (values) => {
-    setSentTo(values.email)
+    setSubmitError('')
+    try {
+      await authApi.forgotPassword(values.email)
+      setSentTo(values.email)
+    } catch (error) {
+      setSubmitError(error?.response?.data?.detail || 'Não foi possível solicitar a recuperação. Tente novamente.')
+    }
   }
 
   return (
@@ -62,6 +70,7 @@ export default function ForgotPasswordPage() {
                 spellCheck={false}
                 placeholder="name@company.com"
                 className="input pl-11"
+                style={{ paddingLeft: '2.2rem' }}
                 aria-invalid={Boolean(errors.email)}
                 aria-describedby={errors.email ? 'recovery-email-error' : undefined}
                 {...register('email', {
@@ -87,6 +96,8 @@ export default function ForgotPasswordPage() {
           >
             {isSubmitting ? 'Enviando...' : 'Enviar link de recuperação'}
           </button>
+
+          {submitError ? <p className="text-sm text-rose-600" role="alert">{submitError}</p> : null}
 
           <p className="text-sm text-[color:var(--text-secondary)]">
             Lembrou a senha?

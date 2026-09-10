@@ -1,0 +1,35 @@
+{
+  "mcpServers": {
+    "taskflow": {
+      "command": "python",
+      "args": ["/absolute/path/to/taskflow/backend/mcp_server.py"],
+      "env": {
+        "DATABASE_URL": "postgresql+psycopg://taskflow:taskflow@localhost:5432/taskflow",
+        "SECRET_KEY": "replace-with-local-secret-key",
+        "TASKFLOW_MCP_TOKEN": "replace-with-taskflow-jwt"
+      }
+    },
+    "sonarqube": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--init",
+        "--pull=always",
+        "-i",
+        "--rm",
+        "-e",
+        "SONARQUBE_TOKEN",
+        "-e",
+        "SONARQUBE_ORG",
+        "-e",
+        "SONARQUBE_PROJECT_KEY",
+        "mcp/sonarqube"
+      ],
+      "env": {
+        "SONARQUBE_TOKEN": "${SONARQUBE_TOKEN}",
+        "SONARQUBE_ORG": "replace-with-sonarcloud-org",
+        "SONARQUBE_PROJECT_KEY": "taskflow"
+      }
+    }
+  }
+}

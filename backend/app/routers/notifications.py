@@ -21,6 +21,7 @@ from app.services.authorization_service import (
     require_permission,
     resolve_workspace_id,
 )
+from app.services.audit_service import log_audit_event
 from app.services.notification_service import (
     enqueue_notification,
     get_outbox_stats,
@@ -77,6 +78,20 @@ def update_notification_preferences(
         quiet_hours_start=payload.quiet_hours_start,
         quiet_hours_end=payload.quiet_hours_end,
     )
+    log_audit_event(
+        db,
+        workspace_id=resolved_workspace_id,
+        actor_user_id=current_user.id,
+        action="notification.preference.updated",
+        resource_type="notification_preference",
+        resource_id=pref.id,
+        metadata={
+            "email_enabled": bool(pref.email_enabled),
+            "in_app_enabled": bool(pref.in_app_enabled),
+            "quiet_hours_start": pref.quiet_hours_start,
+            "quiet_hours_end": pref.quiet_hours_end,
+        },
+    )
     db.commit()
     db.refresh(pref)
 
@@ -117,6 +132,20 @@ def enqueue_notification_item(
         notification_type=payload.notification_type,
         dedup_key=payload.dedup_key,
     )
+    for row in rows:
+        log_audit_event(
+            db,
+            workspace_id=resolved_workspace_id,
+            actor_user_id=current_user.id,
+            action="notification.enqueued",
+            resource_type="notification_outbox",
+            resource_id=row.id,
+            metadata={
+                "target_user_id": target_user_id,
+                "event_type": payload.event_type,
+                "channel": row.channel,
+            },
+        )
     db.commit()
 
     return {
@@ -139,6 +168,15 @@ def process_notification_outbox(
         db,
         workspace_id=resolved_workspace_id,
         limit=limit,
+    )
+    log_audit_event(
+        db,
+        workspace_id=resolved_workspace_id,
+        actor_user_id=current_user.id,
+        action="notification.outbox.processed",
+        resource_type="notification_outbox",
+        resource_id=resolved_workspace_id,
+        metadata=result,
     )
     db.commit()
     return NotificationProcessResponse(**result)
@@ -241,6 +279,15 @@ def mark_notification_read(
     if notification.is_read == 0:
         notification.is_read = 1
         notification.read_at = _now_utc_naive()
+        log_audit_event(
+            db,
+            workspace_id=resolved_workspace_id,
+            actor_user_id=current_user.id,
+            action="notification.marked_read",
+            resource_type="notification",
+            resource_id=notification.id,
+            metadata={"notification_user_id": notification.user_id},
+        )
         db.commit()
         db.refresh(notification)
 
@@ -264,6 +311,15 @@ def mark_all_notifications_read(
     updated = query.update(
         {"is_read": 1, "read_at": _now_utc_naive()},
         synchronize_session=False,
+    )
+    log_audit_event(
+        db,
+        workspace_id=resolved_workspace_id,
+        actor_user_id=current_user.id,
+        action="notification.mark_all_read",
+        resource_type="notification",
+        resource_id=resolved_workspace_id,
+        metadata={"updated": updated},
     )
     db.commit()
 
