@@ -15,8 +15,10 @@
 #     api.planivus.com.br  -> backend:8000   HTTPS/Let's Encrypt ON
 #     planivus.com.br  -> frontend:80    HTTPS/Let's Encrypt ON
 #   Producao usa o dominio definitivo, nao o padrao <servico>-<projeto>-<amb>.
-#   Os aliases de rede (api-planivus-prod / web-planivus-prod) continuam sendo
-#   o hostname interno que voce informa no campo Service da aba Domains.
+#   O campo Service da aba Domains recebe o NOME DO SERVICO NESTE COMPOSE
+#   (backend / frontend), nao o alias de rede. Os aliases abaixo
+#   (api-planivus-prod / web-planivus-prod) sao apenas DNS interno da
+#   dokploy-network, uteis para debug (ver runbook 02-deploy, secao 3.5).
 #
 # PERSISTENCIA (bind mount sob DATA_DIR, para o backup do host alcancar)
 #   persistente : ${DATA_DIR}/postgres  ${DATA_DIR}/minio  ${DATA_DIR}/uploads
