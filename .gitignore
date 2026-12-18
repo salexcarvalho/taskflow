@@ -1,0 +1,9 @@
+.env
+.env.local
+node_modules/
+.DS_Store
+
+# Artefatos de testes
+test-results/
+playwright-report/
+coverage/
