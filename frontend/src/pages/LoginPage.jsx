@@ -24,6 +24,10 @@ const loginSchema = z.object({
   password: z.string().min(8, 'Senha deve ter pelo menos 8 caracteres'),
 })
 
+// Credenciais de demonstração opcionais, definidas apenas via variáveis de ambiente (ver .env.example)
+const DEMO_EMAIL = import.meta.env.VITE_DEMO_EMAIL
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD
+
 export default function LoginPage() {
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -185,9 +189,11 @@ export default function LoginPage() {
               Cadastre-se grátis
             </Link>
           </p>
-          <p className="mt-2 text-center text-sm text-slate-500">
-            Demo: <span className="font-semibold text-slate-700">salexcarvalho@gmail.com</span> / <span className="font-semibold text-slate-700">admin123</span>
-          </p>
+          {DEMO_EMAIL && DEMO_PASSWORD && (
+            <p className="mt-2 text-center text-sm text-slate-500">
+              Demo: <span className="font-semibold text-slate-700">{DEMO_EMAIL}</span> / <span className="font-semibold text-slate-700">{DEMO_PASSWORD}</span>
+            </p>
+          )}
         </section>
       </div>
       <footer className="mt-6 border-t border-[color:var(--border)] pt-4 text-center text-xs text-slate-400">

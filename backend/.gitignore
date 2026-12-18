@@ -67,3 +67,5 @@ logs/
 .DS_Store
 *.bak
 *.tmp
+coverage.xml
+.coverage.*
